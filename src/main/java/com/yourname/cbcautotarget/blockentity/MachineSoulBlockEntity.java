@@ -291,6 +291,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     // усилие не растёт дальше этого угла, поэтому нет резких рывков.
     private static final double GYRO_MAX_ERROR_ANGLE = Math.toRadians(90.0);
     private boolean gyroEngaged = false;
+    // Доля скорости крена/тангажа, гасимая за физ-шаг в мёртвой зоне (1.0 = 100 %, предел без переброса через ноль).
+    private static final double GYRO_ROLL_DAMPING = 1.0;
     private static final double GYRO_DAMPING_RATIO = 1.0;
     // Постоянная сглаживания EMA-фильтра возмущения за тик (0..1, доля
     // "подтягивания" к свежему значению) — аналог gyroscopeFeedForwardSmoothing().
@@ -845,6 +847,17 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (!gyroEngaged) {
             gyroHasObservedTick = false;
             gyroFilteredDisturbanceLocal.zero();
+            // Вращательное сопротивление 100 %: коэффициент GYRO_ROLL_DAMPING = 1.0 гасит за шаг всю скорость
+            // крена/тангажа, импульс = -I·ω (Δω = -ω точно, при любой анизотропии тензора). Больший коэффициент
+            // перебрасывал бы скорость на противоположную без затухания. Yaw уже вычтен из angularVelocityLocal,
+            // поэтому повороты ногами не страдают. За мёртвой зоной (tilt > ENGAGE) работает ПД выше — иначе
+            // полное демпфирование душило бы его восстанавливающий момент.
+            Vector3d rollPitchImpulseLocal = new Vector3d();
+            inertiaTensor.transform(angularVelocityLocal, rollPitchImpulseLocal).mul(-GYRO_ROLL_DAMPING);
+            if (Double.isFinite(rollPitchImpulseLocal.x) && Double.isFinite(rollPitchImpulseLocal.y)
+                    && Double.isFinite(rollPitchImpulseLocal.z)) {
+                handle.applyAngularImpulse(orientation.transform(rollPitchImpulseLocal));
+            }
             return;
         }
 

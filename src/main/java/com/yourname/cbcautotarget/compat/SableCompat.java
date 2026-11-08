@@ -120,11 +120,13 @@ public final class SableCompat {
         return new Linked(all, new java.util.HashSet<>(found.keySet()), reached.size(), container);
     }
 
+    /** Блоки, связывающие SubLevel'ы конструкции (как и раньше — по пространству имён). */
+    private static final java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> LINK_BLOCKS = st ->
+            "synaxis".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace());
+
     /** Позиции (в координатах плота) всех блоков synaxis на конструкции Soul. */
     public static java.util.List<BlockPos> synaxisBlocks(ServerLevel level, BlockPos soulPos) {
-        java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> ns = st ->
-                "synaxis".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace());
-        Linked l = collectLinked(level, soulPos, ns, ns);
+        Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS);
         return l == null ? java.util.List.of() : l.all();
     }
 
@@ -138,8 +140,7 @@ public final class SableCompat {
      */
     @Nullable
     public static Extent structureExtent(ServerLevel level, BlockPos soulPos, Vec3 center, Vec3 fwd) {
-        Linked l = collectLinked(level, soulPos, st -> !st.isAir(), st -> "synaxis".equals(
-                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace()));
+        Linked l = collectLinked(level, soulPos, st -> !st.isAir(), LINK_BLOCKS);
         if (l == null) return null;
         double w = 0, f = 0, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (BlockPos p : l.all()) {
