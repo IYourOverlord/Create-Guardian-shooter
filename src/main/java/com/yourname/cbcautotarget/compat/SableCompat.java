@@ -128,6 +128,36 @@ public final class SableCompat {
         return l == null ? java.util.List.of() : l.all();
     }
 
+    /** Габариты конструкции относительно центра Soul: полуширина, вынос вперёд, глубина вниз и высота вверх (в блоках). */
+    public record Extent(double halfWidth, double front, double below, double above) {}
+
+    /**
+     * Габариты всей конструкции Soul (все связанные SubLevel'ы) в горизонтальных осях {@code fwd}
+     * (единичный горизонтальный вектор «вперёд») от мирового центра {@code center}. null — Soul не на SubLevel.
+     * ponytail: снимок поз суставов по блокам, O(блоки × SubLevel'ы) — вызывать редко (раз в несколько секунд).
+     */
+    @Nullable
+    public static Extent structureExtent(ServerLevel level, BlockPos soulPos, Vec3 center, Vec3 fwd) {
+        Linked l = collectLinked(level, soulPos, st -> !st.isAir(), st -> "synaxis".equals(
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace()));
+        if (l == null) return null;
+        double w = 0, f = 0, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (BlockPos p : l.all()) {
+            ChunkPos cp = new ChunkPos(p);
+            ServerSubLevel owner = null;
+            for (ServerSubLevel ssl : l.container().getAllSubLevels()) {
+                if (!ssl.isRemoved() && ssl.getPlot() != null && ssl.getPlot().contains(cp)) { owner = ssl; break; }
+            }
+            if (owner == null) continue;
+            Vec3 q = toWorldPos(owner, Vec3.atCenterOf(p)).subtract(center);
+            w = Math.max(w, Math.abs(q.x * fwd.z - q.z * fwd.x));
+            f = Math.max(f, q.x * fwd.x + q.z * fwd.z);
+            minY = Math.min(minY, q.y - 0.5);
+            maxY = Math.max(maxY, q.y + 0.5);
+        }
+        return maxY < minY ? null : new Extent(w + 0.5, f + 0.5, -minY, maxY);
+    }
+
     /** {@code destroy} — что разрушать; {@code link} — блоки, чей NBT определяет связи между SubLevel'ами. */
     private static int destroyLinked(ServerLevel level, BlockPos soulPos,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> destroy,

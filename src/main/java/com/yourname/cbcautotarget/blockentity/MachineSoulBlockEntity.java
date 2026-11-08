@@ -14,6 +14,7 @@ import com.yourname.cbcautotarget.filter.WhitelistMode;
 import com.yourname.cbcautotarget.menu.MachineSoulMenu;
 import com.yourname.cbcautotarget.network.SyncMachineSoulStatusPacket;
 import com.yourname.cbcautotarget.signal.SoulDirectSignals;
+import com.yourname.cbcautotarget.util.HeadingPicker;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
@@ -53,6 +54,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
+import java.util.function.DoubleUnaryOperator;
 
 import javax.annotation.Nullable;
 
@@ -140,6 +142,11 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     public  static final int    DEFAULT_DETECTION_RADIUS = 30;
     public  static final int    MIN_DETECTION_RADIUS     = 5;
     public  static final int    MAX_DETECTION_RADIUS     = 128;
+    // Обход препятствий: ponytail — константы вместо настроек; ступенька, которую ноги берут без обхода.
+    private static final double STEP_HEIGHT     = 1.0;
+    private static final double PATH_LOOKAHEAD  = 6.0;  // сколько блоков за передним краем корпуса смотрим
+    private static final double PATH_MARGIN     = 1.5;  // зазор до препятствия, при котором ещё идём вперёд
+    private static final long   EXTENT_INTERVAL = 100;  // тиков между пересчётами габаритов конструкции
     public  static final int    DEFAULT_KEEP_DISTANCE    = 0;
     public  static final int    MIN_KEEP_DISTANCE        = 0;
     public  static final int    MAX_KEEP_DISTANCE        = 64;
@@ -340,6 +347,9 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private boolean wasInSubLevelLastTick = false;
 
     @Nullable private ServerSubLevel cachedSubLevel = null;
+    @Nullable private SableCompat.Extent extent = null;
+    private long extentTime = Long.MIN_VALUE / 2;
+    private int  dodgeSign  = 1;
     private int subLevelCacheTimer                  = 0;
 
     // ── Конструктор ───────────────────────────────────────────────────────────
@@ -1230,15 +1240,20 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             return;
         }
         double targetYawDeg = Math.toDegrees(Math.atan2(-toTarget.x, toTarget.z));
-        double yawDiff = wrapDeg(targetYawDeg - facingYawDeg);
+        double yawDiff = wrapDeg(targetYawDeg - facingYawDeg); // на саму цель — для огня
+
+        // Курс движения: с обходом препятствий по габаритам конструкции (огонь по-прежнему на цель).
+        Steer steer = steer(sl, searchLevel, worldCenter, worldFacing, targetYawDeg, facingYawDeg,
+                Math.hypot(toTarget.x, toTarget.z));
+        double moveYawDiff = wrapDeg(targetYawDeg + steer.offsetDeg() - facingYawDeg);
 
         // ── ДВИЖЕНИЕ (360°) ───────────────────────────────────────────────────
 
         // Горизонтальный поворот — только за пределами мёртвой зоны
-        if (Math.abs(yawDiff) > stopFov) {
+        if (Math.abs(moveYawDiff) > stopFov) {
             // yaw в формате Minecraft растёт по часовой стрелке: yawDiff > 0 —
             // цель справа от передней грани (раньше было перепутано).
-            if (yawDiff > 0) {
+            if (moveYawDiff > 0) {
                 setSignalActive(CommandRole.MOVE_RIGHT, true,  sl);
                 setSignalActive(CommandRole.MOVE_LEFT,  false, sl);
             } else {
@@ -1290,10 +1305,63 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             else                        { setSignalActive(CommandRole.MOVE_UP,   false, sl); setSignalActive(CommandRole.MOVE_DOWN, false, sl); }
         }
 
+        // Путь вперёд перекрыт (дерево, стена выше ступеньки) — не идём, только поворачиваемся к свободному курсу.
+        if (!steer.forwardOk()) setSignalActive(CommandRole.MOVE_FORWARD, false, sl);
+
         // ── ДЕЙСТВИЕ (±attackFov° от направления блока) ─────────────────────────────
         // В режиме FOLLOW (сопровождение союзника) огонь не ведём
         boolean inActionFov = !followMode && Math.abs(wrapDeg(yawDiff)) <= attackFov;
         setSignalActive(CommandRole.FIRE, inActionFov, sl);
+    }
+
+    // ── Обход препятствий ─────────────────────────────────────────────────────
+
+    /** offsetDeg — поправка к курсу на цель; forwardOk — можно ли сейчас идти вперёд. */
+    private record Steer(double offsetDeg, boolean forwardOk) {
+        static final Steer FREE = new Steer(0, true);
+    }
+
+    /**
+     * Курс обхода препятствий с учётом габаритов конструкции (ширина/высота/вынос вперёд из SableCompat.structureExtent):
+     * коридор шириной с конструкцию и высотой от ступеньки до крыши должен быть свободен от твёрдых блоков.
+     * Вне SubLevel или вблизи цели — идём как раньше (Steer.FREE). ponytail: не видит обрывов и чужих SubLevel'ов.
+     */
+    private Steer steer(ServerLevel sl, ServerLevel terrain, Vec3 center, Vec3 facing,
+                        double targetYaw, double facingYaw, double hDist) {
+        Vec3 fwd = new Vec3(facing.x, 0, facing.z);
+        if (cachedSubLevel == null || hDist < 2.0 || fwd.lengthSqr() < 1e-6) return Steer.FREE;
+        long now = sl.getGameTime();
+        if (now - extentTime >= EXTENT_INTERVAL) {
+            extentTime = now;
+            extent = SableCompat.structureExtent(sl, worldPosition, center, fwd.normalize());
+        }
+        SableCompat.Extent ext = extent;
+        if (ext == null) return Steer.FREE;
+
+        double reach = Math.max(ext.front(), ext.halfWidth());
+        double max   = Math.min(hDist, reach + PATH_LOOKAHEAD);
+        double need  = Math.min(max, reach + PATH_MARGIN);
+        DoubleUnaryOperator run = yaw -> clearRun(terrain, center, yaw, max, ext);
+        HeadingPicker.Pick pick = HeadingPicker.pick(run, targetYaw, max, dodgeSign);
+        if (pick.offsetDeg() != 0) dodgeSign = pick.offsetDeg() > 0 ? 1 : -1;
+        boolean forwardOk = pick.run() >= need && run.applyAsDouble(facingYaw) >= need;
+        return new Steer(pick.offsetDeg(), forwardOk);
+    }
+
+    /** Сколько блоков коридор по курсу yaw (формат atan2(-x, z)) свободен; щупаем сеткой через 2 блока. */
+    private static double clearRun(ServerLevel lv, Vec3 c, double yawDeg, double max, SableCompat.Extent e) {
+        double rad = Math.toRadians(yawDeg);
+        double fx = -Math.sin(rad), fz = Math.cos(rad);
+        double y0 = c.y - e.below() + STEP_HEIGHT, y1 = c.y + e.above();
+        for (int d = 1; d <= max; d++) {
+            for (double w = -e.halfWidth(); w <= e.halfWidth(); w += 2.0) {
+                for (double y = y0; y <= y1; y += 2.0) {
+                    BlockPos p = BlockPos.containing(c.x + fx * d + fz * w, y, c.z + fz * d - fx * w);
+                    if (lv.hasChunkAt(p) && !lv.getBlockState(p).getCollisionShape(lv, p).isEmpty()) return d - 1;
+                }
+            }
+        }
+        return max;
     }
 
     // ── Управление сигналами ─────────────────────────────────────────────────
