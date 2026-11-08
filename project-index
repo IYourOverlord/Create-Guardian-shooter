@@ -107,3 +107,6 @@ Do not remove or move these — required for schematic deploy to preserve BE sta
 
 ## Block tags
 - `cbc_autotarget:structure_destroy_whitelist` (`data/cbc_autotarget/tags/block/structure_destroy_whitelist.json`, CBCAutoTargetTags.STRUCTURE_DESTROY_WHITELIST): blocks kept by STRUCTURE DESTROY (default: chests, barrels). Extend via datapack.
+
+## Hide synaxis («The NPC»)
+- MachineSoulBlockEntity.setCreativeLocked/onLoad/setRemoved → event/HiddenSynaxisSync (server list via SableCompat.synaxisBlocks, resync 100 ticks/login/dimension) → HiddenBlocksPacket → client/HiddenBlocks → mixins MixinBlockRenderDispatcher + MixinBlockEntityRenderDispatcher (cancel render of listed positions).

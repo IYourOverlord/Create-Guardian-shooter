@@ -4,5 +4,9 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "MixinBlockStateBase"
+  ],
+  "client": [
+    "MixinBlockRenderDispatcher",
+    "MixinBlockEntityRenderDispatcher"
   ]
 }

@@ -21,6 +21,7 @@ public class ModPackets {
         r.playToServer(SetFireFrequencyPacket.TYPE,    SetFireFrequencyPacket.CODEC,    SetFireFrequencyPacket::handle);
 
         // Controller — сервер → клиент
+        r.playToClient(HiddenBlocksPacket.TYPE, HiddenBlocksPacket.CODEC, HiddenBlocksPacket::handle);
         r.playToClient(SyncWhitelistPacket.TYPE, SyncWhitelistPacket.CODEC, SyncWhitelistPacket::handle);
 
         // Commander — клиент → сервер

@@ -6,6 +6,7 @@ import com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler.Freq
 import com.yourname.cbcautotarget.block.MachineSoulBlock;
 import com.yourname.cbcautotarget.ModBlocks;
 import com.yourname.cbcautotarget.compat.SableCompat;
+import com.yourname.cbcautotarget.event.HiddenSynaxisSync;
 import com.yourname.cbcautotarget.filter.CommanderFilterData;
 import com.yourname.cbcautotarget.filter.TargetCategory;
 import com.yourname.cbcautotarget.filter.TargetFilterData;
@@ -541,6 +542,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         this.creativeLocked = locked;
         setChanged();
         LOGGER.info("[MachineSoul] setCreativeLocked pos={} -> {}", worldPosition, locked);
+        if (level instanceof ServerLevel sl) HiddenSynaxisSync.set(sl, worldPosition, locked);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
@@ -1371,6 +1373,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     @Override
     public void setRemoved() {
         deactivateAll();
+        if (creativeLocked && level instanceof ServerLevel sl) HiddenSynaxisSync.set(sl, worldPosition, false);
         // Блок реально убран (а не выгрузка чанка/перенос BE): состояние в мире уже не Soul.
         if ((destroyStructure || destroySynaxis) && level instanceof ServerLevel sl && SableCompat.isAvailable()
                 && !sl.getBlockState(worldPosition).is(ModBlocks.MACHINE_SOUL.get())) {
@@ -1767,6 +1770,10 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     public void onLoad() {
         super.onLoad();
         syncBindings();
+        if (creativeLocked && level instanceof ServerLevel sl) { // плот/конструкция могут ещё не существовать — отложить
+            final BlockPos p = worldPosition;
+            sl.getServer().execute(() -> HiddenSynaxisSync.set(sl, p, true));
+        }
         // Намеренно НЕ сбрасываем schematicBackup здесь.
         // onLoad() вызывается между двумя loadAdditional при деплое схематики,
         // резерв должен дожить до второго loadAdditional и до writeSafeNbt().

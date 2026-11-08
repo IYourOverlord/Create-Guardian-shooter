@@ -262,6 +262,9 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
      * аналогично тому как враждебный командер обнаруживается без LOS-check.
      */
     private boolean currentTargetOnSubLevel = false;
+
+    /** true если цель (в мировых координатах) стоит внутри физической конструкции Sable — LOS через её стены не проверяется. */
+    private boolean currentTargetInside = false;
     @Nullable private UUID     ownContraptionUUID = null;
     @Nullable private BlockPos commanderPos       = null;
     @Nullable private BlockPos commanderTargetPos = null;
@@ -422,7 +425,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 setActive(true);
             } else {
                 disassembleAllCannons();
-                setActive(false);
+                // Редстоун отвечает только за сборку/разборку: контроллер, активированный командером, остаётся активным
+                if (ownerCommanderUUID == null) setActive(false);
             }
         }
 
@@ -493,6 +497,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
             boolean hardLost = e == null || !e.isAlive() || !filterData.isAllowed(e)
                     || (main != null && filterData.isNearAlly(e, main));
+            if (!hardLost) currentTargetInside = !currentTargetOnSubLevel && SableCompat.isAvailable()
+                    && SableCompat.isInsideSubLevel(sl, e);
             boolean outOfRange = !hardLost && !currentTargetOnSubLevel &&
                     e.distanceToSqr(tickWorldCenter) > (double) r * r;
 
@@ -501,7 +507,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             } else if (outOfRange) {
                 if (++losGraceTicks > LOS_GRACE_TICKS_MAX) dropEntityTarget(sl);
             } else {
-                if (currentTargetOnSubLevel) {
+                if (currentTargetOnSubLevel || currentTargetInside) {
                     losGraceTicks = 0;
                 } else if (++losCheckCounter >= LOS_CHECK_INTERVAL) {
                     losCheckCounter = 0;
@@ -657,7 +663,9 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
     private void dropEntityTarget(ServerLevel level) {
         currentTargetUUID    = null;
+        currentTargetInside  = false;
         currentTargetOnSubLevel = false;
+        currentTargetInside = false;
         confirmTicks         = 0;
         losGraceTicks        = 0;
         for (MountState ms : mounts) {
@@ -731,7 +739,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         Entity chosen = null;
         boolean chosenOnSubLevel = false;
         for (Entity candidate : toCheck) {
-            boolean los = checkAnyMountHasLos(candidate, worldCenter, mainLevel);
+            boolean los = (SableCompat.isAvailable() && SableCompat.isInsideSubLevel(mainLevel, candidate))
+                    || checkAnyMountHasLos(candidate, worldCenter, mainLevel);
             LOGGER.info("[Scan] {} LOS-check {} target={} subLevel={} los={}",
                     worldPosition, candidate.getClass().getSimpleName(), candidate.position(),
                     controllerSubLevel != null, los);
@@ -760,6 +769,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             } else {
                 currentTargetUUID = chosen.getUUID();
                 currentTargetOnSubLevel = chosenOnSubLevel;
+                currentTargetInside = !chosenOnSubLevel && SableCompat.isAvailable()
+                        && SableCompat.isInsideSubLevel(mainLevel, chosen);
                 confirmTicks  = 1;
                 for (MountState ms : mounts) ms.alignedTicks = 0;
                 losGraceTicks = 0;
@@ -848,7 +859,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         if (seen.isEmpty()) { commanderTargetPos = null; return; }
 
-        java.util.Map.Entry<BlockPos, CommanderBlockEntity> nearest =
+        Map.Entry<BlockPos, CommanderBlockEntity> nearest =
                 Collections.min(seen.entrySet(),
                         Comparator.comparingDouble(e -> e.getKey().getCenter().distanceToSqr(worldCenter)));
 
@@ -1008,7 +1019,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 }
             }
             boolean fireLos;
-            if (currentTargetOnSubLevel) {
+            if (currentTargetOnSubLevel || currentTargetInside) {
                 fireLos = check != null;
             } else {
                 ServerLevel ml = mainLevel(level);
@@ -1476,7 +1487,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         if (!ms.contraption.canBeTurnedByController(this)) {
             float d = -ms.contraption.maximumDepression();
             float e = ms.contraption.maximumElevation();
-            ms.cannonPitch = net.minecraft.util.Mth.clamp(ms.contraption.pitch, d, e) * sgn;
+            ms.cannonPitch = Mth.clamp(ms.contraption.pitch, d, e) * sgn;
             ms.cannonYaw   = ms.contraption.yaw;
         } else {
             ms.contraption.prevPitch = ms.contraption.pitch;
@@ -1534,6 +1545,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
         currentTargetUUID       = null;
         currentTargetOnSubLevel = false;
+        currentTargetInside = false;
         commanderTargetPos = null;
         confirmTicks  = 0;
         losGraceTicks = 0;
