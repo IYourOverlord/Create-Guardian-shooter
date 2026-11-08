@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Controlador de Cañón (Nivel 2)",
   "block.cbc_autotarget.controller_t3": "Controlador de Cañón (Nivel 3)",
   "block.cbc_autotarget.controller_t4": "Controlador de Cañón (Nivel 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Comandante de Cañón",
   "block.cbc_autotarget.yaw_block": "Bloque de Guiñada",
   "block.cbc_autotarget.pitch_block": "Bloque de Cabeceo",

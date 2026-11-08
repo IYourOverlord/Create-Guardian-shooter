@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "大炮控制器（等级 2）",
   "block.cbc_autotarget.controller_t3": "大炮控制器（等级 3）",
   "block.cbc_autotarget.controller_t4": "大炮控制器（等级 4）",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "大炮指挥官",
   "block.cbc_autotarget.yaw_block": "偏航块",
   "block.cbc_autotarget.pitch_block": "俯仰块",

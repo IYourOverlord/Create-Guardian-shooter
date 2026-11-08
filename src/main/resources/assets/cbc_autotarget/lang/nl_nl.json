@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Kanon Controller (Niveau 2)",
   "block.cbc_autotarget.controller_t3": "Kanon Controller (Niveau 3)",
   "block.cbc_autotarget.controller_t4": "Kanon Controller (Niveau 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Kanon Commandant",
   "block.cbc_autotarget.yaw_block": "Yaw Blok",
   "block.cbc_autotarget.pitch_block": "Pitch Blok",

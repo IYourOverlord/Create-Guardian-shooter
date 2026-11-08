@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Ágyú Vezérlő (2. Szint)",
   "block.cbc_autotarget.controller_t3": "Ágyú Vezérlő (3. Szint)",
   "block.cbc_autotarget.controller_t4": "Ágyú Vezérlő (4. Szint)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Ágyú Parancsnok",
   "block.cbc_autotarget.yaw_block": "Elfordulás Blokk",
   "block.cbc_autotarget.pitch_block": "Dőlésszög Blokk",

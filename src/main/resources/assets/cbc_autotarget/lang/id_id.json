@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Pengontrol Meriam (Tingkat 2)",
   "block.cbc_autotarget.controller_t3": "Pengontrol Meriam (Tingkat 3)",
   "block.cbc_autotarget.controller_t4": "Pengontrol Meriam (Tingkat 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Komandan Meriam",
   "block.cbc_autotarget.yaw_block": "Blok Yaw",
   "block.cbc_autotarget.pitch_block": "Blok Pitch",

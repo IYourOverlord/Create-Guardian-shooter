@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Контролер гармати (Рівень 2)",
   "block.cbc_autotarget.controller_t3": "Контролер гармати (Рівень 3)",
   "block.cbc_autotarget.controller_t4": "Контролер гармати (Рівень 4)",
+  "tooltip.cbc_autotarget.controller.range": "Радіус спостереження: %s блоків",
   "block.cbc_autotarget.commander": "Командир гармати",
   "block.cbc_autotarget.yaw_block": "Блок рискання",
   "block.cbc_autotarget.pitch_block": "Блок тангажу",

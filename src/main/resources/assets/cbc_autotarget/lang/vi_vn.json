@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Bộ điều khiển Pháo (Cấp 2)",
   "block.cbc_autotarget.controller_t3": "Bộ điều khiển Pháo (Cấp 3)",
   "block.cbc_autotarget.controller_t4": "Bộ điều khiển Pháo (Cấp 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Chỉ huy Pháo",
   "block.cbc_autotarget.yaw_block": "Khối Yaw",
   "block.cbc_autotarget.pitch_block": "Khối Pitch",

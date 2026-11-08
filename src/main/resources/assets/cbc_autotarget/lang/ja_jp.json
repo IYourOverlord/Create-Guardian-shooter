@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "キャノンコントローラー (レベル 2)",
   "block.cbc_autotarget.controller_t3": "キャノンコントローラー (レベル 3)",
   "block.cbc_autotarget.controller_t4": "キャノンコントローラー (レベル 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "キャノンコマンダー",
   "block.cbc_autotarget.yaw_block": "ヨーブロック",
   "block.cbc_autotarget.pitch_block": "ピッチブロック",

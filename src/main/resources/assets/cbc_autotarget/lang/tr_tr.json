@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Top Denetleyicisi (Seviye 2)",
   "block.cbc_autotarget.controller_t3": "Top Denetleyicisi (Seviye 3)",
   "block.cbc_autotarget.controller_t4": "Top Denetleyicisi (Seviye 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Top Komutanı",
   "block.cbc_autotarget.yaw_block": "Yaw Bloku",
   "block.cbc_autotarget.pitch_block": "Pitch Bloku",

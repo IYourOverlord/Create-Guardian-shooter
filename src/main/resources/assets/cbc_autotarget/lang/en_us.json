@@ -1,8 +1,9 @@
 {
-  "block.cbc_autotarget.controller_t1": "Cannon Controller (Tier 1)",
-  "block.cbc_autotarget.controller_t2": "Cannon Controller (Tier 2)",
-  "block.cbc_autotarget.controller_t3": "Cannon Controller (Tier 3)",
-  "block.cbc_autotarget.controller_t4": "Cannon Controller (Tier 4)",
+  "block.cbc_autotarget.controller_t1": "Cannon Controller (Tier 1) R25",
+  "block.cbc_autotarget.controller_t2": "Cannon Controller (Tier 2) R50",
+  "block.cbc_autotarget.controller_t3": "Cannon Controller (Tier 3) R100",
+  "block.cbc_autotarget.controller_t4": "Cannon Controller (Tier 4) R200",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks",
   "block.cbc_autotarget.commander": "Cannon Commander",
   "block.cbc_autotarget.yaw_block": "Yaw Block",
   "block.cbc_autotarget.pitch_block": "Pitch Block",

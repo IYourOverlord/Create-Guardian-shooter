@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "포 컨트롤러 (레벨 2)",
   "block.cbc_autotarget.controller_t3": "포 컨트롤러 (레벨 3)",
   "block.cbc_autotarget.controller_t4": "포 컨트롤러 (레벨 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "포 사령관",
   "block.cbc_autotarget.yaw_block": "요우 블록",
   "block.cbc_autotarget.pitch_block": "피치 블록",

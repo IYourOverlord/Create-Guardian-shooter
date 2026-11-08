@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "ตัวควบคุมปืน (ระดับ 2)",
   "block.cbc_autotarget.controller_t3": "ตัวควบคุมปืน (ระดับ 3)",
   "block.cbc_autotarget.controller_t4": "ตัวควบคุมปืน (ระดับ 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "ผู้บัญชาการปืน",
   "block.cbc_autotarget.yaw_block": "บล็อกเอียง",
   "block.cbc_autotarget.pitch_block": "บล็อกเงยขึ้น",

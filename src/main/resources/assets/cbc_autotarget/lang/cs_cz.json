@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Ovladač děla (Úroveň 2)",
   "block.cbc_autotarget.controller_t3": "Ovladač děla (Úroveň 3)",
   "block.cbc_autotarget.controller_t4": "Ovladač děla (Úroveň 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Velitel děla",
   "block.cbc_autotarget.yaw_block": "Blok otáčení",
   "block.cbc_autotarget.pitch_block": "Blok náklonu",

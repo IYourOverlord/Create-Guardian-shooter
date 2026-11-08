@@ -5,6 +5,8 @@ import com.yourname.cbcautotarget.ModBlockEntities;
 import com.yourname.cbcautotarget.blockentity.ControllerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -12,6 +14,8 @@ import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
@@ -63,6 +67,13 @@ public class ControllerBlock extends BaseEntityBlock {
 
     public int getScanRadius() {
         return TIER_RADII[Math.max(0, Math.min(tier - 1, TIER_RADII.length - 1))];
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext ctx,
+                                java.util.List<Component> tooltip, TooltipFlag flag) {
+        tooltip.add(Component.translatable("tooltip.cbc_autotarget.controller.range", getScanRadius())
+                .withStyle(ChatFormatting.GRAY));
     }
 
     @Override

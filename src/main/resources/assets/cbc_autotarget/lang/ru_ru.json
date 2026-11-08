@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Контроллер пушки (Уровень 2)",
   "block.cbc_autotarget.controller_t3": "Контроллер пушки (Уровень 3)",
   "block.cbc_autotarget.controller_t4": "Контроллер пушки (Уровень 4)",
+  "tooltip.cbc_autotarget.controller.range": "Радиус наблюдения: %s блоков",
   "block.cbc_autotarget.commander": "Командир пушки",
   "block.cbc_autotarget.yaw_block": "Блок рыскания",
   "block.cbc_autotarget.pitch_block": "Блок тангажа",

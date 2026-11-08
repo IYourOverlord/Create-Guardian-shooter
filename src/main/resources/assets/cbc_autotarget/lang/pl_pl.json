@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Kontroler Armatni (Poziom 2)",
   "block.cbc_autotarget.controller_t3": "Kontroler Armatni (Poziom 3)",
   "block.cbc_autotarget.controller_t4": "Kontroler Armatni (Poziom 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Dowódca Armaty",
   "block.cbc_autotarget.yaw_block": "Blok Yaw",
   "block.cbc_autotarget.pitch_block": "Blok Pitch",

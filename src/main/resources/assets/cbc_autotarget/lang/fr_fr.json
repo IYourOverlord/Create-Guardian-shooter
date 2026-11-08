@@ -3,6 +3,7 @@
   "block.cbc_autotarget.controller_t2": "Contrôleur de Canon (Niveau 2)",
   "block.cbc_autotarget.controller_t3": "Contrôleur de Canon (Niveau 3)",
   "block.cbc_autotarget.controller_t4": "Contrôleur de Canon (Niveau 4)",
+  "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks [needs translation]",
   "block.cbc_autotarget.commander": "Commandant de Canon",
   "block.cbc_autotarget.yaw_block": "Bloc de Lacet",
   "block.cbc_autotarget.pitch_block": "Bloc de Tangage",
