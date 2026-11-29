@@ -24,7 +24,8 @@ public class ModBlocks {
         return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.SAND)
                 .strength(2.0f)
-                .sound(SoundType.CORAL_BLOCK);
+                .sound(SoundType.CORAL_BLOCK)
+                .noOcclusion();
     }
 
     // Tier 1 — 25 blocks scan radius
@@ -59,6 +60,7 @@ public class ModBlocks {
                             .mapColor(MapColor.COLOR_BLACK)
                             .strength(3.5f)
                             .sound(SoundType.ANCIENT_DEBRIS)
+                            .noOcclusion()
                             .requiresCorrectToolForDrops()));
     public static final DeferredItem<BlockItem> MACHINE_SOUL_ITEM =
             ITEMS.registerSimpleBlockItem("machine_soul", MACHINE_SOUL);
