@@ -85,6 +85,8 @@ Packet pattern: record implementing CustomPacketPayload, static TYPE (CustomPack
 ## Utilities (util/)
 - BallisticSolver.java — ballistic trajectory math using Brent's method solver
 - LineOfSightUtil.java — Line of sight checks helper
+- HeadingPicker.java — fallback obstacle-dodging heading picker for Machine Soul (local, no memory)
+- PathPlanner.java — Theta* path planner on a 2D grid for straight-drive + rotate-in-place movement (Machine Soul pursuit)
 - ShipAimSolver.java — Create Aeronautics ship aiming coordinate conversion calculations
 
 ## Lang files — 20 locales

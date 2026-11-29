@@ -15,6 +15,7 @@ import com.yourname.cbcautotarget.menu.MachineSoulMenu;
 import com.yourname.cbcautotarget.network.SyncMachineSoulStatusPacket;
 import com.yourname.cbcautotarget.signal.SoulDirectSignals;
 import com.yourname.cbcautotarget.util.HeadingPicker;
+import com.yourname.cbcautotarget.util.PathPlanner;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
@@ -147,6 +148,13 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private static final double PATH_LOOKAHEAD  = 6.0;  // сколько блоков за передним краем корпуса смотрим
     private static final double PATH_MARGIN     = 1.5;  // зазор до препятствия, при котором ещё идём вперёд
     private static final long   EXTENT_INTERVAL = 100;  // тиков между пересчётами габаритов конструкции
+    private static final double CELL            = 2.0;  // размер клетки планировщика пути, блоков
+    private static final double PLAN_RANGE      = 48.0; // дальше этого расстояния цель в планировщик подаётся промежуточной точкой
+    private static final int    PLAN_MAX_EXPAND = 600;  // потолок узлов поиска на один пересчёт
+    private static final long   PLAN_INTERVAL   = 40;   // тиков между плановыми пересчётами пути
+    private static final double PLAN_GOAL_SHIFT = 6.0;  // на сколько блоков должна уйти цель, чтобы пересчитать путь раньше
+    private static final double WP_REACH        = 1.5;  // на каком расстоянии точка пути считается пройденной
+    private static final double TURN_WEIGHT     = 2.0;  // цена поворота на месте: клеток хода на радиан
     public  static final int    DEFAULT_KEEP_DISTANCE    = 0;
     public  static final int    MIN_KEEP_DISTANCE        = 0;
     public  static final int    MAX_KEEP_DISTANCE        = 64;
@@ -352,6 +360,9 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     @Nullable private SableCompat.Extent extent = null;
     private long extentTime = Long.MIN_VALUE / 2;
     private int  dodgeSign  = 1;
+    private List<Vec3> path = List.of();
+    private Vec3 pathGoal = Vec3.ZERO;
+    private long pathTime = Long.MIN_VALUE / 2;
     private int subLevelCacheTimer                  = 0;
 
     // ── Конструктор ───────────────────────────────────────────────────────────
@@ -1319,7 +1330,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         }
 
         // Путь вперёд перекрыт (дерево, стена выше ступеньки) — не идём, только поворачиваемся к свободному курсу.
-        if (!steer.forwardOk()) setSignalActive(CommandRole.MOVE_FORWARD, false, sl);
+        // Едем только прямо: пока идёт поворот на месте к точке пути — вперёд не идём.
+        if (!steer.forwardOk() || (steer.planned() && Math.abs(moveYawDiff) > stopFov)) setSignalActive(CommandRole.MOVE_FORWARD, false, sl);
 
         // ── ДЕЙСТВИЕ (±attackFov° от направления блока) ─────────────────────────────
         // В режиме FOLLOW (сопровождение союзника) огонь не ведём
@@ -1330,8 +1342,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     // ── Обход препятствий ─────────────────────────────────────────────────────
 
     /** offsetDeg — поправка к курсу на цель; forwardOk — можно ли сейчас идти вперёд. */
-    private record Steer(double offsetDeg, boolean forwardOk) {
-        static final Steer FREE = new Steer(0, true);
+    private record Steer(double offsetDeg, boolean forwardOk, boolean planned) {
+        static final Steer FREE = new Steer(0, true, false);
     }
 
     /**
@@ -1342,23 +1354,105 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private Steer steer(ServerLevel sl, ServerLevel terrain, Vec3 center, Vec3 facing,
                         double targetYaw, double facingYaw, double hDist) {
         Vec3 fwd = new Vec3(facing.x, 0, facing.z);
-        if (cachedSubLevel == null || hDist < 2.0 || fwd.lengthSqr() < 1e-6) return Steer.FREE;
+        if (cachedSubLevel == null || hDist < 2.0 || fwd.lengthSqr() < 1e-6) { path = List.of(); return Steer.FREE; }
         long now = sl.getGameTime();
         if (now - extentTime >= EXTENT_INTERVAL) {
             extentTime = now;
             extent = SableCompat.structureExtent(sl, worldPosition, center, fwd.normalize());
         }
         SableCompat.Extent ext = extent;
-        if (ext == null) return Steer.FREE;
+        if (ext == null) { path = List.of(); return Steer.FREE; }
 
         double reach = Math.max(ext.front(), ext.halfWidth());
         double max   = Math.min(hDist, reach + PATH_LOOKAHEAD);
         double need  = Math.min(max, reach + PATH_MARGIN);
         DoubleUnaryOperator run = yaw -> clearRun(terrain, center, yaw, max, ext);
+        double directRun = run.applyAsDouble(targetYaw);
+        if (directRun >= max) {
+            path = List.of();
+            return new Steer(0, directRun >= need && run.applyAsDouble(facingYaw) >= need, false);
+        }
+        Vec3 wp = waypoint(terrain, center, fwd, ext, targetYaw, hDist, sl.getGameTime());
+        if (wp != null) {
+            double wpDist = Math.hypot(wp.x - center.x, wp.z - center.z);
+            double wpYaw = Math.toDegrees(Math.atan2(-(wp.x - center.x), wp.z - center.z));
+            return new Steer(wrapDeg(wpYaw - targetYaw), run.applyAsDouble(facingYaw) >= Math.min(need, wpDist), true);
+        }
         HeadingPicker.Pick pick = HeadingPicker.pick(run, targetYaw, max, dodgeSign);
         if (pick.offsetDeg() != 0) dodgeSign = pick.offsetDeg() > 0 ? 1 : -1;
         boolean forwardOk = pick.run() >= need && run.applyAsDouble(facingYaw) >= need;
-        return new Steer(pick.offsetDeg(), forwardOk);
+        return new Steer(pick.offsetDeg(), forwardOk, false);
+    }
+
+    /**
+     * Следующая точка пути к цели (Theta* по сетке, см. PathPlanner) или null, если пути нет.
+     * Путь живёт между вызовами; пересчёт — по таймеру, при сдвиге цели или если отрезок до точки перекрыт.
+     */
+    @Nullable
+    private Vec3 waypoint(ServerLevel terrain, Vec3 c, Vec3 fwd, SableCompat.Extent e, double targetYaw, double hDist, long now) {
+        double rad = Math.toRadians(targetYaw), range = Math.min(hDist, PLAN_RANGE);
+        Vec3 goal = new Vec3(c.x - Math.sin(rad) * range, c.y, c.z + Math.cos(rad) * range);
+        boolean replan = path.isEmpty() || now - pathTime >= PLAN_INTERVAL
+                || Math.hypot(goal.x - pathGoal.x, goal.z - pathGoal.z) > PLAN_GOAL_SHIFT;
+        if (!replan) {
+            // пройденные и «срезаемые» точки отбрасываем: если следующая точка уже видна, текущая не нужна
+            while (!path.isEmpty()) {
+                Vec3 w = path.get(0);
+                double d = Math.hypot(w.x - c.x, w.z - c.z);
+                boolean reached = d < WP_REACH
+                        || (path.size() > 1 && wpClear(terrain, c, e, path.get(1)));
+                if (!reached) break;
+                path = path.subList(1, path.size());
+            }
+            replan = path.isEmpty() || !wpClear(terrain, c, e, path.get(0));
+        }
+        if (replan) {
+            path = planPath(terrain, c, fwd, e, goal);
+            pathGoal = goal;
+            pathTime = now;
+        }
+        return path.isEmpty() ? null : path.get(0);
+    }
+
+    private static boolean wpClear(ServerLevel lv, Vec3 c, SableCompat.Extent e, Vec3 w) {
+        double d = Math.hypot(w.x - c.x, w.z - c.z);
+        return d < 1.0 || clearRun(lv, c, Math.toDegrees(Math.atan2(-(w.x - c.x), w.z - c.z)), d, e) >= d;
+    }
+
+    /** Сетка CELL×CELL: клетка занята, если в полосе высот конструкции есть твёрдый блок; зазор — по полуширине корпуса. */
+    private List<Vec3> planPath(ServerLevel lv, Vec3 c, Vec3 fwd, SableCompat.Extent e, Vec3 goal) {
+        int r = Math.max(0, (int) Math.ceil((e.halfWidth() - CELL / 2) / CELL));
+        int y0 = (int) Math.floor(c.y - e.below() + STEP_HEIGHT), y1 = (int) Math.floor(c.y + e.above());
+        Map<Long, Boolean> solid = new HashMap<>();
+        PathPlanner.Grid grid = (x, z) -> {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    final int cx = x + dx, cz = z + dz;
+                    if (solid.computeIfAbsent(((long) cx << 32) ^ (cz & 0xffffffffL),
+                            k -> cellSolid(lv, cx, cz, y0, y1))) return true;
+                }
+            }
+            return false;
+        };
+        List<int[]> cells = PathPlanner.plan(cell(c.x), cell(c.z), Math.atan2(fwd.z, fwd.x), cell(goal.x), cell(goal.z),
+                grid, PLAN_MAX_EXPAND, TURN_WEIGHT);
+        List<Vec3> out = new ArrayList<>(cells.size());
+        for (int[] p : cells) out.add(new Vec3(p[0] * CELL, c.y, p[1] * CELL));
+        return out;
+    }
+
+    private static int cell(double v) { return (int) Math.floor(v / CELL + 0.5); }
+
+    private static boolean cellSolid(ServerLevel lv, int cx, int cz, int y0, int y1) {
+        for (int bx = (int) (cx * CELL - 1); bx <= (int) (cx * CELL); bx++) {
+            for (int bz = (int) (cz * CELL - 1); bz <= (int) (cz * CELL); bz++) {
+                for (int y = y0; y <= y1; y++) {
+                    BlockPos p = new BlockPos(bx, y, bz);
+                    if (lv.hasChunkAt(p) && !lv.getBlockState(p).getCollisionShape(lv, p).isEmpty()) return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Сколько блоков коридор по курсу yaw (формат atan2(-x, z)) свободен; щупаем сеткой через 2 блока. */
