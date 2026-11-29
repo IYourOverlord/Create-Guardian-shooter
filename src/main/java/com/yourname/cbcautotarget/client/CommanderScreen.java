@@ -24,9 +24,9 @@ public class CommanderScreen extends AbstractContainerScreen<CommanderMenu> {
 
     private static final int BTN_W = (GUI_WIDTH - PAD * 2 - GAP * 2) / 3;
 
-    private static final int COLOR_BG     = 0xC0000000;
-    private static final int COLOR_BORDER = 0xFF444444;
-    private static final int COLOR_LABEL  = 0xAAAAAA;
+    private static final int COLOR_BG     = 0xF01F7A7A;
+    private static final int COLOR_BORDER = 0xFF124E4E;
+    private static final int COLOR_LABEL  = 0xE0E0E0;
     private static final int COLOR_TITLE  = 0xFFFFFF;
 
     private Button  filterButton;

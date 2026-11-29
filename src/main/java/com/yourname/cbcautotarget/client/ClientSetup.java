@@ -3,7 +3,6 @@ package com.yourname.cbcautotarget.client;
 import com.yourname.cbcautotarget.ModBlockEntities;
 import com.yourname.cbcautotarget.ModBlocks;
 import com.yourname.cbcautotarget.ModMenus;
-import com.yourname.cbcautotarget.client.renderer.CannonMountOverlayRenderer;
 import com.yourname.cbcautotarget.client.renderer.CartridgeCollectorBlockEntityRenderer;
 import com.yourname.cbcautotarget.client.renderer.CommanderBlockEntityRenderer;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
@@ -36,7 +35,6 @@ public class ClientSetup {
 
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(ModBlockEntities.CONTROLLER.get(),          CannonMountOverlayRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.COMMANDER.get(),           CommanderBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CARTRIDGE_COLLECTOR.get(), CartridgeCollectorBlockEntityRenderer::new);
     }

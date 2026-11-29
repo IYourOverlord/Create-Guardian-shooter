@@ -18,13 +18,23 @@ import java.util.ArrayList;
 public class CommanderWhitelistScreen extends Screen {
 
     private static final int PANEL_W  = 220;
-    private static final int PANEL_H  = 220;
+    private static final int PANEL_H  = 224;
+    // Вертикальная раскладка (от верха панели). Нижние элементы считаются от низа,
+    // чтобы счётчик, поле ввода и кнопки не налезали друг на друга.
+    private static final int CB_Y        = 21;               // чекбокс Whitelist (высота 20)
+    private static final int DIV2_Y      = 45;               // разделитель под чекбоксом
+    private static final int LIST_TOP    = 49;
+    private static final int LIST_BOT    = PANEL_H - 64;     // низ списка
+    private static final int DIV3_Y      = PANEL_H - 62;     // разделитель над счётчиком
+    private static final int COUNTER_Y   = PANEL_H - 58;     // строка «N / 50» (высота 8)
+    private static final int INPUT_Y     = PANEL_H - 46;     // поле ввода + Add (высота 16)
+    private static final int DONE_Y      = PANEL_H - 24;     // кнопка Done (высота 14)
     private static final int ITEM_H   = 20;
-    private static final int BG       = 0xD0101010;
-    private static final int BORDER   = 0xFF555555;
+    private static final int BG       = 0xF01F7A7A;
+    private static final int BORDER   = 0xFF124E4E;
     private static final int TITLE_C  = 0xFFFFFF;
-    private static final int LIST_BG  = 0xFF1A1A22;
-    private static final int HINT_C   = 0xFF888888;
+    private static final int LIST_BG  = 0xFF0C3A3A;
+    private static final int HINT_C   = 0xFFB5E0DA;
 
     private final Screen           parent;
     private final BlockPos         pos;
@@ -48,19 +58,19 @@ public class CommanderWhitelistScreen extends Screen {
 
         wlCheckbox = Checkbox.builder(
                         Component.translatable("gui.cbc_autotarget.whitelist.enabled_label"), font)
-                .pos(px + 6, py + 20)
+                .pos(px + 6, py + CB_Y)
                 .selected(filterData.isWhitelistEnabled())
                 .onValueChange((cb, val) -> onToggle(val))
                 .build();
         addRenderableWidget(wlCheckbox);
 
-        int listTop = py + 42;
-        int listBot = py + PANEL_H - 50;
+        int listTop = py + LIST_TOP;
+        int listBot = py + LIST_BOT;
         nameList = new NameList(minecraft, PANEL_W - 16, listBot - listTop, listTop, ITEM_H, px + 8);
         nameList.refresh();
         addWidget(nameList);
 
-        int inputY = py + PANEL_H - 44;
+        int inputY = py + INPUT_Y;
         input = new EditBox(font, px + 8, inputY, PANEL_W - 70, 16,
                 Component.translatable("gui.cbc_autotarget.whitelist.input_hint"));
         input.setMaxLength(16);
@@ -74,7 +84,7 @@ public class CommanderWhitelistScreen extends Screen {
 
         addRenderableWidget(
                 Button.builder(Component.translatable("gui.done"), b -> onClose())
-                        .pos(px + (PANEL_W - 60) / 2, py + PANEL_H - 22).size(60, 14).build()
+                        .pos(px + (PANEL_W - 60) / 2, py + DONE_Y).size(60, 14).build()
         );
     }
 
@@ -90,7 +100,7 @@ public class CommanderWhitelistScreen extends Screen {
             removeWidget(wlCheckbox);
             wlCheckbox = Checkbox.builder(
                             Component.translatable("gui.cbc_autotarget.whitelist.enabled_label"), font)
-                    .pos(px + 6, py + 20)
+                    .pos(px + 6, py + CB_Y)
                     .selected(filterData.isWhitelistEnabled())
                     .onValueChange((cb, val) -> onToggle(val))
                     .build();
@@ -136,10 +146,17 @@ public class CommanderWhitelistScreen extends Screen {
     @Override public void onClose() { Minecraft.getInstance().setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
+    // Screen.render() сам вызывает renderBackground(); ручной вызов + drawPanel() до super.render()
+    // давал второй проход блюра, который размывал уже нарисованную панель. Панель рисуем
+    // ВНУТРИ renderBackground — после блюра, один раз.
+    @Override
+    public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+        super.renderBackground(g, mx, my, pt);
+        drawPanel(g);
+    }
+
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
-        renderBackground(g, mx, my, pt);
-        drawPanel(g);
         super.render(g, mx, my, pt);
         if (nameList != null) nameList.render(g, mx, my, pt);
     }
@@ -153,13 +170,13 @@ public class CommanderWhitelistScreen extends Screen {
         g.fill(x,             y,             x + 1,        y + PANEL_H,     BORDER);
         g.fill(x + PANEL_W-1, y,             x + PANEL_W,  y + PANEL_H,    BORDER);
         g.fill(x + 4, y + 17, x + PANEL_W - 4, y + 18, BORDER);
-        g.fill(x + 4, y + 40, x + PANEL_W - 4, y + 41, BORDER);
-        g.fill(x + 4, y + PANEL_H - 50, x + PANEL_W - 4, y + PANEL_H - 49, BORDER);
+        g.fill(x + 4, y + DIV2_Y, x + PANEL_W - 4, y + DIV2_Y + 1, BORDER);
+        g.fill(x + 4, y + DIV3_Y, x + PANEL_W - 4, y + DIV3_Y + 1, BORDER);
         g.drawCenteredString(font, title, x + PANEL_W / 2, y + 6, TITLE_C);
         String counter = filterData.getWhitelist().size() + " / 50";
         g.drawString(font, counter, x + PANEL_W - 8 - font.width(counter),
-                y + PANEL_H - 49, HINT_C, false);
-        g.fill(x + 8, y + 42, x + PANEL_W - 8, y + PANEL_H - 50, LIST_BG);
+                y + COUNTER_Y, HINT_C, false);
+        g.fill(x + 8, y + LIST_TOP, x + PANEL_W - 8, y + LIST_BOT, LIST_BG);
     }
 
     private class NameList extends ObjectSelectionList<NameList.Entry> {
@@ -188,7 +205,7 @@ public class CommanderWhitelistScreen extends Screen {
             public void render(GuiGraphics g, int idx, int top, int left,
                                int w, int h, int mx, int my, boolean hov, float pt) {
                 g.drawString(font, name, left + 4, top + (h - 8) / 2, 0xFFFFFF, false);
-                btn.setX(left + w - 54);
+                btn.setX(left + w - 62); // левее полосы прокрутки (она на PANEL_W-22)
                 btn.setY(top + (h - 12) / 2);
                 btn.render(g, mx, my, pt);
             }

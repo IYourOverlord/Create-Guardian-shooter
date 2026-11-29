@@ -24,8 +24,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     // инвентаря — там же, где менюшка ControllerMenu освобождает место,
     // сдвигая все слоты вниз на ControllerMenu.TOP_PANEL_HEIGHT.
     private static final int TOP_PANEL_HEIGHT = ControllerMenu.TOP_PANEL_HEIGHT;
-    private static final int COLOR_TOP_BG     = 0xFFC6C6C6; // тот же серый, что и текстура GUI
-    private static final int COLOR_TOP_BORDER = 0xFF8B8B8B;
+    private static final int COLOR_TOP_BG     = 0xFF1F7A7A; // тот же тёмно-бирюзовый, что и текстура GUI
+    private static final int COLOR_TOP_BORDER = 0xFF124E4E;
 
     // Кнопки H/V/Fire Trigger расположены в верхней панели, над инвентарём блока.
     private static final int BTN_H_REL_X = 60;
@@ -127,7 +127,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawString(font, title, 8, TOP_PANEL_HEIGHT + 6, 0x404040, false);
-        graphics.drawString(font, playerInventoryTitle, 8, imageHeight - 94, 0x404040, false);
+        graphics.drawString(font, title, 8, TOP_PANEL_HEIGHT + 6, 0xE0E0E0, false);
+        graphics.drawString(font, playerInventoryTitle, 8, imageHeight - 94, 0xE0E0E0, false);
     }
 }

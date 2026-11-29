@@ -76,23 +76,22 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
     private static final int GUI_H_TARGET = 155;
 
     // ── Цвета переключателя ───────────────────────────────────────────────────
-    private static final int COL_TOGGLE_ON_BG            = 0xFF153D15;
-    private static final int COL_TOGGLE_ON_BORDER        = 0xFF44FF66;
-    private static final int COL_TOGGLE_ON_BORDER_HOVER  = 0xFF66FF88;
-    private static final int COL_TOGGLE_ON_TEXT          = 0xFFAAFFBB;
-    private static final int COL_TOGGLE_OFF_BG           = 0xFF2A1212;
-    private static final int COL_TOGGLE_OFF_BORDER       = 0xFFBB4444;
-    private static final int COL_TOGGLE_OFF_BORDER_HOVER = 0xFFFF6666;
-    private static final int COL_TOGGLE_OFF_TEXT         = 0xFFFFAAAA;
-    private static final int COL_TOGGLE_DOT_ON           = 0xFF44FF66;
-    private static final int COL_TOGGLE_DOT_OFF          = 0xFFFF5555;
+    // Та же гамма, что у тумблеров вкладки NPC и кнопки Save (циан), без зелёного/красного.
+    private static final int COL_TOGGLE_ON_BG            = 0xFF234B43;
+    private static final int COL_TOGGLE_ON_BORDER        = COL_SAVE_BORDER;
+    private static final int COL_TOGGLE_ON_BORDER_HOVER  = COL_ACCENT2;
+    private static final int COL_TOGGLE_ON_TEXT          = COL_ACCENT2;
+    private static final int COL_TOGGLE_OFF_BG           = COL_SAVE_BG;
+    private static final int COL_TOGGLE_OFF_BORDER       = COL_SAVE_BORDER;
+    private static final int COL_TOGGLE_OFF_BORDER_HOVER = COL_ACCENT2;
+    private static final int COL_TOGGLE_OFF_TEXT         = COL_TEXT;
 
     // ── Цвета кнопки «Filter...» ──────────────────────────────────────────────
-    private static final int COL_FILTER_BG        = 0xFF0A2A18;
-    private static final int COL_FILTER_BG_HOV    = 0xFF133D22;
-    private static final int COL_FILTER_BORDER     = 0xFF2A8A55;
-    private static final int COL_FILTER_BORDER_HOV = 0xFF44CC77;
-    private static final int COL_FILTER_TEXT       = 0xFF88FFBB;
+    private static final int COL_FILTER_BG        = COL_SAVE_BG;
+    private static final int COL_FILTER_BG_HOV    = COL_SAVE_HOVER_BG;
+    private static final int COL_FILTER_BORDER     = COL_SAVE_BORDER;
+    private static final int COL_FILTER_BORDER_HOV = COL_ACCENT2;
+    private static final int COL_FILTER_TEXT       = COL_SAVE_TEXT;
 
     // ── Режим "Filter" (встроенная панель, бывший отдельный Screen) ─────────
     //
@@ -117,12 +116,11 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
     private static final int CMDR_LIST_H          = 54;
     private static final int CMDR_LIST_ITEM_H     = 18;
     private static final int CMDR_GAP             = 4;
-    private static final int COL_LIST_BG    = 0xFF071A12;
-    private static final int COL_ROW_EVEN   = 0xFF0A2418;
-    private static final int COL_ROW_ODD    = 0xFF081E14;
-    private static final int COL_ROW_HOV    = 0xFF0F3020;
+    // COL_ROW_EVEN / COL_ROW_ODD — из BaseMachineSoulScreen (общая палитра вкладок)
+    private static final int COL_LIST_BG    = COL_SLOT_BG;
+    private static final int COL_ROW_HOV    = COL_BACK_HOVER_BG;
     private static final int COL_ROW_BADGE  = COL_ACCENT2;
-    private static final int COL_COUNTER    = 0xFF2E7A4A;
+    private static final int COL_COUNTER    = COL_TEXT_DIM;
 
     // Дополнительная высота GUI, когда открыт режим фильтра.
     // Инвентарь игрока в этом режиме скрыт (см. isInventoryHidden()), поэтому

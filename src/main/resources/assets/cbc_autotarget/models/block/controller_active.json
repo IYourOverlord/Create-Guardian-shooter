@@ -2,7 +2,7 @@
  "render_type": "minecraft:translucent",
  "textures": {
   "0": "cbc_autotarget:block/guardian_head_active",
-  "1": "cbc_autotarget:block/copper_pipe",
+  "1": "cbc_autotarget:block/eye_frame_t3",
   "2": "cbc_autotarget:block/monocle_glass",
   "particle": "cbc_autotarget:block/guardian_head_active",
   "3": "cbc_autotarget:block/spike_orange"

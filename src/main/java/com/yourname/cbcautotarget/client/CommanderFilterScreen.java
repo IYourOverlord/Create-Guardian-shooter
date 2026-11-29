@@ -22,11 +22,14 @@ public class CommanderFilterScreen extends Screen {
     private static final int CHECK_STEP = 22;
     private static final int PANEL_W    = 190;
     private static final int HEADER_H   = 22;
-    private static final int FOOTER_H   = 24;
+    private static final int TOP_PAD    = 6;   // зазор между разделителем шапки и первым чекбоксом
+    private static final int GAP        = 6;   // зазор между блоками (чекбоксы / Whitelist / Done)
+    private static final int BTN_H      = 16;
+    private static final int BOTTOM_PAD = 10;  // зазор под кнопкой Done до нижней рамки
     private static final int SIDE_PAD   = 12;
 
-    private static final int BG        = 0xD0101010;
-    private static final int BORDER    = 0xFF555555;
+    private static final int BG        = 0xF01F7A7A;
+    private static final int BORDER    = 0xFF124E4E;
     private static final int TITLE_CLR = 0xFFFFFF;
 
     private final Screen           parent;
@@ -55,7 +58,7 @@ public class CommanderFilterScreen extends Screen {
 
     private int panelHeight() {
         int cats = TargetCategory.values().length;
-        return HEADER_H + cats * CHECK_STEP + 4 + 16 + FOOTER_H;
+        return HEADER_H + TOP_PAD + cats * CHECK_STEP + GAP + BTN_H + GAP + BTN_H + BOTTOM_PAD;
     }
 
     @Override
@@ -71,7 +74,7 @@ public class CommanderFilterScreen extends Screen {
         for (int i = 0; i < cats.length; i++) {
             TargetCategory cat = cats[i];
             Checkbox cb = Checkbox.builder(Component.translatable(cat.translationKey), font)
-                    .pos(px + SIDE_PAD, py + HEADER_H + i * CHECK_STEP)
+                    .pos(px + SIDE_PAD, py + HEADER_H + TOP_PAD + i * CHECK_STEP)
                     .selected((localMask & cat.mask()) != 0)
                     .build();
             cb.setTooltip(Tooltip.create(Component.translatable(cat.translationKey + ".tooltip")));
@@ -80,21 +83,21 @@ public class CommanderFilterScreen extends Screen {
             categories.add(cat);
         }
 
-        int wlBtnY = py + HEADER_H + cats.length * CHECK_STEP + 4;
+        int wlBtnY = py + HEADER_H + TOP_PAD + cats.length * CHECK_STEP + GAP;
         whitelistButton = Button.builder(
                         Component.translatable("gui.cbc_autotarget.whitelist.manage"),
                         btn -> openWhitelistScreen())
                 .pos(px + SIDE_PAD, wlBtnY)
-                .size(PANEL_W - SIDE_PAD * 2, 16)
+                .size(PANEL_W - SIDE_PAD * 2, BTN_H)
                 .build();
         updateWhitelistBtn();
         addRenderableWidget(whitelistButton);
 
-        int doneY = wlBtnY + 16 + 4;
+        int doneY = wlBtnY + BTN_H + GAP;
         addRenderableWidget(
                 Button.builder(Component.translatable("gui.done"), b -> onClose())
                         .pos(px + (PANEL_W - 60) / 2, doneY)
-                        .size(60, 16)
+                        .size(60, BTN_H)
                         .build()
         );
     }
@@ -142,11 +145,18 @@ public class CommanderFilterScreen extends Screen {
         return super.keyPressed(key, scan, mods);
     }
 
+    // Screen.render() сам вызывает renderBackground(); ручной вызов + drawPanel() до super.render()
+    // давал второй проход блюра, который размывал уже нарисованную панель. Панель рисуем
+    // ВНУТРИ renderBackground — после блюра, один раз.
+    @Override
+    public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+        super.renderBackground(g, mx, my, pt);
+        drawPanel(g);
+    }
+
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
         syncMaskFromServer();
-        renderBackground(g, mx, my, pt);
-        drawPanel(g);
         super.render(g, mx, my, pt);
     }
 

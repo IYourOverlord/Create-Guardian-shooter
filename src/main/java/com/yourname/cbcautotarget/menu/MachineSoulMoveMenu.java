@@ -42,7 +42,7 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
     public static final int FIRST_ROW_Y = 28;
     public static final int ROW_H       = 18;
     public static final int SLOT_OFFSET = 0;   // (18-18)/2
-    public static final int INV_X       = 8;
+    public static final int INV_X       = (300 - 9 * 18) / 2;  // по центру окна GUI_W=300
     // last_row_bottom = 28 + 6*18 = 136; INV_Y_BASE = 136+6+9+4 = 155
     public static final int INV_Y_BASE  = 155;
 
