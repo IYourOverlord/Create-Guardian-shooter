@@ -13,14 +13,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Клиент → Сервер: переключить режим "Только на физической конструкции"
- * у Machine Soul (кнопка на главной странице GUI, под кнопкой поиска цели).
- *
- * Когда этот режим включён, обычная кнопка активации (targetSearchActive)
- * полностью игнорируется в serverTick — работа блока зависит только от
- * того, находится ли он сейчас на Sable sub-level.
- */
 public record ToggleMachineSoulSubLevelOnlyPacket(BlockPos pos) implements CustomPacketPayload {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulSubLevelOnly");

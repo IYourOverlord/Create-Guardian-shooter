@@ -13,21 +13,13 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/**
- * NPC: страж и переход назад в главное меню (как у остальных вкладок), плюс
- * настройки — «The NPC» (блокировка редактирования, только Creative) и
- * гироскопическая стабилизация Sable.
- * Кнопка «Exit» в шапке — это переиспользованная Save-кнопка базового экрана.
- */
 public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMenu> {
-    // Страж рисуется в центре (150, 88); GUI_H = 2*88 — окно центрируется ровно по нему.
     private static final int GUI_H = 176;
-    // Две кнопки в ряд над стражем и две под ним; зеркально относительно y=88 и x=150.
     private static final int TOGGLE_W = 130, TOGGLE_H = 18, COL_GAP = 10;
-    private static final int LEFT_X  = (BaseMachineSoulScreen.GUI_W - 2 * TOGGLE_W - COL_GAP) / 2;  // 15
-    private static final int RIGHT_X = LEFT_X + TOGGLE_W + COL_GAP;                                 // 155
-    private static final int TOP_ROW_Y = 46;                      // 46..64  (до стража ~9 px)
-    private static final int BOT_ROW_Y = 2 * 88 - TOP_ROW_Y - TOGGLE_H;  // 112..130 — зеркало
+    private static final int LEFT_X  = (BaseMachineSoulScreen.GUI_W - 2 * TOGGLE_W - COL_GAP) / 2;
+    private static final int RIGHT_X = LEFT_X + TOGGLE_W + COL_GAP;
+    private static final int TOP_ROW_Y = 46;
+    private static final int BOT_ROW_Y = 2 * 88 - TOP_ROW_Y - TOGGLE_H;
 
     private boolean gyroStabilizationActive;
     private boolean creativeLocked;
@@ -54,14 +46,12 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
         boolean creative = isCreativePlayer();
         boolean locked = creativeLocked;
 
-        // Кнопка «The NPC» — переключается только Creative-игроком
         drawToggle(g, lx + LEFT_X, ty + TOP_ROW_Y, locked, "THE NPC", mx, my,
                 !creative,
                 locked
                         ? "Block is locked. Only Creative players can edit."
                         : "Lock this block for non-Creative players.");
 
-        // Тумблер STABILIZATION (над стражем, справа) — задизейблен если заблокировано и не Creative
         boolean gyroDisabled = locked && !creative;
         drawToggle(g, lx + RIGHT_X, ty + TOP_ROW_Y, gyroStabilizationActive, "STABILIZATION", mx, my,
                 gyroDisabled,
@@ -69,14 +59,12 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
                         ? "Block is locked. Only Creative players can edit."
                         : "Sable roll stabilization for physical structures");
 
-        // Synaxis Destroy — под стражем, слева
         drawToggle(g, lx + LEFT_X, ty + BOT_ROW_Y, destroySynaxis, "SYNAXIS DESTROY", mx, my,
                 gyroDisabled,
                 gyroDisabled
                         ? "Block is locked. Only Creative players can edit."
                         : "When this block is destroyed, destroy all Synaxis blocks on the same structure");
 
-        // Structure Destroy — под стражем, справа
         drawToggle(g, lx + RIGHT_X, ty + BOT_ROW_Y, destroyStructure, "STRUCTURE DESTROY", mx, my,
                 gyroDisabled,
                 gyroDisabled
@@ -107,7 +95,6 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
         if (button == 0) {
             boolean creative = isCreativePlayer();
 
-            // Кнопка «The NPC» — только Creative может переключать
             int lx = leftPos + LEFT_X, ly = topPos + TOP_ROW_Y;
             if (mx >= lx && mx < lx + TOGGLE_W && my >= ly && my < ly + TOGGLE_H) {
                 if (creative) {
@@ -118,7 +105,6 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
                 return true;
             }
 
-            // Synaxis Destroy — тот же soft-fail, что и у STABILIZATION
             int dx = leftPos + LEFT_X, dy = topPos + BOT_ROW_Y;
             if (mx >= dx && mx < dx + TOGGLE_W && my >= dy && my < dy + TOGGLE_H) {
                 if (creativeLocked && !creative) return true;
@@ -137,10 +123,9 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
                 return true;
             }
 
-            // Тумблер STABILIZATION — soft-fail если блок заблокирован и не Creative
             int sx = leftPos + RIGHT_X, sy = topPos + TOP_ROW_Y;
             if (mx >= sx && mx < sx + TOGGLE_W && my >= sy && my < sy + TOGGLE_H) {
-                if (creativeLocked && !creative) return true; // заблокировано — тултип показан, ничего не делаем
+                if (creativeLocked && !creative) return true;
                 gyroStabilizationActive = !gyroStabilizationActive;
                 menu.setGyroStabilizationActive(gyroStabilizationActive);
                 PacketDistributor.sendToServer(new ToggleMachineSoulGyroStabilizationPacket(blockPos));

@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** Клиент → Сервер: сохранить настройки вкладки Vision (радиус обнаружения + дистанция удержания). */
 public record SaveMachineSoulVisionPacket(BlockPos pos, int radius, int keepDistance, int standStillDistance, int stopFov, int attackFov) implements CustomPacketPayload {
 
     public static final Type<SaveMachineSoulVisionPacket> TYPE =

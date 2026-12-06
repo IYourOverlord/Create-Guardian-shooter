@@ -19,11 +19,7 @@ public class CommanderMenu extends AbstractContainerMenu {
     private final ContainerLevelAccess access;
     private final ContainerData data;
 
-    // Кэш маски: обновляется сервером через ContainerData синхронизацию.
     private int filterMaskCache;
-
-    // ── Клиентский конструктор ────────────────────────────────────────────────
-    // Сервер пишет в buf: BlockPos + int filterMask + String allianceKey.
 
     public CommanderMenu(int containerId, Inventory playerInventory, FriendlyByteBuf buf) {
         this(containerId, playerInventory, createClientDummy(buf));
@@ -42,8 +38,6 @@ public class CommanderMenu extends AbstractContainerMenu {
         dummy.setAllianceKey(allianceKey);
         return dummy;
     }
-
-    // ── Серверный конструктор ─────────────────────────────────────────────────
 
     public CommanderMenu(int containerId, Inventory playerInventory, CommanderBlockEntity blockEntity) {
         super(ModMenus.COMMANDER_MENU.get(), containerId);
@@ -65,7 +59,6 @@ public class CommanderMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        // Для dummy BE (клиент) level == null — пропускаем проверку расстояния.
         if (blockEntity.getLevel() == null) return true;
         return AbstractContainerMenu.stillValid(access, player, ModBlocks.COMMANDER.get());
     }

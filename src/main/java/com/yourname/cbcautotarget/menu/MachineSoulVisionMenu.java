@@ -12,10 +12,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Меню вкладки Vision — только инвентарь игрока, без freq-слотов.
- * Передаёт через буфер: detectionRadius и keepDistance.
- */
 public class MachineSoulVisionMenu extends AbstractContainerMenu {
 
     public final MachineSoulBlockEntity blockEntity;
@@ -26,9 +22,8 @@ public class MachineSoulVisionMenu extends AbstractContainerMenu {
     private int stopFov, attackFov;
 
     public static final int INV_X      = 8;
-    public static final int INV_Y_BASE = 160;  // компактный layout, см. MachineSoulVisionScreen
+    public static final int INV_Y_BASE = 160;
 
-    // ── Клиентский конструктор ────────────────────────────────────────────────
     public MachineSoulVisionMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, readDummy(buf));
     }
@@ -50,7 +45,6 @@ public class MachineSoulVisionMenu extends AbstractContainerMenu {
         return dummy;
     }
 
-    // ── Серверный конструктор ─────────────────────────────────────────────────
     public MachineSoulVisionMenu(int id, Inventory inv, MachineSoulBlockEntity be) {
         super(ModMenus.MACHINE_SOUL_VISION.get(), id);
         this.blockEntity       = be;

@@ -21,16 +21,11 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Меню вкладки Target.
- * Содержит: переключатель targetPlayers, кнопку «Player Filter...», инвентарь.
- */
 public class MachineSoulTargetMenu extends AbstractContainerMenu {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/TargetMenu");
 
     public static final int INV_X      = 8;
-    // TOGGLE_Y=60 h=16 → 76; FILTER_BTN_Y=80 h=16 → 96; gap=4 → INV=100
     public static final int INV_Y_BASE = 100;
 
     public final MachineSoulBlockEntity blockEntity;
@@ -41,7 +36,6 @@ public class MachineSoulTargetMenu extends AbstractContainerMenu {
     private final TargetFilterData playerFilterData = new TargetFilterData();
     private final CommanderFilterData commanderFilterData = new CommanderFilterData();
 
-    // ── Клиентский конструктор ────────────────────────────────────────────────
     public MachineSoulTargetMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, readDummy(buf));
     }
@@ -52,10 +46,6 @@ public class MachineSoulTargetMenu extends AbstractContainerMenu {
         boolean wlEnabled     = buf.readBoolean();
         List<String> wl       = ByteBufCodecs.collection(ArrayList::new, ByteBufCodecs.STRING_UTF8).decode(buf);
         int modeId            = buf.readInt();
-        // Маска категорий целей — читается сразу после modeId, в том же
-        // порядке, в каком её пишет SwitchMachineSoulTabPacket.openTarget().
-        // Без этого чтения TargetFilterData оставалась бы с маской по
-        // умолчанию (все категории включены) при каждом открытии GUI.
         int mask              = buf.readInt();
         List<String> friendlyCommanders = ByteBufCodecs.collection(ArrayList::new, ByteBufCodecs.STRING_UTF8).decode(buf);
 
@@ -76,7 +66,6 @@ public class MachineSoulTargetMenu extends AbstractContainerMenu {
         return dummy;
     }
 
-    // ── Серверный конструктор ─────────────────────────────────────────────────
     public MachineSoulTargetMenu(int id, Inventory inv, MachineSoulBlockEntity be) {
         super(ModMenus.MACHINE_SOUL_TARGET.get(), id);
         this.blockEntity   = be;
@@ -85,14 +74,6 @@ public class MachineSoulTargetMenu extends AbstractContainerMenu {
         this.whitelistMode = be.getWhitelistMode();
         this.playerFilterData.setWhitelistEnabled(be.getPlayerFilterData().isWhitelistEnabled());
         this.playerFilterData.replaceWhitelist(new ArrayList<>(be.getPlayerFilterData().getWhitelist()));
-        // ИСПРАВЛЕНО: раньше серверный конструктор НЕ копировал маску
-        // (be.getPlayerFilterData().getMask()) в this.playerFilterData — по
-        // умолчанию TargetFilterData() создаётся с ALL_MASK. На данный момент
-        // ничто на сервере не читает menu.getPlayerFilterData().getMask()
-        // (используется be.getPlayerFilterData() напрямую), но оставлять два
-        // рассинхронизированных источника правды рискованно на будущее —
-        // синхронизируем на всякий случай, как это уже делает клиентский
-        // конструктор (readDummy).
         this.playerFilterData.setMask(be.getPlayerFilterData().getMask());
         this.commanderFilterData.replaceFriendlyIds(new ArrayList<>(be.getCommanderFilterData().getFriendlyIds()));
         LOGGER.info("[TargetMenu] SERVER constructor pos={} be.mask={} this.playerFilterData.mask(after ctor)={} be.targetPlayers={}",

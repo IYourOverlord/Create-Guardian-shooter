@@ -11,16 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/**
- * Мини-экран настройки частоты синхронного огня (Fire Trigger).
- *
- * Частота — простое числовое значение 0-9999. 0 означает "выключено":
- * контроллер не рассылает и не принимает сигналы синхронного огня.
- * Любое другое значение объединяет контроллеры с таким же числом в
- * пределах 5 блоков друг от друга: как только один из них реально
- * стреляет по своей цели, все остальные с той же частотой тоже
- * открывают огонь, даже если сами ни на кого не навелись.
- */
 public class FireFrequencyScreen extends Screen {
 
     private static final int PANEL_W  = 176;
@@ -64,10 +54,8 @@ public class FireFrequencyScreen extends Screen {
                 Component.translatable("gui.cbc_autotarget.fire_trigger.hint"));
         freqField.setMaxLength(4);
         freqField.setHint(Component.translatable("gui.cbc_autotarget.fire_trigger.hint"));
-        // 0 отображаем как пустое поле — так яснее видно, что частота не задана
         int current = blockEntity.getFireFrequency();
         freqField.setValue(current > 0 ? String.valueOf(current) : "");
-        // Разрешаем вводить только цифры
         freqField.setFilter(s -> s.isEmpty() || s.chars().allMatch(Character::isDigit));
         addRenderableWidget(freqField);
         setInitialFocus(freqField);
@@ -118,8 +106,8 @@ public class FireFrequencyScreen extends Screen {
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         if (freqField != null && freqField.isFocused()) {
-            if (key == 256) { onClose(); return true; }   // ESC — закрыть
-            if (key == 257) { onApply(); return true; }   // Enter — применить
+            if (key == 256) { onClose(); return true; }
+            if (key == 257) { onApply(); return true; }
             return freqField.keyPressed(key, scan, mods);
         }
         if (key == 256) { onClose(); return true; }

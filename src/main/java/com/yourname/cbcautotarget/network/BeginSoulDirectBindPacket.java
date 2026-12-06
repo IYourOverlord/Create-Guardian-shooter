@@ -15,7 +15,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.Arrays;
 
-/** Клиент → Сервер: начать привязку прямого редстоун-выхода роли (MOVE_* или FIRE) к стороне блока. */
 public record BeginSoulDirectBindPacket(BlockPos pos, int roleOrdinal) implements CustomPacketPayload {
 
     public static final Type<BeginSoulDirectBindPacket> TYPE =

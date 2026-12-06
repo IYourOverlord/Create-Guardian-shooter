@@ -21,15 +21,12 @@ public class ClientSetup {
     public static void onRegisterScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.CONTROLLER_MENU.get(),      ControllerScreen::new);
         event.register(ModMenus.COMMANDER_MENU.get(),       CommanderScreen::new);
-        // Главная страница (хаб) — открывается при клике на блок
         event.register(ModMenus.MACHINE_SOUL_HOME.get(),    MachineSoulHomeScreen::new);
-        // Три вкладочных экрана
         event.register(ModMenus.MACHINE_SOUL_VISION.get(),  MachineSoulVisionScreen::new);
         event.register(ModMenus.MACHINE_SOUL_MOVE.get(),    MachineSoulMoveScreen::new);
         event.register(ModMenus.MACHINE_SOUL_ACTION.get(),  MachineSoulActionScreen::new);
         event.register(ModMenus.MACHINE_SOUL_TARGET.get(),  MachineSoulTargetScreen::new);
         event.register(ModMenus.MACHINE_SOUL_NPC.get(),     MachineSoulNpcScreen::new);
-        // Старый экран — для обратной совместимости
         event.register(ModMenus.MACHINE_SOUL_MENU.get(),    MachineSoulScreen::new);
     }
 

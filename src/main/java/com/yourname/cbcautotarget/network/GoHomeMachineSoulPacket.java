@@ -10,10 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Клиент → Сервер: вернуться на главную страницу (хаб) Machine Soul.
- * Отправляется при нажатии кнопки "←" на любой вкладке.
- */
 public record GoHomeMachineSoulPacket(BlockPos pos) implements CustomPacketPayload {
 
     public static final Type<GoHomeMachineSoulPacket> TYPE =

@@ -14,13 +14,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Пакет клиент → сервер: переключение разрешения вращения пушки
- * по горизонтали (H) или вертикали (V).
- *
- * axis=true  → горизонталь (yaw)
- * axis=false → вертикаль  (pitch)
- */
 public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabled)
         implements CustomPacketPayload {
 
@@ -46,7 +39,6 @@ public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabl
 
             BlockEntity be = sp.serverLevel().getBlockEntity(packet.pos());
 
-            // Поиск в SubLevel'ах Sable если не найдено в основном мире
             if (be == null && SableCompat.isAvailable()) {
                 be = SableCompat.findBlockEntityInSubLevels(sp.serverLevel(), packet.pos());
             }
@@ -65,11 +57,9 @@ public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabl
             }
 
             if (packet.axis()) {
-                // true = горизонталь (yaw)
                 controller.setAllowHorizontal(packet.enabled());
                 LOGGER.debug("[ToggleRotationAxis] allowHorizontal={} at {}", packet.enabled(), packet.pos());
             } else {
-                // false = вертикаль (pitch)
                 controller.setAllowVertical(packet.enabled());
                 LOGGER.debug("[ToggleRotationAxis] allowVertical={} at {}", packet.enabled(), packet.pos());
             }

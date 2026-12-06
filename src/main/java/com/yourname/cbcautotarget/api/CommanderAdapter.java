@@ -8,9 +8,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
-/**
- * Внутренний адаптер. Не используй напрямую — получай через {@link CbcAutotargetAPI}.
- */
 final class CommanderAdapter implements ICommander {
 
     private final CommanderBlockEntity be;
@@ -23,7 +20,6 @@ final class CommanderAdapter implements ICommander {
     public void activate() {
         Level level = be.getLevel();
         if (level == null || level.isClientSide) return;
-        // Обновляем BlockState (POWERED=true) чтобы не рассинхронизироваться с редстоуном
         BlockPos pos = be.getBlockPos();
         level.setBlock(pos,
                 level.getBlockState(pos).setValue(CommanderBlock.POWERED, true), 3);

@@ -22,10 +22,10 @@ public class CommanderFilterScreen extends Screen {
     private static final int CHECK_STEP = 22;
     private static final int PANEL_W    = 190;
     private static final int HEADER_H   = 22;
-    private static final int TOP_PAD    = 6;   // зазор между разделителем шапки и первым чекбоксом
-    private static final int GAP        = 6;   // зазор между блоками (чекбоксы / Whitelist / Done)
+    private static final int TOP_PAD    = 6;
+    private static final int GAP        = 6;
     private static final int BTN_H      = 16;
-    private static final int BOTTOM_PAD = 10;  // зазор под кнопкой Done до нижней рамки
+    private static final int BOTTOM_PAD = 10;
     private static final int SIDE_PAD   = 12;
 
     private static final int BG        = 0xF01F7A7A;
@@ -48,11 +48,6 @@ public class CommanderFilterScreen extends Screen {
         this.menu         = menu;
         this.commanderPos = menu.getBlockEntity().getBlockPos();
         this.filterData   = menu.getBlockEntity().getFilterData();
-        // Берём актуальную маску из ContainerData меню (синхронизируется сервером
-        // каждый тик), а не только переданный снимок на момент открытия кнопки —
-        // иначе если сервер уже поменял маску (например, при активации), экран
-        // покажет и, что хуже, при следующем тоггле отправит устаревшее состояние,
-        // откатывая маску назад.
         this.localMask    = menu.getFilterMask();
     }
 
@@ -130,7 +125,6 @@ public class CommanderFilterScreen extends Screen {
     }
 
     private void openWhitelistScreen() {
-        // ИСПРАВЛЕНИЕ: передаём живую ссылку на filterData, а не снимок списка
         Minecraft.getInstance().setScreen(new CommanderWhitelistScreen(
                 this, commanderPos, filterData
         ));
@@ -145,9 +139,6 @@ public class CommanderFilterScreen extends Screen {
         return super.keyPressed(key, scan, mods);
     }
 
-    // Screen.render() сам вызывает renderBackground(); ручной вызов + drawPanel() до super.render()
-    // давал второй проход блюра, который размывал уже нарисованную панель. Панель рисуем
-    // ВНУТРИ renderBackground — после блюра, один раз.
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
         super.renderBackground(g, mx, my, pt);
@@ -160,13 +151,6 @@ public class CommanderFilterScreen extends Screen {
         super.render(g, mx, my, pt);
     }
 
-    /**
-     * Подтягивает актуальную маску из ContainerData меню (обновляется сервером
-     * каждый тик через addDataSlots). Если маска изменилась снаружи (сервер
-     * прислал новое значение, например из-за активации командера или другого
-     * игрока), обновляем localMask и чекбоксы, чтобы следующий клик не отправил
-     * устаревшее состояние поверх актуального.
-     */
     private void syncMaskFromServer() {
         int serverMask = menu.getFilterMask();
         if (serverMask == localMask) return;

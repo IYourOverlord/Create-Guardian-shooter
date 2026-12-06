@@ -49,18 +49,15 @@ public class PlayerWhitelistScreen extends Screen {
         int px = (width  - PANEL_W) / 2;
         int py = (height - PANEL_H) / 2;
 
-        // ── Кнопка-переключатель ──────────────────────────────────────────
         toggleBtn = Button.builder(toggleLabel(), b -> onToggle())
                 .pos(px + 8, py + 20).size(PANEL_W - 16, 14).build();
         addRenderableWidget(toggleBtn);
 
-        // ── Список ────────────────────────────────────────────────────────
         int listTop = py + 40, listBot = py + PANEL_H - 46;
         nameList = new NameList(minecraft, PANEL_W - 16, listBot - listTop, listTop, ITEM_H, px + 8);
         nameList.refresh();
         addWidget(nameList);
 
-        // ── Поле ввода + Add ──────────────────────────────────────────────
         input = new EditBox(font, px + 8, py + PANEL_H - 40, PANEL_W - 68, 14,
                 Component.translatable("gui.cbc_autotarget.whitelist.input_hint"));
         input.setMaxLength(16);
@@ -72,14 +69,11 @@ public class PlayerWhitelistScreen extends Screen {
                         .pos(px + PANEL_W - 56, py + PANEL_H - 40).size(48, 14).build()
         );
 
-        // ── Done ─────────────────────────────────────────────────────────
         addRenderableWidget(
                 Button.builder(Component.translatable("gui.done"), b -> onClose())
                         .pos(px + (PANEL_W - 60) / 2, py + PANEL_H - 20).size(60, 14).build()
         );
     }
-
-    // ── Действия ─────────────────────────────────────────────────────────────
 
     private void onToggle() {
         wlEnabled = !wlEnabled;
@@ -119,8 +113,6 @@ public class PlayerWhitelistScreen extends Screen {
     @Override public void onClose() { Minecraft.getInstance().setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
-    // ── Рендер ───────────────────────────────────────────────────────────────
-
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
         renderBackground(g, mx, my, pt);
@@ -149,17 +141,14 @@ public class PlayerWhitelistScreen extends Screen {
         g.fill(x+4, y+PANEL_H-46, x+PANEL_W-4, y+PANEL_H-45, BORDER);
         g.drawCenteredString(font, title, x + PANEL_W/2, y + 7, TITLE_CLR);
 
-        // Фон списка
         int lx=x+8, ly=y+40, lw=PANEL_W-16, lh=PANEL_H-86;
         g.fill(lx, ly, lx+lw, ly+lh, LIST_BG);
 
-        // Подпись "0 / 50"
         g.drawString(font, list.size() + " / 50",
                 x + PANEL_W - 8 - font.width(list.size() + " / 50"),
                 y + PANEL_H - 45, HINT_CLR, false);
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     private class NameList extends ObjectSelectionList<NameList.Entry> {
         NameList(Minecraft mc, int w, int h, int y, int ih, int x) {
             super(mc, w, h, y, ih);

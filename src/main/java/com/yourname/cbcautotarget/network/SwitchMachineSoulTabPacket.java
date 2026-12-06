@@ -21,10 +21,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Клиент → Сервер: переключить вкладку GUI Machine Soul.
- * Сервер открывает соответствующее меню. Данные НЕ сохраняются (только Save).
- */
 public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements CustomPacketPayload {
 
     public static final Type<SwitchMachineSoulTabPacket> TYPE =
@@ -103,22 +99,14 @@ public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements
         sp.openMenu(simpleProvider(soul, Tab.TARGET), buf -> {
             buf.writeBlockPos(soul.getBlockPos());
             buf.writeBoolean(soul.isTargetPlayers());
-            // Фильтр игроков (вайтлист)
             buf.writeBoolean(filter.isWhitelistEnabled());
             net.minecraft.network.codec.ByteBufCodecs.collection(
                     java.util.ArrayList::new,
                     net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8
             ).encode(buf, new java.util.ArrayList<>(filter.getWhitelist()));
             buf.writeInt(soul.getWhitelistMode().id());
-            // Маска категорий целей (Hostile/Passive/Players/Enemy Commanders).
-            // РАНЬШЕ ОТСУТСТВОВАЛА: без неё клиентское меню всегда создавало
-            // TargetFilterData() с маской по умолчанию (все категории включены),
-            // и при каждом повторном открытии GUI чекбоксы отображались как
-            // включённые независимо от того, что реально было сохранено и
-            // применялось на сервере.
             buf.writeInt(filter.getMask());
             LOGGER.info("[SwitchTab] openTarget pos={} WROTE mask={} into menu buffer", soul.getBlockPos(), filter.getMask());
-            // Фильтр дружественных командеров
             net.minecraft.network.codec.ByteBufCodecs.collection(
                     java.util.ArrayList::new,
                     net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8
@@ -136,7 +124,6 @@ public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements
         });
     }
 
-    /** Создаёт анонимный MenuProvider для openMenu, делегируя createMenu в BE. */
     private static MenuProvider simpleProvider(MachineSoulBlockEntity soul, Tab tab) {
         return new MenuProvider() {
             @Override public Component getDisplayName() { return Component.empty(); }

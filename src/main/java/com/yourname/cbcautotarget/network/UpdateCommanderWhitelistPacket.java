@@ -76,14 +76,8 @@ public record UpdateCommanderWhitelistPacket(
                 case SET_ENABLED -> filter.setWhitelistEnabled(packet.enabled());
             }
             commander.setChanged();
-            // См. подробности в UpdateMachineSoulPlayerFilterPacket.handle():
-            // setChanged() не отправляет ClientboundBlockEntityDataPacket, поэтому
-            // без sendBlockUpdated() клиентский BE не обновляется, и при повторном
-            // открытии GUI вайтлист визуально выглядит сброшенным.
             sp.serverLevel().sendBlockUpdated(packet.pos(), commander.getBlockState(), commander.getBlockState(), 3);
 
-            // ИСПРАВЛЕНИЕ: после изменения вайтлиста отправляем актуальное состояние
-            // обратно клиенту, чтобы filterData на клиенте всегда был синхронизирован
             PacketDistributor.sendToPlayer(sp, new SyncCommanderDataPacket(
                     packet.pos(),
                     commander.getFilterMask(),

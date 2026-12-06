@@ -12,11 +12,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * Сервер → Клиент.
- * Отправляется каждые 10 тиков пока игрок смотрит в GUI MachineSoul.
- * Содержит: для каждой роли — найден ли линк с нужной частотой в радиусе.
- */
 public record SyncMachineSoulStatusPacket(
         Map<CommandRole, Boolean> linkFound
 ) implements CustomPacketPayload {

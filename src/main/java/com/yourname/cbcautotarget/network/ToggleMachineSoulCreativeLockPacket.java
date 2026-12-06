@@ -14,11 +14,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Клиент → Сервер: переключить флаг блокировки редактирования (creativeLock)
- * у Machine Soul — кнопка «The NPC» на вкладке NPC.
- * Только игроки в GameType.CREATIVE могут переключать этот флаг.
- */
 public record ToggleMachineSoulCreativeLockPacket(BlockPos pos) implements CustomPacketPayload {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulCreativeLock");

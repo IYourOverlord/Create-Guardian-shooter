@@ -16,17 +16,6 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Меню вкладки Move — 6 пар freq-слотов (Forward/Backward/Left/Right/Up/Down)
- * + инвентарь игрока.
- *
- * Геометрия (все Y относительно topPos):
- *   CONTENT_TOP=17, SAVE_BOTTOM=16, hint y=18 (1 строка, заканчивается на 27)
- *   FIRST_ROW_Y=28, ROW_H=18, SLOT_OFFSET=0
- *   FREQ_SLOT_X0=144, FREQ_SLOT_X1=164
- *   6 строк × 18 = 108px → last row bottom = 136
- *   INV_Y_BASE = 136 + 19 = 155
- */
 public class MachineSoulMoveMenu extends AbstractContainerMenu {
 
     public static final CommandRole[] MOVE_ROLES = {
@@ -35,22 +24,19 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
             CommandRole.MOVE_UP,      CommandRole.MOVE_DOWN
     };
 
-    public static final int FREQ_SLOTS  = MOVE_ROLES.length * 2; // 12
+    public static final int FREQ_SLOTS  = MOVE_ROLES.length * 2;
     public static final int[] CELL_X = {28, 218, 12, 234, 28, 218};
     public static final int[] CELL_Y = {30, 30, 78, 78, 126, 126};
-    // Hint-строка: y=18..27 (1 строка). Строки ролей начинаются с 28.
     public static final int FIRST_ROW_Y = 28;
     public static final int ROW_H       = 18;
-    public static final int SLOT_OFFSET = 0;   // (18-18)/2
-    public static final int INV_X       = (300 - 9 * 18) / 2;  // по центру окна GUI_W=300
-    // last_row_bottom = 28 + 6*18 = 136; INV_Y_BASE = 136+6+9+4 = 155
+    public static final int SLOT_OFFSET = 0;
+    public static final int INV_X       = (300 - 9 * 18) / 2;
     public static final int INV_Y_BASE  = 155;
 
     public final MachineSoulBlockEntity blockEntity;
     public final BlockPos blockPos;
     private final SimpleContainer freqContainer;
 
-    // ── Клиентский конструктор ────────────────────────────────────────────────
     public MachineSoulMoveMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, readDummy(buf));
     }
@@ -68,7 +54,6 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
         return dummy;
     }
 
-    // ── Серверный конструктор ─────────────────────────────────────────────────
     public MachineSoulMoveMenu(int id, Inventory inv, MachineSoulBlockEntity be) {
         super(ModMenus.MACHINE_SOUL_MOVE.get(), id);
         this.blockEntity    = be;
@@ -87,7 +72,6 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
         }
     }
 
-    /** Y слота для роли (относительно topPos). */
     public static int slotY(int roleIndex) {
         return CELL_Y[roleIndex];
     }
@@ -96,7 +80,6 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
         return CELL_X[roleIndex] + pair * 22;
     }
 
-    /** Y строки (rowY) для roleIndex. */
     public static int rowY(int roleIndex) {
         return FIRST_ROW_Y + roleIndex * ROW_H;
     }
@@ -117,8 +100,6 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
             addSlot(new Slot(inv, col, INV_X + col * 18, INV_Y_BASE + 58));
     }
 
-    // ── Публичные методы ──────────────────────────────────────────────────────
-
     public ItemStack getFreqItem(int slotId) {
         return freqContainer.getItem(slotId);
     }
@@ -130,8 +111,6 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
         freqContainer.setItem(slotId, g);
         slots.get(slotId).setChanged();
     }
-
-    // ── Ghost перехват ────────────────────────────────────────────────────────
 
     @Override
     public void clicked(int slotId, int button, ClickType type, Player player) {
@@ -170,8 +149,6 @@ public class MachineSoulMoveMenu extends AbstractContainerMenu {
         return blockEntity.getLevel().getBlockState(blockPos).is(ModBlocks.MACHINE_SOUL.get())
                 || com.yourname.cbcautotarget.compat.SableCompat.isAvailable();
     }
-
-    // ── GhostSlot ─────────────────────────────────────────────────────────────
 
     private static class GhostSlot extends Slot {
         GhostSlot(SimpleContainer c, int index, int x, int y) { super(c, index, x, y); }

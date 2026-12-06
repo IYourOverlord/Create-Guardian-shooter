@@ -17,11 +17,6 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Сервер → Клиент: синхронизирует состояние фильтра игроков Machine Soul
- * (вайтлист, флаг enabled, режим WhitelistMode, маска категорий целей)
- * после каждого изменения.
- */
 public record SyncMachineSoulPlayerFilterPacket(
         BlockPos pos,
         boolean whitelistEnabled,
@@ -87,10 +82,6 @@ public record SyncMachineSoulPlayerFilterPacket(
             }
 
             if (!appliedToWhitelistScreen && !appliedToTargetScreen) {
-                // ВАЖНО: если ни один из открытых экранов не совпал по типу/позиции,
-                // пакет применяется молча в никуда. Это не страшно для NBT (сервер уже
-                // сохранил данные), но означает, что ТЕКУЩИЙ GUI (если он вообще открыт)
-                // не увидит новое значение маски/вайтлиста, пока не будет переоткрыт.
                 LOGGER.warn("[SyncPlayerFilter] DROPPED pos={} mask={} — no matching open screen (currentScreen={}). "
                                 + "Data IS saved server-side, but no client screen updated its widgets.",
                         packet.pos(), packet.mask(),

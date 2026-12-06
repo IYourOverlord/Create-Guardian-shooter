@@ -69,12 +69,7 @@ public record UpdateWhitelistPacket(
                 case SET_ENABLED -> filter.setWhitelistEnabled(packet.enabled());
             }
             be.setChanged();
-            // См. подробности в UpdateMachineSoulPlayerFilterPacket.handle():
-            // без sendBlockUpdated() клиентский BE не получает новые данные
-            // фильтра, и при повторном открытии GUI вайтлист выглядит сброшенным,
-            // хотя на сервере всё сохранено и реально применяется.
             sp.serverLevel().sendBlockUpdated(packet.pos(), be.getBlockState(), be.getBlockState(), 3);
-            /*CBCAutoTarget.LOGGER.debug("[WL] {} '{}' enabled={}", packet.action(), packet.playerName(), packet.enabled());*/
         });
     }
 

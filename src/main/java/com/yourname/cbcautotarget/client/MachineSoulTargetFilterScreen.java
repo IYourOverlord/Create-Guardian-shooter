@@ -21,46 +21,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Экран фильтра целей Machine Soul.
- *
- * Раньше это был отдельный {@link Screen}, который Minecraft рисовал поверх
- * основного окна Machine Soul вместе со стандартным затемняющим/блюрящим
- * фоном ({@link #renderBackground}). Из-за этого на экране было два
- * визуально разных, независимых слоя: размытый фон-скриншот позади и
- * маленькая тёмно-серая ванильная панель поверх него — стиль совершенно не
- * совпадал с остальными вкладками (Vision/Move/Action), которые рисуются
- * внутри одного общего окна {@link BaseMachineSoulScreen}.
- *
- * Исправление: этот экран больше не рисует ванильный фон и не является
- * отдельным «попапом». Он повторяет ГЕОМЕТРИЮ и ПАЛИТРУ главного окна
- * Machine Soul (GUI_W=200, та же зелёная тема, та же шапка с [←] и
- * названием по центру) и рисуется в той же самой позиции экрана
- * (leftPos/topPos), которую занимало окно вкладки Target. Визуально это
- * теперь выглядит как ещё одна вкладка того же окна, а не как всплывающее
- * окно поверх него.
- *
- * Содержит:
- *  - чекбоксы категорий целей (HOSTILE / PASSIVE / PLAYERS)
- *  - кнопку "Manage Whitelist..." (список конкретных игроков)
- *  - встроенное поле фильтра дружественных командеров: строка ввода
- *    ID + кнопка "Add" + компактный прокручиваемый список уже добавленных
- *    ID с кнопками удаления. Любой обнаруженный командер, чей ID НЕ в этом
- *    списке, становится целью Machine Soul.
- *
- * Компоновка сверху вниз:
- *   шапка ([←] Target Filter)
- *   чекбоксы (HOSTILE/PASSIVE/PLAYERS)
- *   [Manage Whitelist...]
- *   разделитель + заголовок "Friendly Commanders"
- *   [ABCD____][Add]
- *   компактный список добавленных ID (прокрутка)
- *   [Done]
- */
 public class MachineSoulTargetFilterScreen extends Screen {
 
-    // Категории, доступные Machine Soul (ENEMY_COMMANDERS исключена — вражда
-    // с командерами управляется отдельным списком "дружественных" ID ниже).
     private static final TargetCategory[] CATEGORIES = {
             TargetCategory.HOSTILE,
             TargetCategory.PASSIVE,
@@ -69,10 +31,9 @@ public class MachineSoulTargetFilterScreen extends Screen {
 
     private static final int CHECK_STEP = 22;
 
-    // ── Геометрия и палитра — совпадают с BaseMachineSoulScreen ──────────────
-    private static final int GUI_W      = BaseMachineSoulScreen.GUI_W;   // 200
-    private static final int PAD        = BaseMachineSoulScreen.PAD;    // 6
-    private static final int HEADER_H   = BaseMachineSoulScreen.HEADER_H; // 16
+    private static final int GUI_W      = BaseMachineSoulScreen.GUI_W;
+    private static final int PAD        = BaseMachineSoulScreen.PAD;
+    private static final int HEADER_H   = BaseMachineSoulScreen.HEADER_H;
     private static final int BTN_Y      = BaseMachineSoulScreen.BTN_Y;
     private static final int BTN_H      = BaseMachineSoulScreen.BTN_H;
     private static final int BACK_W     = BaseMachineSoulScreen.BACK_W;
@@ -93,12 +54,11 @@ public class MachineSoulTargetFilterScreen extends Screen {
     private static final int COL_BACK_BG       = BaseMachineSoulScreen.COL_BACK_BG;
     private static final int COL_BACK_BORDER   = BaseMachineSoulScreen.COL_BACK_BORDER;
     private static final int COL_BACK_HOVER_BG = BaseMachineSoulScreen.COL_BACK_HOVER_BG;
-    private static final int SECTION_TITLE_CLR = 0xFF88DDFF; // акцент секции командеров — в тон общей теме
+    private static final int SECTION_TITLE_CLR = 0xFF88DDFF;
 
-    // ── Секция "Friendly Commanders" ─────────────────────────────────────────
     private static final int CMDR_SECTION_TITLE_H = 12;
     private static final int CMDR_INPUT_ROW_H     = 18;
-    private static final int CMDR_LIST_H          = 54;  // ~3 строки видно, дальше скролл
+    private static final int CMDR_LIST_H          = 54;
     private static final int CMDR_LIST_ITEM_H     = 18;
     private static final int CMDR_GAP             = 4;
 
@@ -117,8 +77,6 @@ public class MachineSoulTargetFilterScreen extends Screen {
     private final CommanderFilterData commanderFilterData;
     private int                       localMask;
 
-    /** Позиция окна — совпадает с окном родительской вкладки Target, чтобы
-     *  панель рисовалась ровно на том же месте и не "прыгала". */
     private final int parentLeftPos;
     private final int parentTopPos;
 
@@ -129,7 +87,7 @@ public class MachineSoulTargetFilterScreen extends Screen {
     private EditBox   commanderIdInput;
     private CommanderIdList commanderIdList;
 
-    private int px, py; // левый верхний угол панели (кэш из init())
+    private int px, py;
 
     public MachineSoulTargetFilterScreen(Screen parent, BlockPos soulPos,
                                           TargetFilterData filterData, WhitelistMode whitelistMode,
@@ -154,7 +112,6 @@ public class MachineSoulTargetFilterScreen extends Screen {
 
     public BlockPos getBlockPos() { return soulPos; }
 
-    /** Применяет маску, полученную от сервера (SyncMachineSoulPlayerFilterPacket). */
     public void applyMaskSync(int mask) {
         this.localMask = mask;
         filterData.setMask(mask);
@@ -162,15 +119,13 @@ public class MachineSoulTargetFilterScreen extends Screen {
         updateWhitelistBtn();
     }
 
-    /** Применяет обновлённый список дружественных ID, полученный от сервера. */
     public void applyCommanderFilterSync(List<String> friendlyIds) {
         commanderFilterData.replaceFriendlyIds(friendlyIds);
         if (commanderIdList != null) commanderIdList.refresh();
     }
 
-    /** Пересоздаёт чекбоксы с текущим localMask (Checkbox не даёт программно менять selected). */
     private void rebuildCheckboxes() {
-        if (checkboxes.isEmpty()) return; // init() ещё не вызван
+        if (checkboxes.isEmpty()) return;
         for (int i = 0; i < categories.size(); i++) {
             Checkbox old = checkboxes.get(i);
             boolean should = (localMask & categories.get(i).mask()) != 0;
@@ -189,14 +144,12 @@ public class MachineSoulTargetFilterScreen extends Screen {
 
     private int panelHeight() {
         int cats = CATEGORIES.length;
-        int base = CONTENT_TOP + 4 + cats * CHECK_STEP + 4 + 16 + FOOTER_H; // чекбоксы + Manage Whitelist
-        int cmdrSection = 6 /*sep*/ + CMDR_SECTION_TITLE_H + CMDR_GAP
+        int base = CONTENT_TOP + 4 + cats * CHECK_STEP + 4 + 16 + FOOTER_H;
+        int cmdrSection = 6  + CMDR_SECTION_TITLE_H + CMDR_GAP
                 + CMDR_INPUT_ROW_H + CMDR_GAP
                 + CMDR_LIST_H + CMDR_GAP;
         return base + cmdrSection;
     }
-
-    // ── Вертикальные смещения секции командеров (считаются от py) ────────────
 
     private int cmdrSepY()   { return py + CONTENT_TOP + 4 + CATEGORIES.length * CHECK_STEP + 4 + 16 + 4; }
     private int cmdrTitleY() { return cmdrSepY() + 5; }
@@ -210,10 +163,6 @@ public class MachineSoulTargetFilterScreen extends Screen {
         checkboxes.clear();
         categories.clear();
 
-        // Если родитель передал свою позицию (leftPos/topPos окна Target) —
-        // рисуем ровно там же, чтобы панель не "прыгала" при переходе между
-        // вкладками. Иначе (на случай вызова без родительского окна) —
-        // центрируем как раньше.
         px = parentLeftPos >= 0 ? parentLeftPos : (width  - GUI_W)       / 2;
         py = parentTopPos  >= 0 ? parentTopPos  : (height - panelHeight()) / 2;
 
@@ -239,7 +188,6 @@ public class MachineSoulTargetFilterScreen extends Screen {
         updateWhitelistBtn();
         addRenderableWidget(whitelistButton);
 
-        // ── Секция "Friendly Commanders" ─────────────────────────────────────
         int inputW = GUI_W - SIDE_PAD * 2 - 50 - 3;
         commanderIdInput = new EditBox(font,
                 px + SIDE_PAD, cmdrInputY(),
@@ -275,8 +223,6 @@ public class MachineSoulTargetFilterScreen extends Screen {
                         .build()
         );
     }
-
-    // ── Категории (чекбоксы) ─────────────────────────────────────────────────
 
     @Override
     public boolean mouseClicked(double mx, double my, int btn) {
@@ -325,8 +271,6 @@ public class MachineSoulTargetFilterScreen extends Screen {
         ));
     }
 
-    // ── Фильтр дружественных командеров ──────────────────────────────────────
-
     private void onAddCommanderId() {
         String id = CommanderFilterData.normalize(commanderIdInput.getValue());
         if (id.isEmpty() || id.length() > CommanderFilterData.MAX_KEY_LENGTH) return;
@@ -358,18 +302,8 @@ public class MachineSoulTargetFilterScreen extends Screen {
         return super.keyPressed(key, scan, mods);
     }
 
-    // ── Рендер ────────────────────────────────────────────────────────────────
-    //
-    // Ключевое отличие от прежней версии: НЕ вызываем renderBackground(...).
-    // Ванильный Screen.renderBackground рисует полупрозрачный/размытый фон
-    // поверх игрового мира — именно он и создавал "второй слой" с блюром.
-    // Мы полностью его пропускаем: под панелью остаётся то же самое, что
-    // было видно на вкладке Target (мир виден только там, где не перекрыт
-    // самой панелью — как и в главном окне Machine Soul).
-
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
-        // Без renderBackground(g, mx, my, pt) — никакого блюра/затемнения мира.
         drawPanel(g, mx, my);
         if (commanderIdList != null) commanderIdList.render(g, mx, my, pt);
         super.render(g, mx, my, pt);
@@ -379,38 +313,30 @@ public class MachineSoulTargetFilterScreen extends Screen {
         int ph = panelHeight();
         int x  = px, y = py;
 
-        // Фон и рамка — единый стиль с BaseMachineSoulScreen.
         g.fill(x, y, x + GUI_W, y + ph, COL_BG);
         BaseMachineSoulScreen.drawBorder(g, x, y, GUI_W, ph, COL_BORDER);
 
-        // Шапка: фон + разделитель — как в главном окне.
         g.fill(x + 1, y + 1, x + GUI_W - 1, y + HEADER_H, COL_HEADER_BG);
         g.fill(x + 1, y + HEADER_H, x + GUI_W - 1, y + HEADER_H + 1, COL_HEADER_SEP);
 
-        // Кнопка "←" — возврат на вкладку Target без сохранения доп. состояния.
         drawBackButton(g, x, y, mx, my);
 
-        // Заголовок по центру шапки.
         String tabTitle = "🎯  " + title.getString();
         int titleX = x + (GUI_W - font.width(tabTitle)) / 2;
         int titleY = y + BTN_Y + (BTN_H - font.lineHeight) / 2;
         g.drawString(font, tabTitle, titleX, titleY, COL_TITLE, false);
 
-        // Контентная область — тот же фон, что и на остальных вкладках.
         int contentBottom = y + ph - 4;
         g.fill(x + 1, y + CONTENT_TOP, x + GUI_W - 1, contentBottom, COL_CONTENT_BG);
 
-        // Разделитель + заголовок секции командеров
         int sepY = cmdrSepY();
         g.fill(x + 4, sepY, x + GUI_W - 4, sepY + 1, COL_HEADER_SEP);
         String sectionTitle = Component.translatable("gui.cbc_autotarget.soul.commander_filter.section").getString();
         g.drawString(font, sectionTitle, x + SIDE_PAD, cmdrTitleY(), SECTION_TITLE_CLR, false);
 
-        // Счётчик справа от заголовка секции
         String cnt = commanderFilterData.getFriendlyIds().size() + "/" + CommanderFilterData.MAX_FRIENDLY_SIZE;
         g.drawString(font, cnt, x + GUI_W - SIDE_PAD - font.width(cnt), cmdrTitleY(), COL_COUNTER, false);
 
-        // Фон списка
         g.fill(x + SIDE_PAD, cmdrListY(), x + GUI_W - SIDE_PAD, cmdrListY() + CMDR_LIST_H, COL_LIST_BG);
         if (commanderFilterData.getFriendlyIds().isEmpty()) {
             String empty = Component.translatable("gui.cbc_autotarget.soul.commander_filter.empty").getString();
@@ -439,8 +365,6 @@ public class MachineSoulTargetFilterScreen extends Screen {
                 && my >= py + BTN_Y && my < py + BTN_Y + BTN_H;
     }
 
-    // ── Компактный список дружественных ID ───────────────────────────────────
-
     private class CommanderIdList extends ObjectSelectionList<CommanderIdList.Entry> {
 
         CommanderIdList(Minecraft mc, int w, int h, int y, int ih, int x) {
@@ -458,7 +382,7 @@ public class MachineSoulTargetFilterScreen extends Screen {
 
         @Override
         public void renderWidget(GuiGraphics g, int mx, int my, float pt) {
-            if (getItemCount() == 0) return; // пустая подсказка рисуется в drawPanel
+            if (getItemCount() == 0) return;
 
             int rowLeft  = getRowLeft();
             int rowWidth = getRowWidth();
@@ -499,11 +423,8 @@ public class MachineSoulTargetFilterScreen extends Screen {
 
                 int textX     = left + 4;
                 int badgeW    = font.width("#");
-                int availableW = (left + w - 44) - (textX + badgeW + 2); // до кнопки Remove
+                int availableW = (left + w - 44) - (textX + badgeW + 2);
 
-                // Alliance Key может быть длиной до 64 символов — обрезаем
-                // с многоточием, чтобы не наезжать на кнопку удаления;
-                // полное значение видно во всплывающей подсказке при наведении.
                 String display = id;
                 if (font.width(display) > availableW) {
                     display = font.plainSubstrByWidth(display, Math.max(0, availableW - font.width("…"))) + "…";

@@ -21,11 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Привязка прямого редстоун-выхода Machine Soul: после нажатия «+» на вкладке Move
- * следующий ПКМ пустой рукой по стороне любого блока добавляет (или снимает) эту сторону
- * как выход выбранной роли движения.
- */
 @EventBusSubscriber(modid = "cbc_autotarget", bus = EventBusSubscriber.Bus.GAME)
 public class SoulDirectBindHandler {
 
@@ -80,7 +75,6 @@ public class SoulDirectBindHandler {
                 roleName(session.role())), true);
     }
 
-    /** Shift + ПКМ пустой рукой по привязанной грани снимает с неё выходы всех Machine Soul. */
     private static void tryUnbind(PlayerInteractEvent.RightClickBlock event, ServerPlayer sp) {
         Direction face = event.getFace();
         if (face == null || !sp.isShiftKeyDown() || !sp.getMainHandItem().isEmpty()) return;

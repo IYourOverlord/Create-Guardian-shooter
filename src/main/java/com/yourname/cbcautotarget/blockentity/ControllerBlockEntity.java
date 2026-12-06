@@ -60,91 +60,36 @@ import java.util.UUID;
 
 public class ControllerBlockEntity extends BlockEntity implements MenuProvider, ControlPitchContraption.Block {
 
-
     public  static final double PITCH_TOLERANCE         = 1.0;
     private static final int    INVENTORY_SIZE           = 27;
     private static final int    TRANSFER_INTERVAL        = 10;
     private static final int    MIN_FIRE_COOLDOWN        = 20;
     private static final int    REQUIRED_ALIGNED_TICKS   = 3;
-    // Адаптивная надбавка к допуску наведения по манёвренным (быстро
-    // меняющим требуемый угол) целям. Пока цель бежит вокруг пушки — особенно
-    // на короткой дистанции, где та же линейная скорость даёт куда большую
-    // угловую скорость требуемого наведения — жёсткий фиксированный допуск
-    // (YAW_TOLERANCE/PITCH_TOLERANCE) почти никогда не выполняется одновременно
-    // REQUIRED_ALIGNED_TICKS тиков подряд: alignedTicks постоянно сбрасывается
-    // в 0, и орудие «наводится, но не стреляет» бесконечно. Расширяем допуск
-    // пропорционально скорости изменения wantedYaw/wantedPitch между тиками,
-    // ограничивая надбавку разумным потолком, чтобы не стрелять совсем мимо.
     private static final double AIM_RATE_TOLERANCE_GAIN = 0.5;
     private static final double AIM_RATE_TOLERANCE_MAX  = 4.0;
     private static final int    LOS_GRACE_TICKS_MAX      = 5;
     private static final int    SUBLEVEL_CACHE_INTERVAL  = 40;
-    // LOS-проверка раз в N тиков вместо каждого тика — главное исправление лагов с Sable
     private static final int    LOS_CHECK_INTERVAL       = 10;
 
-    // ── Yaw state (was YawBlockEntity) ───────────────────────────────────────
     private static final double YAW_DEADBAND_DEG    = 0.15;
-    // Физический лимит скорости доворота ствола. Поднят с исходных 9.6°/тик:
-    // по диагностическим логам (см. [AimGate]) при близкой (2-5 блоков)
-    // спиральной цели требуемая угловая скорость wantedYaw доходила до
-    // 15-38°/тик — многократно выше старого лимита, из-за чего ствол
-    // безнадёжно отставал вне зависимости от качества упреждения/допусков
-    // (Traverse-Compensated Lead и адаптивный AIM_RATE_TOLERANCE не могут
-    // компенсировать чисто кинематическое ограничение). 24°/тик = полный
-    // оборот ствола за ~15 тиков (0.75 сек) — перекрывает типичный диапазон
-    // близких манёвров, оставаясь физически правдоподобным для CBC-пушки.
     private static final float  YAW_MAX_DEG_PER_TICK = 24.0f;
 
-    // ── Pitch state (was PitchBlockEntity) ───────────────────────────────────
     private static final float PITCH_DEADBAND_DEG     = 0.1f;
-    // См. пояснение у YAW_MAX_DEG_PER_TICK — тот же кинематический предел
-    // применяется симметрично к вертикальной оси наведения.
     private static final float PITCH_MAX_DEG_PER_TICK = 24.0f;
 
-    // ── Rotation axis permissions ─────────────────────────────────────────────
-    /** Разрешено ли горизонтальное вращение (yaw). По умолчанию включено. */
     private boolean allowHorizontal = true;
-    /** Разрешено ли вертикальное вращение (pitch). По умолчанию включено. */
     private boolean allowVertical   = true;
 
-    // ── Fire trigger frequency (синхронный залп по частоте) ────────────────────
-    /**
-     * Частота синхронного огня. 0 = отключено (частота не задана).
-     * Диапазон 1-9999. Контроллеры с одинаковой (ненулевой) частотой,
-     * находящиеся в радиусе {@link #FIRE_FREQUENCY_RADIUS} блоков друг от
-     * друга, синхронизируют момент открытия огня: как только один из них
-     * реально стреляет по своей цели, все остальные с той же частотой
-     * тоже получают команду на открытие огня, даже если сами ни на кого
-     * не навелись.
-     */
     private int fireFrequency = 0;
 
-    /** Радиус (в блоках, по прямой) для срабатывания синхронного огня по частоте. */
     private static final double FIRE_FREQUENCY_RADIUS    = 5.0;
     private static final double FIRE_FREQUENCY_RADIUS_SQ = FIRE_FREQUENCY_RADIUS * FIRE_FREQUENCY_RADIUS;
 
-    // ── General state ─────────────────────────────────────────────────────────
     private boolean active         = false;
 
-    // ══════════════════════════════════════════════════════════════════════════
-    // ── Per-mount state ──────────────────────────────────────────────────────
-    // Each cannon attached to the controller has its own independent
-    // yaw/pitch, fire/cooldown, alignment, and ballistic aim cache.
-    // Target selection (currentTargetUUID / commanderTargetPos) and smoothed
-    // velocity tracking are shared controller-level — all mounts aim at the
-    // same target but fire independently when individually aligned.
-    // ══════════════════════════════════════════════════════════════════════════
-
-    /**
-     * Per-mount state for a single cannon attached to this controller.
-     * Replaces the former scalar fields (mountedContraption, cannonYaw, etc.)
-     * to support multiple cannons on different sides of the controller.
-     */
     private static class MountState {
         PitchOrientedContraptionEntity contraption;
-        /** Side of the controller block that this cannon is mounted on. */
         @Nullable Direction mountFacing;
-        /** Position of the breech block from which this contraption was assembled. */
         @Nullable BlockPos assembledFromPos;
 
         float cannonYaw, cannonPitch, prevCannonYaw, prevCannonPitch;
@@ -158,12 +103,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         boolean hasPrevWantedAim = false;
         float prevWantedYaw = 0f, prevWantedPitch = 0f;
 
-        // ── Ballistic aim cache (entity target) ────────────────────────────
         @Nullable double[] entityAimCache;
         @Nullable Vec3 entityAimCacheMuzzle, entityAimCacheTarget, entityAimCacheRelVel;
         int entityAimCacheAge = 0;
 
-        // ── Ballistic aim cache (commander target) ─────────────────────────
         @Nullable double[] cmdAimCache;
         @Nullable Vec3 cmdAimCacheMuzzle, cmdAimCacheTarget;
         int cmdAimCacheAge = 0;
@@ -176,14 +119,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             this.assembledFromPos = assembledFromPos;
         }
 
-        /**
-         * Стартовые углы нового MountState. Раньше MountState, созданный из attach()
-         * (клиент, либо сервер после перезагрузки мира), стартовал с yaw=0/pitch=0 —
-         * клиентский applyRotation() тут же выставлял контрапшену этот нулевой угол,
-         * и ВСЕ такие пушки визуально смотрели в одну сторону, хотя сервер стрелял
-         * по настоящим углам. Теперь берём сохранённые/присланные углы, иначе
-         * реальные углы самого контрапшена.
-         */
         void initAngles(@Nullable float[] saved) {
             if (saved != null) {
                 cannonYaw = saved[0];
@@ -234,9 +169,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             return mountFacing != null ? mountFacing : getContraptionDirection();
         }
 
-        /**
-         * See CannonMountBlockEntity.applyRotation() in CBC source.
-         */
         float getContraptionSign() {
             Direction d = getContraptionDirection();
             boolean flag = (d.getAxisDirection() == Direction.AxisDirection.POSITIVE)
@@ -245,35 +177,21 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    /** All currently assembled cannons. Empty when no cannon is assembled. */
     private final List<MountState> mounts = new ArrayList<>();
-    /** Сохранённые/присланные углы по грани контроллера — для MountState, создаваемых позже в attach(). */
     private final Map<Direction, float[]> pendingMountAngles = new EnumMap<>(Direction.class);
 
     private boolean running = false;
     @Nullable private AssemblyException lastAssemblyException = null;
-    /** Редстоун на предыдущем тике — фронт запускает попытку сборки/разборки. */
     private boolean prevAssemblyPowered = false;
 
     @Nullable private UUID     currentTargetUUID  = null;
-    /**
-     * true если текущая entity-цель находится на sublevel-объекте (чужом корабле).
-     * В этом случае LOS через блоки не проверяется — цель видна сквозь стены корабля,
-     * аналогично тому как враждебный командер обнаруживается без LOS-check.
-     */
     private boolean currentTargetOnSubLevel = false;
 
-    /** true если цель (в мировых координатах) стоит внутри физической конструкции Sable — LOS через её стены не проверяется. */
     private boolean currentTargetInside = false;
     @Nullable private UUID     ownContraptionUUID = null;
     @Nullable private BlockPos commanderPos       = null;
     @Nullable private BlockPos commanderTargetPos = null;
 
-    /**
-     * UUID командера, который первым активировал этот контроллер.
-     * Контроллер будет принимать команды деактивации только от командера
-     * с таким же UUID. Сбрасывается при деактивации.
-     */
     @Nullable private UUID ownerCommanderUUID = null;
 
     private final TargetFilterData filterData = new TargetFilterData();
@@ -284,15 +202,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     private int losGraceTicks          = 0;
     private int losCheckCounter        = 0;
 
-    // ── Ballistic aim cache ───────────────────────────────────────────────────
-    /** Относительный порог смещения (смещение²/дистанция² до цели), при котором кэш инвалидируется. */
-    private static final double AIM_CACHE_POS_THRESHOLD_SQ  = 0.0004; // ~2% дистанции
-    /** Порог изменения относительной скорости цели (блоков/тик)², при котором кэш инвалидируется. */
+    private static final double AIM_CACHE_POS_THRESHOLD_SQ  = 0.0004;
     private static final double AIM_CACHE_VEL_THRESHOLD_SQ  = 0.001;
-    /** Принудительный пересчёт раз в N тиков, даже если входные данные не изменились. */
     private static final int    AIM_CACHE_MAX_AGE            = 5;
 
-    // ── Сглаженная скорость цели (для упреждения) ───────────────────────────
     private static final int    POS_HISTORY_TICKS   = 6;
     private static final double TARGET_VEL_EMA_ALPHA = 0.35;
     @Nullable private UUID   velTrackUUID     = null;
@@ -301,22 +214,9 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     private              int   posHistoryHead   = 0;
     private        Vec3    smoothedTargetVel = Vec3.ZERO;
 
-    /**
-     * Обновляет сглаженную скорость цели по кольцевому буферу её мировых
-     * позиций за последние POS_HISTORY_TICKS тиков, затем лёгкой EMA поверх
-     * полученного вектора. При смене цели буфер сбрасывается, чтобы не
-     * тащить упреждение от предыдущей, уже не актуальной цели.
-     *
-     * @param target        текущая цель (для UUID и fallback getDeltaMovement())
-     * @param worldPos      актуальная МИРОВАЯ позиция цели в этом тике
-     *                      (для sublevel-целей — уже сконвертированная)
-     * @return сглаженный вектор скорости цели, блоков/тик, в мировых координатах
-     */
     private Vec3 updateSmoothedTargetVelocity(Entity target, Vec3 worldPos) {
         UUID uuid = target.getUUID();
         if (!uuid.equals(velTrackUUID)) {
-            // Новая цель — нет истории для дельты позиции, сбрасываем буфер
-            // и стартуем с «сырой» скорости движка как разумного initial guess.
             velTrackUUID    = uuid;
             posHistoryCount = 0;
             posHistoryHead  = 0;
@@ -350,7 +250,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         return smoothedTargetVel;
     }
 
-    // Кэш для aimAndFireAtCommander
     private static final int    CMD_AIM_CACHE_MAX_AGE          = 10;
     private static final double CMD_AIM_CACHE_POS_THRESHOLD_SQ = 0.0009;
 
@@ -373,16 +272,12 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         super(type, pos, state);
     }
 
-    /**
-     * Возвращает радиус сканирования в зависимости от тира блока-контроллера.
-     * Тир 1 = 25, Тир 2 = 50, Тир 3 = 100, Тир 4 = 200 блоков.
-     */
     private int getScanRadius() {
         if (scanRadiusCache >= 0) return scanRadiusCache;
         if (getBlockState().getBlock() instanceof ControllerBlock cb) {
             scanRadiusCache = cb.getScanRadius();
         } else {
-            scanRadiusCache = ControllerBlock.TIER_RADII[0]; // fallback: 25
+            scanRadiusCache = ControllerBlock.TIER_RADII[0];
         }
         return scanRadiusCache;
     }
@@ -391,8 +286,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         be.tick(level, pos, state);
     }
 
-    // Клиент никогда не считает цели/наводку сам — он лишь переносит
-    // cannonYaw/cannonPitch в контрапшен для визуального поворота.
     public static void clientTick(Level level, BlockPos pos, BlockState state, ControllerBlockEntity be) {
         for (MountState ms : be.mounts) {
             if (ms.contraption == null && ms.assembledFromPos != null) {
@@ -416,7 +309,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
-        // ── Редстоун-сборка/разборка пушки ──────────────────────────────────
         boolean assemblyPowered = level.hasNeighborSignal(pos);
         if (assemblyPowered != prevAssemblyPowered) {
             prevAssemblyPowered = assemblyPowered;
@@ -425,12 +317,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 setActive(true);
             } else {
                 disassembleAllCannons();
-                // Редстоун отвечает только за сборку/разборку: контроллер, активированный командером, остаётся активным
                 if (ownerCommanderUUID == null) setActive(false);
             }
         }
 
-        // Очистка мёртвых контрапшенов
         mounts.removeIf(ms -> {
             if (ms.contraption != null && !ms.contraption.isAlive()) {
                 ms.contraption = null;
@@ -439,7 +329,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             return ms.contraption == null;
         });
 
-        // Per-mount pre-tick: apply rotation, transfer ammo
         for (MountState ms : mounts) {
             ms.prevCannonYaw = ms.cannonYaw;
             ms.prevCannonPitch = ms.cannonPitch;
@@ -456,28 +345,23 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         if (!active) return;
         if (mounts.isEmpty()) return;
 
-        // Координаты контроллера считаем один раз за тик
         Vec3 tickWorldCenter = getControllerWorldPos();
-        Vec3 tickMuzzlePos = tickWorldCenter; // default; overridden per-mount for aim
+        Vec3 tickMuzzlePos = tickWorldCenter;
 
-        // Per-mount yaw/pitch/fire ticking
         for (MountState ms : mounts) {
             if (ms.yawDirty)   tickYaw(ms);
             if (ms.pitchDirty) tickPitch(ms);
             tickFire(level, ms);
 
-            // Sync rotation to client
             if (level instanceof ServerLevel
                     && (ms.cannonYaw != ms.prevCannonYaw || ms.cannonPitch != ms.prevCannonPitch)) {
                 level.sendBlockUpdated(pos, state, state, 3);
             }
         }
 
-        // Получаем реальный ServerLevel
         ServerLevel sl = resolveServerLevel(level);
         if (sl == null) return;
 
-        // ── Target tracking ──────────────────────────────────────────────────
         if (currentTargetUUID != null) {
             Entity e = sl.getEntity(currentTargetUUID);
             if (e == null && controllerSubLevel != null)
@@ -545,7 +429,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 }
             }
             if (e != null && e.isAlive()) {
-                // Compute snapshot ONCE per tick (velocity smoothing must not run N times)
                 TargetSnapshot snap = computeTargetSnapshot(sl, e, tickWorldCenter);
                 for (MountState ms : mounts) {
                     aimAndFireAtEntity(sl, e, ms, snap);
@@ -559,7 +442,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
-        // Final per-mount rotation sync (after aim updates)
         for (MountState ms : mounts) {
             if (level instanceof ServerLevel
                     && (ms.cannonYaw != ms.prevCannonYaw || ms.cannonPitch != ms.prevCannonPitch)) {
@@ -568,7 +450,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    // ── Inlined Yaw logic ─────────────────────────────────────────────────────
     private void tickYaw(MountState ms) {
         double currentYaw = Mth.wrapDegrees(ms.contraption.yaw);
         double desiredYaw = Mth.wrapDegrees(ms.targetYaw);
@@ -584,7 +465,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    // ── Inlined Pitch logic ───────────────────────────────────────────────────
     private void tickPitch(MountState ms) {
         float sgn               = ms.getContraptionSign();
         float currentWorldPitch = ms.contraption.pitch * sgn;
@@ -600,7 +480,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    // ── Inlined Fire logic ────────────────────────────────────────────────────
     private void tickFire(Level level, MountState ms) {
         ServerLevel sl = resolveServerLevel(level);
         if (sl == null) return;
@@ -618,7 +497,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         cannon.onRedstoneUpdate(sl, ms.contraption, true, 15, this);
     }
 
-    // ── Aim setters (per-mount) ──────────────────────────────────────────────
     private void applyAim(MountState ms, float wantedYaw, float wantedPitch) {
         if (allowHorizontal) { ms.targetYaw = wantedYaw; ms.yawDirty = true; }
         if (allowVertical)   { ms.targetPitch = wantedPitch; ms.pitchDirty = true; }
@@ -631,10 +509,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         broadcastFireToFrequencyPeers(level);
     }
 
-    /**
-     * Рассылает команду "открыть огонь" всем контроллерам с той же (ненулевой)
-     * частотой fireFrequency в радиусе FIRE_FREQUENCY_RADIUS блоков.
-     */
     private void broadcastFireToFrequencyPeers(ServerLevel level) {
         if (fireFrequency <= 0) return;
 
@@ -652,9 +526,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    /**
-     * Вызывается на контроллере-получателе синхронного сигнала огня.
-     */
     public void receiveBroadcastFire() {
         for (MountState ms : mounts) {
             ms.broadcastFireRequested = true;
@@ -674,14 +545,12 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             ms.invalidateEntityAimCache();
             ms.hasPrevWantedAim = false;
         }
-        // Сбрасываем сглаженную скорость упреждения
         velTrackUUID      = null;
         posHistoryCount   = 0;
         posHistoryHead    = 0;
         smoothedTargetVel = Vec3.ZERO;
     }
 
-    // ── Scanning ──────────────────────────────────────────────────────────────
     private boolean checkAnyMountHasLos(Entity entity, Vec3 worldCenter, ServerLevel mainLevel) {
         if (mounts.isEmpty()) {
             Vec3 eye = worldCenter.add(0, 0.5, 0);
@@ -871,14 +740,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         commanderTargetPos = chosen;
     }
 
-    // ── Aim & fire ────────────────────────────────────────────────────────────
-    /**
-     * Общая для всех mount'ов часть: точка прицеливания и относительная
-     * скорость цели. Считается ОДИН раз за тик (до цикла по mount'ам),
-     * не per-mount — иначе updateSmoothedTargetVelocity() (EMA по буферу
-     * позиций) вызывался бы N раз за тик при N пушках и сглаживание
-     * скорости было бы испорчено (буфер сдвигался бы N раз вместо 1).
-     */
     private record TargetSnapshot(Vec3 targetPos, Vec3 relVel) {}
 
     private TargetSnapshot computeTargetSnapshot(ServerLevel level, Entity target, Vec3 approxMuzzle) {
@@ -934,7 +795,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         Vec3 relVel    = snap.relVel();
         Vec3 muzzleWorldPos = muzzle;
 
-        // ── Ballistic cache ───────────────────────────────────────────────────
         double distSqToTargetE = Math.max(muzzle.distanceToSqr(targetPos), 1.0);
         boolean needRecalc = ms.entityAimCache == null
                 || ++ms.entityAimCacheAge >= AIM_CACHE_MAX_AGE
@@ -965,7 +825,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             ms.entityAimCacheAge    = 0;
         }
         double[] aim = ms.entityAimCache;
-        // ─────────────────────────────────────────────────────────────────────
 
         float[] local       = ShipAimSolver.toLocalAim(aim[0], aim[1], controllerSubLevel);
         YawClampResult yawClamp = clampYawToMountFacing(ms, local[0]);
@@ -1092,7 +951,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         Vec3 platVel   = getPlatformVelocity();
         Vec3 relVel    = Vec3.ZERO.subtract(platVel);
 
-        // ── Ballistic cache (commander) ───────────────────────────────────────
         boolean needRecalc = ms.cmdAimCache == null
                 || ++ms.cmdAimCacheAge >= CMD_AIM_CACHE_MAX_AGE
                 || muzzle.distanceToSqr(ms.cmdAimCacheMuzzle) / Math.max(muzzle.distanceToSqr(targetPos), 1.0) > CMD_AIM_CACHE_POS_THRESHOLD_SQ
@@ -1111,7 +969,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             LOGGER.debug("[AimCache] commander recalc at {}", worldPosition);
         }
         double[] aim = ms.cmdAimCache;
-        // ─────────────────────────────────────────────────────────────────────
 
         float[] local       = ShipAimSolver.toLocalAim(aim[0], aim[1], controllerSubLevel);
         YawClampResult yawClamp = clampYawToMountFacing(ms, local[0]);
@@ -1152,7 +1009,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    // ── Traverse-Compensated Lead ──────────────────────────────────────────────
     private static final int TRAVERSE_LEAD_MAX_TICKS = 40;
 
     private static double estimateTraverseTicks(float currentYaw, float currentPitch,
@@ -1166,7 +1022,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         return Math.min(Math.max(yawTicks, pitchTicks), TRAVERSE_LEAD_MAX_TICKS);
     }
 
-    /** 45° clearance past the controller block for vertical mounts. */
     private static final float VERTICAL_MOUNT_CLEARANCE = 45.0f;
 
     private float worldMaxDepression(MountState ms, float sgn) {
@@ -1260,8 +1115,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         return null;
     }
 
-    // ── ControlPitchContraption / ControlPitchContraption.Block ────────────────
-
     @Override
     public BlockState getControllerState() {
         return getBlockState();
@@ -1284,7 +1137,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     public void attach(PitchOrientedContraptionEntity contraption) {
         if (!(contraption.getContraption() instanceof AbstractMountedCannonContraption)) return;
         for (MountState ms : mounts) {
-            if (ms.contraption == contraption) return; // already attached
+            if (ms.contraption == contraption) return;
         }
 
         Direction dir = null;
@@ -1295,7 +1148,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             dir = Direction.fromDelta(diff.getX(), diff.getY(), diff.getZ());
         }
 
-        // Match existing placeholder MountState (e.g. created on client from network packet)
         MountState matched = null;
         for (MountState ms : mounts) {
             if (ms.contraption == null) {
@@ -1316,7 +1168,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         if (level != null && !level.isClientSide) {
             this.running = true;
             setChanged();
-            // Сообщаем клиентам о новом mount и его реальных углах.
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
     }
@@ -1353,13 +1204,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         return Vec3.atBottomCenterOf(worldPosition.relative(back));
     }
 
-    /**
-     * Самостоятельная сборка ВСЕХ пушек — ищем казённик на каждой из 6 граней
-     * Controller'а и собираем контрапшен для каждой найденной.
-     */
     private void assembleCannons(Level level, BlockPos pos) {
         for (Direction dir : Direction.values()) {
-            // Skip direction if we already have a mount on this face
             boolean alreadyMounted = false;
             for (MountState ms : mounts) {
                 if (ms.mountFacing == dir) { alreadyMounted = true; break; }
@@ -1399,7 +1245,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
             AllSoundEvents.CONTRAPTION_ASSEMBLE.playOnServer(level, pos);
             level.sendBlockUpdated(pos, getBlockState(), getBlockState(), 3);
-            // Do NOT return — continue checking remaining faces
         }
     }
 
@@ -1408,7 +1253,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         for (MountState ms : mounts) {
             if (ms.contraption != null) {
-                // Backup controller block state before disassembly (same protection as before)
                 BlockState controllerStateBackup = level != null ? level.getBlockState(worldPosition) : null;
                 CompoundTag controllerNbtBackup = null;
                 HolderLookup.Provider controllerNbtBackupReg = null;
@@ -1445,7 +1289,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         setChanged();
     }
 
-    /** Аналог CannonMountBlockEntity.resetContraptionToOffset(), per-mount. */
     private void resetContraptionToOffset(MountState ms) {
         if (ms.contraption == null) return;
         ms.cannonPitch     = 0;
@@ -1520,7 +1363,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    // ── Activation ────────────────────────────────────────────────────────────
     public boolean isActive() { return active; }
     @Nullable public UUID getOwnerCommanderUUID() { return ownerCommanderUUID; }
 
@@ -1581,7 +1423,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     public void onPlaced()  { }
     public void onRemoved() { disassembleAllCannons(); }
 
-    // ── Клиентский реестр для рендерера оверлея ───────────────────────────────
     private static final java.util.concurrent.ConcurrentHashMap<BlockPos, Boolean> CLIENT_REGISTRY =
             new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -1589,7 +1430,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         return CLIENT_REGISTRY.keySet();
     }
 
-    // ── Серверный реестр ───────────────────────────────────────────────────────
     private static final java.util.concurrent.ConcurrentHashMap<
             net.minecraft.resources.ResourceKey<Level>,
             java.util.concurrent.ConcurrentHashMap<BlockPos, ControllerBlockEntity>
@@ -1647,7 +1487,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    // ── MenuProvider ──────────────────────────────────────────────────────────
     @Override public Component getDisplayName() {
         return this.getBlockState().getBlock().getName();
     }
@@ -1661,7 +1500,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         return new ControllerMenu(id, inv, this);
     }
 
-    // ── Accessors ─────────────────────────────────────────────────────────────
     public ItemStackHandler getInventory()       { return inventory; }
     public int              getFilterMask()       { return filterData.getMask(); }
     public void             setFilterMask(int m)  { filterData.setMask(m); setChanged(); }
@@ -1688,7 +1526,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
     public int  getFireFrequency() { return fireFrequency; }
 
-    /** Устанавливает частоту синхронного огня. 0 = выключено. Диапазон 0-9999. */
     public void setFireFrequency(int freq) {
         this.fireFrequency = Math.max(0, Math.min(9999, freq));
         setChanged();
@@ -1753,7 +1590,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         tag.putBoolean("AllowHorizontal", allowHorizontal);
         tag.putBoolean("AllowVertical",   allowVertical);
         tag.putInt("FireFrequency", fireFrequency);
-        // Serialize per-mount yaw/pitch for client rendering
         net.minecraft.nbt.ListTag mountsList = new net.minecraft.nbt.ListTag();
         for (MountState ms : mounts) {
             CompoundTag mt = new CompoundTag();
@@ -1768,9 +1604,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         return tag;
     }
 
-    /**
-     * Вызывается из SafeNbtWriterRegistry при deploy схематики Create.
-     */
     public void writeSafeNbt(CompoundTag tag, HolderLookup.Provider registries) {
         tag.put("Inventory", inventory.serializeNBT(registries));
         filterData.saveToNBT(tag);
@@ -1789,7 +1622,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         tag.putBoolean("AllowHorizontal", allowHorizontal);
         tag.putBoolean("AllowVertical",   allowVertical);
         tag.putInt("FireFrequency", fireFrequency);
-        // Save per-mount facing directions (contraptions are transient — not saved)
         net.minecraft.nbt.ListTag mountsList = new net.minecraft.nbt.ListTag();
         for (MountState ms : mounts) {
             CompoundTag mt = new CompoundTag();
@@ -1810,7 +1642,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider reg) {
         super.loadAdditional(tag, reg);
 
-        // Load per-mount yaw/pitch from client update packets
         if (tag.contains("Mounts")) {
             net.minecraft.nbt.ListTag mountsList = tag.getList("Mounts", net.minecraft.nbt.Tag.TAG_COMPOUND);
             for (int i = 0; i < mountsList.size(); i++) {
@@ -1819,10 +1650,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 BlockPos assembledPos = mt.contains("AssembledFromPos") ? BlockPos.of(mt.getLong("AssembledFromPos")) : null;
                 int contraptionId = mt.contains("ContraptionId") ? mt.getInt("ContraptionId") : -1;
 
-                // Строгое сопоставление: сначала по id контрапшена, затем по грани
-                // (одна пушка на грань), затем по позиции казённика. Никакого
-                // «по индексу в списке» — при разном порядке на клиенте и сервере
-                // это записывало углы одной пушки в другую.
                 MountState target = null;
                 if (contraptionId != -1) {
                     for (MountState ms : mounts) {
@@ -1840,7 +1667,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                     }
                 }
                 if (target == null && facing != null && mt.contains("CannonYaw") && mt.contains("CannonPitch")) {
-                    // MountState ещё не создан (attach() придёт позже) — запоминаем углы.
                     pendingMountAngles.put(facing, new float[]{mt.getFloat("CannonYaw"), mt.getFloat("CannonPitch")});
                 }
                 if (target == null && level != null && level.isClientSide) {
@@ -1856,7 +1682,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
-        // Legacy single-mount support
         if (tag.contains("CannonYaw") && !mounts.isEmpty()) {
             mounts.get(0).cannonYaw = tag.getFloat("CannonYaw");
         }
@@ -1885,7 +1710,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         allowVertical      = !tag.contains("AllowVertical")   || tag.getBoolean("AllowVertical");
         fireFrequency      = tag.contains("FireFrequency") ? tag.getInt("FireFrequency") : 0;
 
-        // Legacy single-mount MountFacing
         if (tag.contains("MountFacing") && !tag.contains("Mounts")) {
             Direction legacyFacing = Direction.from3DDataValue(tag.getInt("MountFacing"));
             if (!mounts.isEmpty()) {

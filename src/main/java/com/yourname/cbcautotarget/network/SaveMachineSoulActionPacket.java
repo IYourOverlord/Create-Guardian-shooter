@@ -12,7 +12,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** Клиент → Сервер: сохранить freq-слот огня (вкладка Action). */
 public record SaveMachineSoulActionPacket(BlockPos pos, ItemStack freq0, ItemStack freq1)
         implements CustomPacketPayload {
 

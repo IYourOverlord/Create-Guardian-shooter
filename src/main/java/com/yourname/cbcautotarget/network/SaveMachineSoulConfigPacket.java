@@ -21,10 +21,6 @@ import org.slf4j.LoggerFactory;
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * Клиент → Сервер: сохранить конфигурацию Machine Soul.
- * Содержит: позицию блока, радиус обнаружения, и пары ItemStack для каждой роли.
- */
 public record SaveMachineSoulConfigPacket(
         BlockPos pos,
         int detectionRadius,
@@ -85,10 +81,6 @@ public record SaveMachineSoulConfigPacket(
         });
     }
 
-    /**
-     * Возвращает true если блок заблокирован ({@code creativeLocked=true})
-     * и игрок НЕ в Creative — в этом случае пакет должен быть отклонён (soft-fail).
-     */
     static boolean isSoulLocked(MachineSoulBlockEntity soul, ServerPlayer sp) {
         return soul.isCreativeLocked()
                 && sp.gameMode.getGameModeForPlayer() != GameType.CREATIVE;

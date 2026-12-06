@@ -15,15 +15,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
 
-/**
- * Очередь удаления блоков (STRUCTURE/SYNAXIS DESTROY): за тик тратится не больше {@link #BUDGET_NS},
- * блоки заменяются на воздух без обновления соседей, дропа и звука/частиц (по пакету на блок).
- * Когда очередь задания опустела, через {@link #RESCAN_DELAY_TICKS} тиков вызывается {@code rescan}:
- * он возвращает блоки, оставшиеся в новых SubLevel'ах (Sable делит конструкцию по мере удаления).
- */
 @EventBusSubscriber(modid = "cbc_autotarget", bus = EventBusSubscriber.Bus.GAME)
 public final class BlockDestroyQueue {
-    private static final long BUDGET_NS = 2_000_000L; // ponytail: ~2 мс/тик; при необходимости вынести в конфиг
+    private static final long BUDGET_NS = 2_000_000L;
     private static final int RESCAN_DELAY_TICKS = 10;
     private static final int MAX_ROUNDS = 20;
     private static final List<Job> JOBS = new ArrayList<>();
@@ -57,7 +51,7 @@ public final class BlockDestroyQueue {
             BlockPos p;
             while (System.nanoTime() <= end && (p = j.queue.poll()) != null) {
                 if (!j.level.isLoaded(p)) continue;
-                j.level.removeBlockEntity(p); // иначе onRemove контейнеров выбросит содержимое
+                j.level.removeBlockEntity(p);
                 j.level.setBlock(p, Blocks.AIR.defaultBlockState(),
                         Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
             }

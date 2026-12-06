@@ -24,10 +24,6 @@ public class CartridgeCollectorBlock extends BaseEntityBlock {
 
     public static final MapCodec<CartridgeCollectorBlock> CODEC = simpleCodec(CartridgeCollectorBlock::new);
 
-    /**
-     * true  → хранилище непустое → модель раздутой рыбы
-     * false → хранилище пустое   → модель сжатой рыбы
-     */
     public static final BooleanProperty FULL = BlockStateProperties.ENABLED;
 
     public CartridgeCollectorBlock(Properties props) {
@@ -57,9 +53,6 @@ public class CartridgeCollectorBlock extends BaseEntityBlock {
                 CartridgeCollectorBlockEntity::serverTick);
     }
 
-    /**
-     * ПКМ по блоку — выбросить все гильзы на землю.
-     */
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                Player player, BlockHitResult hit) {
@@ -73,7 +66,6 @@ public class CartridgeCollectorBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        // Используем пользовательский рендерер, не MODEL и не INVISIBLE
         return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 

@@ -18,7 +18,6 @@ public class BallisticSolver {
         double pitchDeg = 0;
 
         for (int iter = 0; iter < LEAD_ITERATIONS; iter++) {
-            // Смещаем точку прицела по всем трём осям с учётом времени полёта T
             Vec3 aimPoint = targetPos.add(targetVel.scale(T));
             Vec3 delta = aimPoint.subtract(muzzlePos);
 
@@ -30,10 +29,9 @@ public class BallisticSolver {
             double yawRad = Math.atan2(-dX, dZ);
             yawDeg = Math.toDegrees(yawRad);
 
-            // solvePitch возвращает радианы или null
             Double pitchRad = solvePitch(horizDist, dY, muzzleSpeed, gravity, drag);
             if (pitchRad == null) {
-                pitchRad = Math.atan2(dY, horizDist); // fallback в радианах
+                pitchRad = Math.atan2(dY, horizDist);
             }
 
             pitchDeg = Math.toDegrees(pitchRad);
@@ -53,16 +51,11 @@ public class BallisticSolver {
         if (horizDist < 0.001) return Math.toRadians(90.0);
 
         if (drag == 0.0) {
-            // Итеративное уточнение: угол влияет на горизонтальную скорость,
-            // которая влияет на время полёта, которое влияет на угол.
-            double pitchRad = Math.atan2(dY, horizDist); // начальное приближение
+            double pitchRad = Math.atan2(dY, horizDist);
             for (int i = 0; i < 16; i++) {
                 double vHoriz = muzzleSpeed * Math.cos(pitchRad);
                 if (vHoriz < 1e-6) break;
                 double T = horizDist / vHoriz;
-                // ИСПРАВЛЕНИЕ: CBC применяет позицию ДО гравитации (дискретная схема Эйлера).
-                // Дискретный итог Y за T тиков: T*vy0 + g*T*(T-1)/2
-                // Непрерывная формула 0.5*g*T² давала систематический перелёт +g*T/2 по высоте.
                 double newPitch = Math.atan2(dY - gravity * T * (T - 1) / 2.0, horizDist);
                 if (Math.abs(newPitch - pitchRad) < 1e-6) break;
                 pitchRad = newPitch;

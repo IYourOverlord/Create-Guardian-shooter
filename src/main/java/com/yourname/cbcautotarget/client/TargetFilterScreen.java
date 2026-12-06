@@ -20,7 +20,7 @@ import java.util.List;
 public class TargetFilterScreen extends Screen {
 
     private static final int PANEL_W   = 170;
-    private static final int PANEL_H   = 138;   // +22 для строки whitelist
+    private static final int PANEL_H   = 138;
     private static final int CHECK_STEP = 20;
     private static final int BG        = 0xD0101010;
     private static final int BORDER    = 0xFF555555;
@@ -65,7 +65,6 @@ public class TargetFilterScreen extends Screen {
             categories.add(cat);
         }
 
-        // Кнопка "Manage Whitelist..." — под последним чекбоксом
         int btnY = py + 22 + cats.length * CHECK_STEP + 2;
         whitelistButton = Button.builder(
                         Component.translatable("gui.cbc_autotarget.whitelist.manage"),

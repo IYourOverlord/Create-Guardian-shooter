@@ -15,13 +15,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Пакет «клиент → сервер» для обновления фильтра целей.
- *
- * <p>Отправляется при каждом изменении чекбокса в {@code TargetFilterScreen}.
- * Сервер валидирует маску и дистанцию до блока, после чего обновляет
- * {@link ControllerBlockEntity#setFilterMask}.
- */
 public record UpdateFilterPacket(BlockPos pos, int mask) implements CustomPacketPayload {
 
     public static final Type<UpdateFilterPacket> TYPE =
@@ -42,24 +35,19 @@ public record UpdateFilterPacket(BlockPos pos, int mask) implements CustomPacket
 
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
 
-            // Валидация: маска должна быть в допустимом диапазоне
             int sanitized = packet.mask() & TargetCategory.ALL_MASK;
 
-            // ── Основной уровень ─────────────────────────────────────────────
             var beMain = sp.serverLevel().getBlockEntity(packet.pos());
             if (beMain instanceof ControllerBlockEntity be) {
                 boolean isSablePlot = Math.abs(packet.pos().getX()) > 1_000_000
                         || Math.abs(packet.pos().getZ()) > 1_000_000;
                 if (!isSablePlot && sp.blockPosition().distSqr(packet.pos()) > 64 * 64) {
-                   /* CBCAutoTarget.LOGGER.warn("[FILTER] Update rejected: player too far (pos={})", packet.pos());*/
                     return;
                 }
                 be.setFilterMask(sanitized);
-               /* CBCAutoTarget.LOGGER.debug("[FILTER] Updated filter mask={} at {}", sanitized, packet.pos());*/
                 return;
             }
 
-            // ── Sable SubLevel ───────────────────────────────────────────────
             if (!SableCompat.isAvailable()) return;
 
             ServerSubLevelContainer container = SubLevelContainer.getContainer(sp.serverLevel());
@@ -71,13 +59,10 @@ public record UpdateFilterPacket(BlockPos pos, int mask) implements CustomPacket
                 var be2 = accessor.getBlockEntity(packet.pos());
                 if (be2 instanceof ControllerBlockEntity be) {
                     be.setFilterMask(sanitized);
-                  /*  CBCAutoTarget.LOGGER.debug("[FILTER] Updated filter (SubLevel) mask={} at {}",
-                            sanitized, packet.pos());*/
                     return;
                 }
             }
 
-           /* CBCAutoTarget.LOGGER.warn("[FILTER] ControllerBlockEntity not found for pos={}", packet.pos());*/
         });
     }
 }

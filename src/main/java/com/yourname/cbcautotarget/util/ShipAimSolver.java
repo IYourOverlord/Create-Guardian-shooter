@@ -47,7 +47,6 @@ public final class ShipAimSolver {
         return SableCompat.toWorldPos(ship, localPos);
     }
 
-
     public static Vec3 toWorldVelocity(Vec3 localVel, ServerSubLevel ship) {
         if (ship == null) return localVel;
         return SableCompat.toWorldVelocity(ship, localVel);

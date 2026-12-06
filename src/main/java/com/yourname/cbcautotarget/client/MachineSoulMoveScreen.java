@@ -15,14 +15,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Movement frequency cells arranged around the fixed guardian. */
 public class MachineSoulMoveScreen extends BaseMachineSoulScreen<MachineSoulMoveMenu> {
     private static final int GUI_H=235;
-    // Six pairs: upper-left, upper-right, middle-left, middle-right, lower-left, lower-right.
     private static final int[] CELL_X={28,218,12,234,28,218};
     private static final int[] CELL_Y={30,30,78,78,126,126};
     private static final String[] LABELS={"FORWARD","BACKWARD","LEFT","RIGHT","UP","DOWN"};
-    // Кнопка «+» справа от пары слотов: привязка прямого редстоун-выхода к стороне блока.
     private static final int PLUS_SIZE=13,PLUS_DX=44,PLUS_DY=2;
     public MachineSoulMoveScreen(MachineSoulMoveMenu m,Inventory i,Component t){super(m,i,t,Tab.MOVEMENT,m.blockPos,GUI_H);}
     @Override protected int getInvYBase(){return MachineSoulMoveMenu.INV_Y_BASE;}
@@ -34,7 +31,6 @@ public class MachineSoulMoveScreen extends BaseMachineSoulScreen<MachineSoulMove
             if(mx>=x&&mx<x+38&&my>=y&&my<y+18)g.renderTooltip(font,Component.literal(LABELS[r]+" Redstone Link frequencies"),mx,my);
             drawPlusButton(g,r,mx,my);
         }
-        // Navigation is drawn by BaseMachineSoulScreen at header level.
         renderGhostItems(g, lx, ty, mx, my);
     }
 

@@ -43,7 +43,7 @@ public class CapabilityProvider {
                     }
                     @Override
                     public net.minecraft.world.item.ItemStack insertItem(int slot, net.minecraft.world.item.ItemStack stack, boolean simulate) {
-                        return stack; // только выдача, не приём
+                        return stack;
                     }
                     @Override
                     public boolean isItemValid(int slot, net.minecraft.world.item.ItemStack stack) { return false; }

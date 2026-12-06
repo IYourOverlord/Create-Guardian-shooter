@@ -31,11 +31,7 @@ public record ToggleActivePacket(BlockPos pos) implements CustomPacketPayload {
 
     public static void handle(ToggleActivePacket packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
-           /* CBCAutoTarget.LOGGER.info("[TOGGLE] Packet received. pos={}", packet.pos());
-*/
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-              /* CBCAutoTarget.LOGGER.warn("[TOGGLE] Player is not ServerPlayer, aborting");
-                */
                 return;
 
             }
@@ -46,55 +42,34 @@ public record ToggleActivePacket(BlockPos pos) implements CustomPacketPayload {
                     sp.serverLevel().dimension().location());
 
               var beMain = sp.serverLevel().getBlockEntity(packet.pos());
-          /*  CBCAutoTarget.LOGGER.info("[TOGGLE] Main level getBlockEntity({}) = {}",
-                    packet.pos(), beMain == null ? "null" : beMain.getClass().getSimpleName());
-*/
             if (beMain instanceof ControllerBlockEntity be) {
                 double dist = sp.blockPosition().distSqr(packet.pos());
-              /*  CBCAutoTarget.LOGGER.info("[TOGGLE] Found in main level. distSqr={}", dist);
-                */// Если координаты plot-пространства Sable (очень большие) — пропускаем дистанс-чек
                 boolean isSablePlot = Math.abs(packet.pos().getX()) > 1_000_000
                         || Math.abs(packet.pos().getZ()) > 1_000_000;
                 if (!isSablePlot && dist > 64 * 64) {
-                  /*  CBCAutoTarget.LOGGER.warn("[TOGGLE] Too far! dist>{}", 64 * 64);
-                   */ return;
+ return;
                 }
                 be.setActive(!be.isActive());
-              /*  CBCAutoTarget.LOGGER.info("[TOGGLE] setActive({}) OK isSablePlot={}", be.isActive(), isSablePlot);
-                */return;
+return;
             }
 
-            // 2. SubLevel'ы Sable
-           /* CBCAutoTarget.LOGGER.info("[TOGGLE] Not found in main level. Sable available={}",
-                    SableCompat.isAvailable());
-*/
             if (!SableCompat.isAvailable()) return;
 
             ServerSubLevelContainer container = SubLevelContainer.getContainer(sp.serverLevel());
-           /* CBCAutoTarget.LOGGER.info("[TOGGLE] SubLevelContainer={}", container == null ? "null" : "present");
-            */if (container == null) return;
+if (container == null) return;
 
             var allSubLevels = container.getAllSubLevels();
-            /*CBCAutoTarget.LOGGER.info("[TOGGLE] SubLevel count={}", allSubLevels.size());
-*/
             for (ServerSubLevel ssl : allSubLevels) {
-             /*   CBCAutoTarget.LOGGER.info("[TOGGLE] Checking SubLevel uuid={} removed={}",
-                        ssl.getUniqueId(), ssl.isRemoved());
-               */ if (ssl.isRemoved()) continue;
+ if (ssl.isRemoved()) continue;
 
                 var accessor = ssl.getPlot().getEmbeddedLevelAccessor();
                 var be2 = accessor.getBlockEntity(packet.pos());
-               /* CBCAutoTarget.LOGGER.info("[TOGGLE]   getBlockEntity({}) in SubLevel = {}",
-                        packet.pos(), be2 == null ? "null" : be2.getClass().getSimpleName());
-*/
                 if (be2 instanceof ControllerBlockEntity be) {
                     be.setActive(!be.isActive());
-                 /*   CBCAutoTarget.LOGGER.info("[TOGGLE] setActive({}) in SubLevel OK", be.isActive());
-                   */ return;
+ return;
                 }
             }
 
-           /* CBCAutoTarget.LOGGER.warn("[TOGGLE] ControllerBlockEntity NOT FOUND anywhere for pos={}", packet.pos());
-        */});
+});
     }
 }

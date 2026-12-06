@@ -14,10 +14,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Клиент → сервер: игрок подтверждает новый ключ альянса для командера.
- * Отправляется при нажатии кнопки Apply в GUI командера.
- */
 public record UpdateCommanderKeyPacket(BlockPos pos, String allianceKey) implements CustomPacketPayload {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/UpdateCommanderKey");
@@ -39,7 +35,6 @@ public record UpdateCommanderKeyPacket(BlockPos pos, String allianceKey) impleme
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
 
-            // Ключ не должен быть длиннее 64 символов
             String sanitized = packet.allianceKey().strip();
             if (sanitized.length() > 64) sanitized = sanitized.substring(0, 64);
 

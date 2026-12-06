@@ -27,66 +27,34 @@ public class MachineSoulMenu extends AbstractContainerMenu {
 
     public final BlockPos blockPos;
 
-    /** Радиус обнаружения — хранится в меню для передачи клиенту и обратно. */
     private int detectionRadius;
 
-    // ── Размеры GUI (должны совпадать с MachineSoulScreen) ────────────────────
-    // GUI_H = 234, TAB_H = 18, CONTENT_TOP = 19, PAD = 8, ROW_H = 18
-    // SLOT_SIZE = 18
+    public static final int FREQ_SLOT_X0 = 144;
+    public static final int FREQ_SLOT_X1 = 164;
 
-    // ── Координаты freq-слотов (X) ────────────────────────────────────────────
-    // Слоты расположены в правой части контентной области.
-    // FREQ_SLOT_X0 и X1 — относительно leftPos.
-    public static final int FREQ_SLOT_X0 = 144;   // первый слот
-    public static final int FREQ_SLOT_X1 = 164;   // второй слот (+20 = SLOT_SIZE+2)
-
-    // ── Y-координаты freq-слотов ──────────────────────────────────────────────
-    // TAB_H(18) + separator(1) = CONTENT_TOP(19)
-    // Подсказка занимает HEADER_H(10) пикселей.
-    // Строки начинаются с FIRST_ROW_Y = 29.
-    // Каждая строка ROW_H = 18 пикселей.
-    // Слот внутри строки: rowY + SLOT_OFFSET_Y(0) = rowY + (18-18)/2
-
-    public static final int CONTENT_TOP   = 19;   // TAB_H(18) + separator(1)
-    public static final int HEADER_H      = 10;   // высота hint над списком
-    public static final int FIRST_ROW_Y   = CONTENT_TOP + HEADER_H; // 29
+    public static final int CONTENT_TOP   = 19;
+    public static final int HEADER_H      = 10;
+    public static final int FIRST_ROW_Y   = CONTENT_TOP + HEADER_H;
 
     public static final int ROW_H         = 18;
-    public static final int SLOT_OFFSET_Y = 0;    // (ROW_H - SLOT_SIZE) / 2 = (18-18)/2
+    public static final int SLOT_OFFSET_Y = 0;
 
-    /**
-     * Возвращает Y начала строки (rowY) для данной роли — относительно topPos.
-     * Screen рисует фон строки от rowY до rowY+ROW_H.
-     * Слот находится на rowY + SLOT_OFFSET_Y.
-     */
     public static int getRowY(CommandRole role) {
         return switch (role.tab()) {
-            // Movement: 6 ролей подряд → ordinal 0..5
             case MOVEMENT -> FIRST_ROW_Y + role.ordinal() * ROW_H;
-            // FIRE — единственная роль Action-вкладки, первая строка
             case ACTION   -> FIRST_ROW_Y;
-            case VISION   -> 0; // нет слотов
-            case TARGET   -> 0; // нет слотов (Target — только переключатель)
-            case NPC      -> 0; // нет слотов
+            case VISION   -> 0;
+            case TARGET   -> 0;
+            case NPC      -> 0;
         };
     }
 
-    /**
-     * Возвращает Y слота — относительно topPos.
-     * Это значение передаётся в GhostSlot и используется движком для рендера предмета.
-     */
     public static int getSlotScreenY(CommandRole role) {
         return getRowY(role) + SLOT_OFFSET_Y;
     }
 
-    // ── Инвентарь игрока ──────────────────────────────────────────────────────
-    // Movement last row bottom = FIRST_ROW_Y(29) + 6*ROW_H(18) = 137
-    // INV_Y_BASE = 137 + gap(4) + fontH(9) + gap(4) = 154
-    // Hotbar bottom = 154 + 58 + 18 = 230; GUI_H = 230 + 4 = 234
     public static final int INV_X      = 8;
     public static final int INV_Y_BASE = 154;
-
-    // ── Клиентский конструктор ────────────────────────────────────────────────
 
     public MachineSoulMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf buf) {
         this(containerId, playerInventory, createClientDummy(buf, playerInventory));
@@ -110,8 +78,6 @@ public class MachineSoulMenu extends AbstractContainerMenu {
         return dummy;
     }
 
-    // ── Серверный конструктор ─────────────────────────────────────────────────
-
     public MachineSoulMenu(int containerId, Inventory playerInventory,
                            MachineSoulBlockEntity blockEntity) {
         super(ModMenus.MACHINE_SOUL_MENU.get(), containerId);
@@ -127,8 +93,6 @@ public class MachineSoulMenu extends AbstractContainerMenu {
         addFreqSlots();
         addPlayerInventory(playerInventory);
     }
-
-    // ── Ghost Slot ────────────────────────────────────────────────────────────
 
     private static class GhostSlot extends Slot {
         public GhostSlot(SimpleContainer container, int index, int x, int y) {
@@ -151,8 +115,6 @@ public class MachineSoulMenu extends AbstractContainerMenu {
         }
     }
 
-    // ── Перехват кликов по Ghost-слотам ──────────────────────────────────────
-
     @Override
     public void clicked(int slotId, int button, ClickType clickType, Player player) {
         if (slotId >= 0 && slotId < FREQ_SLOTS) {
@@ -167,8 +129,6 @@ public class MachineSoulMenu extends AbstractContainerMenu {
         }
         super.clicked(slotId, button, clickType, player);
     }
-
-    // ── Инициализация слотов ──────────────────────────────────────────────────
 
     private void addFreqSlots() {
         CommandRole[] roles = CommandRole.values();
@@ -192,8 +152,6 @@ public class MachineSoulMenu extends AbstractContainerMenu {
         }
     }
 
-    // ── Загрузка данных из BE ─────────────────────────────────────────────────
-
     private void loadFreqFromBE() {
         CommandRole[] roles = CommandRole.values();
         for (int i = 0; i < roles.length; i++) {
@@ -202,8 +160,6 @@ public class MachineSoulMenu extends AbstractContainerMenu {
             freqContainer.setItem(i * 2 + 1, slot.freq1.copy());
         }
     }
-
-    // ── Публичные геттеры ─────────────────────────────────────────────────────
 
     public MachineSoulBlockEntity getBlockEntity() { return blockEntity; }
     public CommandSlot getSlot(CommandRole role)   { return blockEntity.getSlot(role); }
@@ -225,8 +181,6 @@ public class MachineSoulMenu extends AbstractContainerMenu {
     public static int freqSlotIndex(CommandRole role, int freqIdx) {
         return role.ordinal() * 2 + freqIdx;
     }
-
-    // ── Закрытие / shift-клик ─────────────────────────────────────────────────
 
     @Override
     public void removed(Player player) {

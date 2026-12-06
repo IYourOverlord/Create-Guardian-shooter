@@ -18,8 +18,6 @@ public class ModBlocks {
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(CBCAutoTarget.MOD_ID);
     public static final DeferredRegister.Items  ITEMS  = DeferredRegister.createItems(CBCAutoTarget.MOD_ID);
 
-    // ── Controller tier properties ────────────────────────────────────────────
-
     private static BlockBehaviour.Properties controllerProps() {
         return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.SAND)
@@ -28,31 +26,25 @@ public class ModBlocks {
                 .noOcclusion();
     }
 
-    // Tier 1 — 25 blocks scan radius
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T1 =
             BLOCKS.register("controller_t1", () -> new ControllerBlock(controllerProps(), 1));
     public static final DeferredItem<BlockItem> CONTROLLER_T1_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t1", CONTROLLER_T1);
 
-    // Tier 2 — 50 blocks scan radius
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T2 =
             BLOCKS.register("controller_t2", () -> new ControllerBlock(controllerProps(), 2));
     public static final DeferredItem<BlockItem> CONTROLLER_T2_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t2", CONTROLLER_T2);
 
-    // Tier 3 — 100 blocks scan radius
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T3 =
             BLOCKS.register("controller_t3", () -> new ControllerBlock(controllerProps(), 3));
     public static final DeferredItem<BlockItem> CONTROLLER_T3_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t3", CONTROLLER_T3);
 
-    // Tier 4 — 200 blocks scan radius
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T4 =
             BLOCKS.register("controller_t4", () -> new ControllerBlock(controllerProps(), 4));
     public static final DeferredItem<BlockItem> CONTROLLER_T4_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t4", CONTROLLER_T4);
-
-    // ── Machine Soul ──────────────────────────────────────────────────────────
 
     public static final DeferredBlock<MachineSoulBlock> MACHINE_SOUL =
             BLOCKS.register("machine_soul", () -> new MachineSoulBlock(
@@ -65,15 +57,11 @@ public class ModBlocks {
     public static final DeferredItem<BlockItem> MACHINE_SOUL_ITEM =
             ITEMS.registerSimpleBlockItem("machine_soul", MACHINE_SOUL);
 
-    // ── Commander ─────────────────────────────────────────────────────────────
-
     public static final DeferredBlock<CommanderBlock> COMMANDER =
             BLOCKS.register("commander", () -> new CommanderBlock(
                     BlockBehaviour.Properties.ofFullCopy(Blocks.BEACON).strength(3.0f)));
     public static final DeferredItem<BlockItem> COMMANDER_ITEM =
             ITEMS.registerSimpleBlockItem("commander", COMMANDER);
-
-    // ── Cartridge Collector ───────────────────────────────────────────────────
 
     public static final DeferredBlock<CartridgeCollectorBlock> CARTRIDGE_COLLECTOR =
             BLOCKS.register("cartridge_collector", () -> new CartridgeCollectorBlock(

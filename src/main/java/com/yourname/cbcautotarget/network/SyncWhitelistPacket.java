@@ -14,12 +14,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Сервер → Клиент. Отправляется при открытии GUI.
- *
- * ВАЖНО: replaceWhitelist() полностью заменяет список на клиенте,
- * что исправляет баг с «призраками» удалённых ников.
- */
 public record SyncWhitelistPacket(
         BlockPos pos,
         boolean whitelistEnabled,
@@ -48,16 +42,11 @@ public record SyncWhitelistPacket(
             if (level == null) return;
             var be = level.getBlockEntity(packet.pos());
             if (!(be instanceof ControllerBlockEntity controller)) {
-               /* CBCAutoTarget.LOGGER.warn("[WL SYNC] No ControllerBE at {}", packet.pos());*/
                 return;
             }
             var filter = controller.getFilterData();
             filter.setWhitelistEnabled(packet.whitelistEnabled());
-            // replaceWhitelist — ПОЛНАЯ замена, не добавление.
-            // Это ключевое исправление бага с "призраками" ников.
             filter.replaceWhitelist(packet.whitelist());
-           /* CBCAutoTarget.LOGGER.debug("[WL SYNC] {} entries, enabled={}",
-                    packet.whitelist().size(), packet.whitelistEnabled());*/
         });
     }
 }

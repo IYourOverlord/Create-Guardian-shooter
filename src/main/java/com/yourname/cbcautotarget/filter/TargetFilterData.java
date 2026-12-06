@@ -44,13 +44,11 @@ public class TargetFilterData {
     public TargetFilterData()        { this.mask = TargetCategory.ALL_MASK; }
     public TargetFilterData(int mask){ this.mask = mask & TargetCategory.ALL_MASK; }
 
-    // ── Маска ────────────────────────────────────────────────────────────────
     public boolean isEnabled(TargetCategory cat) { return (mask & cat.mask()) != 0; }
     public void    setEnabled(TargetCategory cat, boolean e) { if(e) mask|=cat.mask(); else mask&=~cat.mask(); }
     public int     getMask()           { return mask; }
     public void    setMask(int m)      { this.mask = m & TargetCategory.ALL_MASK; }
 
-    // ── Whitelist ─────────────────────────────────────────────────────────────
     public boolean isWhitelistEnabled()           { return whitelistEnabled; }
     public void    setWhitelistEnabled(boolean e) { this.whitelistEnabled = e; }
 
@@ -74,9 +72,7 @@ public class TargetFilterData {
 
     public Set<String> getWhitelist() { return Collections.unmodifiableSet(playerWhitelist); }
 
-    // ── Проверка Entity ───────────────────────────────────────────────────────
     public boolean isAllowed(Entity entity) {
-        // ENEMY_CANNONS убраны — PitchOrientedContraptionEntity больше не цель
         if (entity instanceof Player player) {
             if (player.isSpectator()) return false;
             if (player.isCreative()) return false;
@@ -84,46 +80,25 @@ public class TargetFilterData {
             if (whitelistEnabled) return !playerWhitelist.contains(player.getGameProfile().getName());
             return true;
         }
-        // ── Нейтральные мобы (голем, пиглины, зомбифицированный пиглин и т.п.) ─
-        // Эти мобы часто зарегистрированы с MobCategory.MONSTER или наследуют
-        // Monster, но по геймплею атакуют только в ответ на провокацию.
-        // Если такой моб сейчас реально не агрессивен (нет цели атаки / не
-        // "зол"), считаем его мирным, а не враждебным.
         if (entity.getType().is(CBCAutoTargetTags.NEUTRAL_ENTITIES)) {
             boolean actuallyAggressive = isActuallyAggressive(entity);
             return isEnabled(actuallyAggressive ? TargetCategory.HOSTILE : TargetCategory.PASSIVE);
         }
 
-        // ── Враждебные ───────────────────────────────────────────────────────
-        // Monster покрывает большинство ванильных мобов. MobCategory.MONSTER —
-        // более широкий признак враждебности на уровне EntityType: многие мобы
-        // из других модов регистрируют свой EntityType именно с этой категорией,
-        // даже если их Java-класс не наследует Monster напрямую (используют
-        // свои базовые классы вроде PathfinderMob с кастомным AI). Тег даёт
-        // возможность вручную доопределить сущности, не покрытые ни тем, ни другим.
         MobCategory typeCategory = entity.getType().getCategory();
         if (entity instanceof Monster
                 || typeCategory == MobCategory.MONSTER
                 || entity.getType().is(CBCAutoTargetTags.TARGETED_ENTITIES))
             return isEnabled(TargetCategory.HOSTILE);
 
-        // ── Явно мирные ──────────────────────────────────────────────────────
         if (entity instanceof Animal || entity instanceof AbstractVillager)
             return isEnabled(TargetCategory.PASSIVE);
 
-        // MobCategory для оставшихся мирных типов.
         if (typeCategory == MobCategory.CREATURE || typeCategory == MobCategory.AMBIENT
                 || typeCategory == MobCategory.WATER_CREATURE || typeCategory == MobCategory.WATER_AMBIENT
                 || typeCategory == MobCategory.UNDERGROUND_WATER_CREATURE)
             return isEnabled(TargetCategory.PASSIVE);
 
-        // ── Fallback для прочих LivingEntity (в основном модовые мобы с MISC) ─
-        // Ничего из вышеперечисленного не подошло — обычно потому что модовый
-        // моб зарегистрирован с MobCategory.MISC (значение по умолчанию).
-        // Раньше такие сущности проваливались в "return false" и турели их
-        // полностью игнорировали. Классифицируем эвристически по атрибуту
-        // урона атаки: если у моба есть ATTACK_DAMAGE > 0 — считаем враждебным,
-        // иначе — мирным.
         if (entity instanceof LivingEntity living) {
             AttributeInstance attackAttr = living.getAttribute(Attributes.ATTACK_DAMAGE);
             boolean looksHostile = attackAttr != null && attackAttr.getBaseValue() > 0.0;
@@ -133,22 +108,6 @@ public class TargetFilterData {
         return false;
     }
 
-    /**
-     * Определяет, находится ли нейтральный по умолчанию моб (голем, пиглин и т.д.)
-     * прямо сейчас в состоянии реальной агрессии, а не просто существует рядом.
-     *
-     * Порядок проверки:
-     *  1. {@link NeutralMob#isAngry()} — официальный ванильный признак "гнева"
-     *     (голем, пчела, полярный медведь, зомбифицированный пиглин, эндермен,
-     *     волк). Самый надёжный вариант, если моб реализует этот интерфейс.
-     *  2. Иначе, если моб — {@link Mob}, проверяем {@link Mob#getTarget()}:
-     *     наличие живой цели атаки означает, что моб уже в бою (актуально для
-     *     обычного Piglin, который не реализует NeutralMob, но заводит цель
-     *     через свой AI при провокации).
-     *  3. Если ни то, ни другое не применимо — считаем моба мирным (безопасный
-     *     дефолт: лучше не выстрелить по спокойному голему, чем открыть огонь
-     *     по мобу, который ни на кого не нападает).
-     */
     private boolean isActuallyAggressive(Entity entity) {
         if (entity instanceof NeutralMob neutralMob) {
             return neutralMob.isAngry();
@@ -160,34 +119,8 @@ public class TargetFilterData {
         return false;
     }
 
-    /**
-     * Радиус проверки "рядом с союзником" в блоках.
-     * Цель считается прикрытой союзником если тот находится ближе этого расстояния.
-     *
-     * Уменьшено с 3.5 до 1.5: при 3.5 блока пушка теряла возможность
-     * наводиться на враждебных мобов практически при любом ближнем бое
-     * игрока с ними (обычная дистанция удара — 2-3 блока), что выглядело
-     * как "цель стоит перед пушкой, а она не стреляет". 1.5 блока — это
-     * уже действительно вплотную (реальный риск задеть игрока), а не
-     * весь радиус типичного ближнего боя.
-     */
     private static final double ALLY_PROXIMITY_RADIUS = 1.5;
 
-    /**
-     * Возвращает true если рядом с целью ({@code target}) находится союзная сущность,
-     * из-за которой стрелять опасно.
-     *
-     * Союзными считаются:
-     *  1. Игроки из вайтлиста (если вайтлист включён).
-     *  2. Любые игроки не в спектаторе (если PLAYERS-категория выключена —
-     *     значит игроков атаковать не хотим, значит они «свои»).
-     *
-     * Вызывается из scanForTarget перед добавлением кандидата в список целей.
-     *
-     * @param target      потенциальная цель
-     * @param searchLevel уровень для поиска соседних сущностей
-     * @return true — пропустить цель (рядом союзник)
-     */
     public boolean isNearAlly(Entity target, Level searchLevel) {
         AABB proximityBox = target.getBoundingBox().inflate(ALLY_PROXIMITY_RADIUS);
 
@@ -197,12 +130,9 @@ public class TargetFilterData {
 
             if (nearby instanceof Player player) {
                 if (player.isSpectator()) continue;
-                // Если вайтлист включён — союзники только те кто в нём
                 if (whitelistEnabled) {
                     if (playerWhitelist.contains(player.getGameProfile().getName())) return true;
                 } else {
-                    // Вайтлист выключен: если PLAYERS-категория отключена,
-                    // значит игроки — свои, и цель рядом с ними трогать не нужно
                     if (!isEnabled(TargetCategory.PLAYERS)) return true;
                 }
             }
@@ -210,19 +140,6 @@ public class TargetFilterData {
         return false;
     }
 
-    /**
-     *
-     * Новая логика (только ключ, UUID владельца игнорируется):
-     *  - Оба ключа непусты И совпадают → союзник (не атаковать).
-     *  - В любом другом случае → враг (атаковать).
-     *
-     * Примеры:
-     *  myKey="A", theirKey="A"  → союзник
-     *  myKey="A", theirKey="B"  → враг  (разные ключи — даже один игрок)
-     *  myKey="",  theirKey="A"  → враг  (у нас нет ключа)
-     *  myKey="A", theirKey=""   → враг  (у них нет ключа)
-     *  myKey="",  theirKey=""   → враг  (ни у кого нет ключа)
-     */
     public boolean isCommanderHostile(
             @Nullable String myAllianceKey,
             @Nullable String theirAllianceKey
@@ -232,13 +149,11 @@ public class TargetFilterData {
         boolean myKeySet    = myAllianceKey    != null && !myAllianceKey.isBlank();
         boolean theirKeySet = theirAllianceKey != null && !theirAllianceKey.isBlank();
 
-        // Союзники только если оба имеют одинаковый непустой ключ
         if (myKeySet && theirKeySet && myAllianceKey.equals(theirAllianceKey)) return false;
 
         return true;
     }
 
-    // ── NBT ──────────────────────────────────────────────────────────────────
     public void saveToNBT(CompoundTag tag) {
         tag.putInt(NBT_MASK, mask);
         tag.putBoolean(NBT_WL_ENABLED, whitelistEnabled);
@@ -269,17 +184,6 @@ public class TargetFilterData {
                 hadMaskKey ? tag.getInt(NBT_MASK) : -1,
                 maskBefore, mask, whitelistEnabled, playerWhitelist.size());
     }
-    /**
-     * Возвращает true, если сущность — "настоящая" враждебная угроза:
-     * ванильный {@link Monster} или помечена тегом {@link CBCAutoTargetTags#TARGETED_ENTITIES}.
-     *
-     * В отличие от {@link #isAllowed(Entity)}, который просто проверяет попадание
-     * в категорию HOSTILE (в неё, помимо реальных монстров, попадают
-     * спровоцированные нейтралы вроде голема/пиглина и модовые мобы, прошедшие
-     * по fallback-эвристике ATTACK_DAMAGE > 0), этот метод нужен только для
-     * приоритезации цели внутри HOSTILE-категории: "настоящие" монстры должны
-     * перебивать по значимости более близких, но не собственно монстров.
-     */
     public boolean isPriorityThreat(Entity entity) {
         return entity instanceof Monster
                 || entity.getType().is(CBCAutoTargetTags.TARGETED_ENTITIES);

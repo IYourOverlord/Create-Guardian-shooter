@@ -13,11 +13,9 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** FIRE frequency cells around the guardian; inventory is kept below the model. */
 public class MachineSoulActionScreen extends BaseMachineSoulScreen<MachineSoulActionMenu>{
     private static final int GUI_H=235;
     private static final int CELL_X=218,CELL_Y=78;
-    // Кнопка «+» справа от пары слотов: привязка прямого редстоун-выхода FIRE к стороне блока.
     private static final int PLUS_SIZE=13,PLUS_DX=44,PLUS_DY=2;
     public MachineSoulActionScreen(MachineSoulActionMenu m,Inventory i,Component t){super(m,i,t,Tab.ACTION,m.blockPos,GUI_H);}
     @Override protected int getInvYBase(){return MachineSoulActionMenu.INV_Y_BASE;}

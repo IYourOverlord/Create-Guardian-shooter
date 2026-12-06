@@ -21,18 +21,6 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 
 import java.util.List;
 
-/**
- * Рендерит куб dark_prismarine (scale 1.02) поверх самого блока Controller,
- * когда он активен. Раньше подсвечивался отдельный блок CannonMount, к
- * которому крепилась пушка — теперь Controller сам собирает и хранит пушку
- * (нет отдельного блока-крепления), поэтому подсвечивается сам Controller.
- *
- * Использует BlockEntityRenderer вместо RenderLevelStageEvent — движок сам
- * позиционирует PoseStack относительно позиции блока с правильным partialTick,
- * что полностью устраняет визуальный сдвиг при движении камеры.
- *
- * Файл перемещён в пакет client.renderer (рядом с CommanderBlockEntityRenderer).
- */
 public class CannonMountOverlayRenderer implements BlockEntityRenderer<ControllerBlockEntity> {
 
     private static final float SCALE  = 1.02f;
@@ -62,8 +50,6 @@ public class CannonMountOverlayRenderer implements BlockEntityRenderer<Controlle
         BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(prismarine);
         VertexConsumer buf = buffers.getBuffer(RenderType.solid());
 
-        // PoseStack уже позиционирован движком на блок Controller — рендерим
-        // подсветку прямо здесь, без смещения на соседний блок.
         ps.pushPose();
         ps.translate(OFFSET, OFFSET, OFFSET);
         ps.scale(SCALE, SCALE, SCALE);
@@ -88,7 +74,6 @@ public class CannonMountOverlayRenderer implements BlockEntityRenderer<Controlle
 
     @Override
     public boolean shouldRenderOffScreen(ControllerBlockEntity be) {
-        // Рендерим даже когда Controller вне экрана — оверлей может быть виден.
         return true;
     }
 }

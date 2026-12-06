@@ -13,10 +13,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Клиент → Сервер: переключить таргетинг игроков у Machine Soul
- * (кнопка на вкладке Target).
- */
 public record ToggleMachineSoulTargetPlayersPacket(BlockPos pos) implements CustomPacketPayload {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleTargetPlayers");

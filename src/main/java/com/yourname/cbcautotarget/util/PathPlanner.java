@@ -7,13 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 
-/**
- * Построение пути для машины, которая умеет только ехать прямо и вращаться на месте: Theta* на сетке,
- * путь — ломаная из прямых отрезков, цена = длина + штраф за поворот на месте в каждой вершине.
- * Чистая логика без Minecraft-классов (см. PathPlannerCheck).
- * ponytail: сетка 2D, обратный ход в пути не используется; потолок — maxExpand узлов, дальше возвращается
- * частичный путь к узлу, ближайшему к цели (в большом вогнутом тупике перестроится на следующем вызове).
- */
 public final class PathPlanner {
     public interface Grid { boolean blocked(int x, int z); }
 
@@ -39,16 +32,10 @@ public final class PathPlanner {
         return a;
     }
 
-    /**
-     * @param startHeading курс в начале, рад, atan2(dz, dx) в осях сетки
-     * @param turnWeight   цена поворота на месте в клетках на радиан (отношение скорости хода к скорости вращения)
-     * @return вершины ломаной без стартовой; пусто — двигаться некуда
-     */
     public static List<int[]> plan(int sx, int sz, double startHeading, int gx, int gz,
                                    Grid grid, int maxExpand, double turnWeight) {
         Map<Long, Node> nodes = new HashMap<>();
         Map<Long, Boolean> blockedCache = new HashMap<>();
-        // стартовая окрестность считается проходимой: машина уже стоит там, где её зазор мог быть нарушен
         java.util.function.BiPredicate<Integer, Integer> blocked = (x, z) ->
                 !(Math.abs(x - sx) <= 1 && Math.abs(z - sz) <= 1)
                         && blockedCache.computeIfAbsent(key(x, z), k -> grid.blocked(x, z));

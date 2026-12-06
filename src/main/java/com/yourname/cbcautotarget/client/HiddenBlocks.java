@@ -8,10 +8,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Клиент: позиции блоков, которые не рисуются (см. MixinBlockRenderDispatcher / MixinBlockEntityRenderDispatcher). */
 public final class HiddenBlocks {
     private static final Map<BlockPos, List<BlockPos>> BY_SOUL = new HashMap<>();
-    private static volatile LongOpenHashSet all = new LongOpenHashSet(); // читается из потоков компиляции секций
+    private static volatile LongOpenHashSet all = new LongOpenHashSet();
 
     private HiddenBlocks() {}
 
@@ -22,7 +21,6 @@ public final class HiddenBlocks {
         LongOpenHashSet n = new LongOpenHashSet();
         BY_SOUL.values().forEach(l -> l.forEach(p -> n.add(p.asLong())));
         all = n;
-        // перерисовать секции, где скрытие изменилось
         var lr = Minecraft.getInstance().levelRenderer;
         java.util.Set<Long> done = new java.util.HashSet<>();
         if (old != null) old.forEach(p -> dirty(lr, p, done));

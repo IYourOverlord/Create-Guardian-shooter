@@ -15,10 +15,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Сервер → Клиент: открыть главную страницу (хаб) Machine Soul.
- * Используется при клике на блок и при нажатии кнопки "←" в любой вкладке.
- */
 public record OpenMachineSoulHomePacket(BlockPos pos) implements CustomPacketPayload {
 
     public static final Type<OpenMachineSoulHomePacket> TYPE =
@@ -33,7 +29,6 @@ public record OpenMachineSoulHomePacket(BlockPos pos) implements CustomPacketPay
     @Override
     public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
-    /** Вызывается сервером при открытии блока игроком. */
     public static void openFor(ServerPlayer sp, MachineSoulBlockEntity soul) {
         soul.onPlayerOpened(sp);
         BlockPos pos = soul.getBlockPos();
@@ -49,6 +44,5 @@ public record OpenMachineSoulHomePacket(BlockPos pos) implements CustomPacketPay
         });
     }
 
-    /** Обработчик на клиенте — не нужен, openMenu сам открывает экран через ClientSetup. */
     public static void handle(OpenMachineSoulHomePacket pkt, IPayloadContext ctx) { }
 }

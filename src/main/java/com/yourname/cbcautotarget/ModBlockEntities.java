@@ -13,10 +13,6 @@ public class ModBlockEntities {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, CBCAutoTarget.MOD_ID);
 
-    /**
-     * Один BlockEntityType для всех четырёх тиров контроллера.
-     * Тир считывается из BlockState.getBlock() как ControllerBlock.getTier().
-     */
     @SuppressWarnings("DataFlowIssue")
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ControllerBlockEntity>> CONTROLLER =
             BLOCK_ENTITY_TYPES.register("controller", () ->

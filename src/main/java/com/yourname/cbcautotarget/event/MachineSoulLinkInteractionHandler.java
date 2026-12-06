@@ -20,17 +20,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
-/**
- * Перехватывает правый клик по Redstone Link (в основном мире или в SubLevel Sable)
- * когда в руке блок Machine Soul.
- *
- * Логика:
- *  1. Игрок держит MachineSoul item в любой руке
- *  2. Правый клик по Redstone Link
- *  3a. Если линк в основном мире — ищем Soul в основном мире
- *  3b. Если линк в SubLevel Sable — ищем Soul в основном мире по мировым координатам клика
- *  4. Если Soul найден — открываем GUI и отменяем стандартное поведение линка
- */
 @EventBusSubscriber(modid = "cbc_autotarget", bus = EventBusSubscriber.Bus.GAME)
 public class MachineSoulLinkInteractionHandler {
 
@@ -48,7 +37,6 @@ public class MachineSoulLinkInteractionHandler {
         Level level = event.getLevel();
         BlockPos clickedPos = event.getPos();
 
-        // ── Случай 1: линк в основном мире ────────────────────────────────────
         BlockEntity clickedBe = level.getBlockEntity(clickedPos);
         if (clickedBe instanceof RedstoneLinkBlockEntity) {
             MachineSoulBlockEntity soul = findNearestSoulInLevel(level, clickedPos);
@@ -59,17 +47,12 @@ public class MachineSoulLinkInteractionHandler {
             return;
         }
 
-        // ── Случай 2: линк в SubLevel Sable ───────────────────────────────────
-        // Клик по конструкции в основном мире приходит с координатами основного мира.
-        // Нужно найти SubLevel, который занимает эту позицию, перевести координаты
-        // в локальные, найти RedstoneLinkBlockEntity внутри SubLevel.
         if (!SableCompat.isAvailable()) return;
         if (!(level instanceof ServerLevel sl)) return;
 
         RedstoneLinkBlockEntity linkInSub = findLinkInSubLevels(sl, clickedPos);
         if (linkInSub == null) return;
 
-        // Soul стоит в основном мире — ищем по мировым координатам клика
         MachineSoulBlockEntity soul = findNearestSoulInLevel(level, clickedPos);
         if (soul == null) return;
 
@@ -78,15 +61,10 @@ public class MachineSoulLinkInteractionHandler {
         event.setCanceled(true);
     }
 
-    // ── Вспомогательные ───────────────────────────────────────────────────────
-
     private static boolean isSoulItem(ItemStack stack) {
         return !stack.isEmpty() && stack.is(ModBlocks.MACHINE_SOUL.get().asItem());
     }
 
-    /**
-     * Ищет ближайший MachineSoulBlockEntity в основном мире в радиусе вокруг center.
-     */
     private static MachineSoulBlockEntity findNearestSoulInLevel(Level level, BlockPos center) {
         MachineSoulBlockEntity nearest = null;
         double nearestDist = Double.MAX_VALUE;
@@ -108,11 +86,6 @@ public class MachineSoulLinkInteractionHandler {
         return nearest;
     }
 
-    /**
-     * Перебирает все SubLevel-ы Sable в основном мире.
-     * Для каждого переводит worldPos в локальные координаты SubLevel
-     * и проверяет, есть ли там RedstoneLinkBlockEntity.
-     */
     private static RedstoneLinkBlockEntity findLinkInSubLevels(ServerLevel mainLevel,
                                                                BlockPos worldPos) {
         ServerSubLevelContainer container = SubLevelContainer.getContainer(mainLevel);
@@ -123,7 +96,6 @@ public class MachineSoulLinkInteractionHandler {
         for (ServerSubLevel ssl : container.getAllSubLevels()) {
             if (ssl.isRemoved()) continue;
             try {
-                // Переводим мировую позицию в локальную систему SubLevel
                 Vec3 localVec = worldToLocal(ssl, worldVec);
                 BlockPos localPos = BlockPos.containing(localVec);
 
@@ -135,16 +107,11 @@ public class MachineSoulLinkInteractionHandler {
                     return link;
                 }
             } catch (Exception ignored) {
-                // SubLevel мог быть удалён или ещё не инициализирован
             }
         }
         return null;
     }
 
-    /**
-     * Переводит мировые координаты в локальные координаты SubLevel.
-     * Используем обратное преобразование через logicalPose.
-     */
     private static Vec3 worldToLocal(ServerSubLevel ssl, Vec3 world) {
         var pose = ssl.logicalPose();
         Vec3 origin = pose.transformPosition(Vec3.ZERO);

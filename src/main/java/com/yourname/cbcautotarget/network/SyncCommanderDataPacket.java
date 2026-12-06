@@ -15,10 +15,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Сервер → клиент: синхронизирует полные данные командера при открытии GUI:
- * filterMask, вайтлист игроков и ключ альянса.
- */
 public record SyncCommanderDataPacket(
         BlockPos pos,
         int filterMask,
@@ -52,9 +48,6 @@ public record SyncCommanderDataPacket(
         ctx.enqueueWork(() -> {
             Minecraft mc = Minecraft.getInstance();
 
-            // ИСПРАВЛЕНИЕ: клиентский dummy BE создаётся с level=null и не регистрируется
-            // в уровне, поэтому level.getBlockEntity(pos) его не найдёт.
-            // Ищем BE через открытое меню — именно там хранится dummy для клиента.
             CommanderBlockEntity commander = null;
 
             if (mc.player != null && mc.player.containerMenu instanceof CommanderMenu menu
@@ -62,7 +55,6 @@ public record SyncCommanderDataPacket(
                 commander = menu.getBlockEntity();
             }
 
-            // Фолбэк: если меню уже закрыто, но BE есть в мире (одиночная игра / реальный BE)
             if (commander == null && mc.level != null) {
                 BlockEntity be = mc.level.getBlockEntity(packet.pos());
                 if (be instanceof CommanderBlockEntity cbe) {

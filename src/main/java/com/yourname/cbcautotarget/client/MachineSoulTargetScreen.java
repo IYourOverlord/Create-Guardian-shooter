@@ -25,58 +25,21 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Экран вкладки Target.
- *
- * Раньше кнопка "Filter..." открывала ОТДЕЛЬНЫЙ {@code Screen}
- * (MachineSoulTargetFilterScreen) поверх этого окна. Из-за того, как
- * устроен рендер-пайплайн Minecraft 1.21 (каждый Screen — это свой
- * стратум, и движок применяет блюр фона за экраном ДО первого стратума,
- * независимо от того, что делает {@code renderBackground} самого экрана),
- * любой второй {@code Screen} поверх первого визуально "проваливался" в
- * размытый фон, а виджеты (Checkbox/Button/EditBox), будучи ванильными
- * компонентами, рендерились уже поверх этого блюра — получались два
- * разных слоя, не совпадающих со стилем остальных вкладок.
- *
- * Исправление: фильтр целей больше не отдельный Screen. Это ВНУТРЕННИЙ
- * РЕЖИМ того же {@code MachineSoulTargetScreen} — при нажатии "Filter..."
- * этот же экран просто переключает набор своих виджетов (чекбоксы,
- * Manage Whitelist, поле Alliance Key, список) и меняет то, что рисует в
- * {@code renderContent}. Так как это один и тот же {@code Screen} с одним
- * рендер-стратумом, блюра между элементами быть не может — все элементы
- * гарантированно находятся на одном слое, как и на вкладке Vision.
- *
- * Геометрия основного режима (сверху вниз внутри контентной области, от
- * y=SAVE_BOTTOM+2=18):
- *   Hint text            : y=18,  до 4 строк, запас HINT_RESERVED_H=42px
- *   Переключатель        : y=60,  h=16
- *   Кнопка Filter...     : y=80,  h=16   (переключает в режим фильтра)
- *   INV_Y_BASE=100
- */
 public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTargetMenu> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/TargetScreen");
 
-    // ── Хинт ──────────────────────────────────────────────────────────────────
-    private static final int HINT_Y        = SAVE_BOTTOM + 2;  // 18
+    private static final int HINT_Y        = SAVE_BOTTOM + 2;
     private static final int HINT_RESERVED_H = 42;
 
-    // ── Переключатель «Таргет на игроков» ────────────────────────────────────
-    private static final int TOGGLE_Y = HINT_Y + HINT_RESERVED_H;  // 60
+    private static final int TOGGLE_Y = HINT_Y + HINT_RESERVED_H;
     private static final int TOGGLE_H = 16;
 
-    // ── Кнопка «Filter...» ────────────────────────────────────────────────────
-    private static final int FILTER_BTN_Y = TOGGLE_Y + TOGGLE_H + 4;  // 80
+    private static final int FILTER_BTN_Y = TOGGLE_Y + TOGGLE_H + 4;
     private static final int FILTER_BTN_H = 16;
 
-    // Высота окна обычного вида вкладки Target. Инвентарь игрока здесь не
-    // нужен (см. isInventoryHidden()), поэтому высота считается только по
-    // реальному контенту — хинт + переключатель + кнопка Filter — без
-    // запаса под слоты инвентаря/подпись "Inventory".
     private static final int GUI_H_TARGET = 155;
 
-    // ── Цвета переключателя ───────────────────────────────────────────────────
-    // Та же гамма, что у тумблеров вкладки NPC и кнопки Save (циан), без зелёного/красного.
     private static final int COL_TOGGLE_ON_BG            = 0xFF234B43;
     private static final int COL_TOGGLE_ON_BORDER        = COL_SAVE_BORDER;
     private static final int COL_TOGGLE_ON_BORDER_HOVER  = COL_ACCENT2;
@@ -86,23 +49,12 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
     private static final int COL_TOGGLE_OFF_BORDER_HOVER = COL_ACCENT2;
     private static final int COL_TOGGLE_OFF_TEXT         = COL_TEXT;
 
-    // ── Цвета кнопки «Filter...» ──────────────────────────────────────────────
     private static final int COL_FILTER_BG        = COL_SAVE_BG;
     private static final int COL_FILTER_BG_HOV    = COL_SAVE_HOVER_BG;
     private static final int COL_FILTER_BORDER     = COL_SAVE_BORDER;
     private static final int COL_FILTER_BORDER_HOV = COL_ACCENT2;
     private static final int COL_FILTER_TEXT       = COL_SAVE_TEXT;
 
-    // ── Режим "Filter" (встроенная панель, бывший отдельный Screen) ─────────
-    //
-    // ENEMY_COMMANDERS ("Command Blocks") добавлена в список отображаемых
-    // категорий: раньше в UI не было способа отключить нацеливание на
-    // командные блоки (командеров), хотя маска и логика фильтрации по ней
-    // уже существовали (используются ControllerBlockEntity) — Machine Soul
-    // просто игнорировал этот флаг и всегда атаковал недружественных
-    // командеров. Список "Friendly Commanders" ниже по-прежнему определяет,
-    // КАКИЕ именно командеры считаются дружественными; этот чекбокс
-    // определяет, атакует ли Machine Soul командеров вообще.
     private static final TargetCategory[] CATEGORIES = {
             TargetCategory.HOSTILE,
             TargetCategory.PASSIVE,
@@ -116,29 +68,22 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
     private static final int CMDR_LIST_H          = 54;
     private static final int CMDR_LIST_ITEM_H     = 18;
     private static final int CMDR_GAP             = 4;
-    // COL_ROW_EVEN / COL_ROW_ODD — из BaseMachineSoulScreen (общая палитра вкладок)
     private static final int COL_LIST_BG    = COL_SLOT_BG;
     private static final int COL_ROW_HOV    = COL_BACK_HOVER_BG;
     private static final int COL_ROW_BADGE  = COL_ACCENT2;
     private static final int COL_COUNTER    = COL_TEXT_DIM;
 
-    // Дополнительная высота GUI, когда открыт режим фильтра.
-    // Инвентарь игрока в этом режиме скрыт (см. isInventoryHidden()), поэтому
-    // высота окна считается только по контенту фильтра — без запаса под
-    // слоты инвентаря/подпись "Inventory", которые здесь не нужны.
     private static final int FILTER_CONTENT_H =
-            4 + CATEGORIES.length * CHECK_STEP + 4 + 16   // чекбоксы + Manage Whitelist
-            + 6 + CMDR_SECTION_TITLE_H + CMDR_GAP          // sep + section title
+            4 + CATEGORIES.length * CHECK_STEP + 4 + 16
+            + 6 + CMDR_SECTION_TITLE_H + CMDR_GAP
             + CMDR_INPUT_ROW_H + CMDR_GAP
             + CMDR_LIST_H + CMDR_GAP
-            + 8;                                           // нижний отступ панели
+            + 8;
     private static final int GUI_H_FILTER =
             CONTENT_TOP + FILTER_CONTENT_H + 4;
 
-    // Локальное (оптимистичное) состояние переключателя
     private boolean targetPlayers;
 
-    // Состояние режима фильтра
     private boolean filterMode = false;
     private int localMask;
     private final List<Checkbox>       checkboxes = new ArrayList<>();
@@ -160,29 +105,17 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
     }
     @Override protected int getInvX() { return MachineSoulTargetMenu.INV_X; }
 
-    /**
-     * Инвентарь игрока не нужен ни в обычном виде вкладки Target, ни в
-     * режиме фильтра — эта вкладка целиком посвящена настройке целей, а не
-     * работе с предметами. Слоты инвентаря принадлежат серверному меню и не
-     * могут быть удалены без рассинхронизации индексов между клиентом и
-     * сервером, поэтому их не рисуют ({@link #renderSlot}) и не реагируют
-     * на клики ({@link #slotClicked}) — визуально и функционально их как
-     * будто нет, независимо от {@link #filterMode}.
-     */
     @Override protected boolean isInventoryHidden() { return true; }
 
     @Override
     protected void renderSlot(GuiGraphics g, Slot slot) {
-        // Слоты инвентаря никогда не нужны на этой вкладке (см. isInventoryHidden()).
     }
 
     @Override
     protected void slotClicked(Slot slot, int slotId, int mouseButton,
                                ClickType type) {
-        // Слоты инвентаря отключены на всей вкладке Target (см. isInventoryHidden()).
     }
 
-    /** Применяет маску, полученную от сервера (SyncMachineSoulPlayerFilterPacket). */
     public void applyMaskSync(int mask) {
         int oldMask = this.localMask;
         this.localMask = mask;
@@ -192,13 +125,10 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         if (filterMode) rebuildWidgetsForMode();
     }
 
-    /** Применяет обновлённый список дружественных ID, полученный от сервера. */
     public void applyCommanderFilterSync(List<String> friendlyIds) {
         menu.getCommanderFilterData().replaceFriendlyIds(friendlyIds);
         if (commanderIdList != null) commanderIdList.refresh();
     }
-
-    // ── Переключение между обычным видом и видом фильтра ─────────────────────
 
     private void enterFilterMode() {
         filterMode = true;
@@ -214,7 +144,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         rebuildWidgetsForMode();
     }
 
-    /** Пересобирает набор виджетов текущего окна под активный режим. */
     private void rebuildWidgetsForMode() {
         this.imageHeight = filterMode ? GUI_H_FILTER : GUI_H_TARGET;
         this.init(minecraft, width, height);
@@ -286,7 +215,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         addWidget(commanderIdList);
     }
 
-    // Вертикальные смещения секции командеров (в абсолютных экранных координатах)
     private int cmdrSepY()   { return topPos + CONTENT_TOP + 4 + CATEGORIES.length * CHECK_STEP + 4 + 16 + 4; }
     private int cmdrTitleY() { return cmdrSepY() + 5; }
     private int cmdrInputY() { return cmdrTitleY() + CMDR_SECTION_TITLE_H + CMDR_GAP; }
@@ -299,19 +227,15 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
             return;
         }
 
-        // Hint
         drawWrappedText(g, lx + PAD, ty + HINT_Y, GUI_W - PAD * 2,
                 Component.translatable("gui.cbc_autotarget.soul.tab.target.hint").getString(),
                 COL_TEXT_DIM);
 
-        // Переключатель
         drawTargetToggle(g, lx, ty, mx, my);
 
-        // Кнопка «Filter...»
         drawFilterButton(g, lx, ty, mx, my);
     }
 
-    /** Название вкладки в шапке — переопределяем на "Target Filter" в режиме фильтра. */
     @Override
     protected boolean showGuardian() { return !filterMode; }
 
@@ -323,7 +247,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
     }
 
     private void renderFilterContent(GuiGraphics g, int lx, int ty, int mx, int my) {
-        // Разделитель + заголовок секции командеров
         int sepY = cmdrSepY();
         g.fill(lx + 4, sepY, lx + GUI_W - 4, sepY + 1, COL_HEADER_SEP);
         String sectionTitle = Component.translatable("gui.cbc_autotarget.soul.commander_filter.section").getString();
@@ -341,8 +264,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         if (commanderIdList != null) commanderIdList.render(g, mx, my, 0);
     }
 
-    // ── Переключатель ──────────────────────────────────────────────────────────
-
     private void drawTargetToggle(GuiGraphics g, int lx, int ty, int mx, int my) {
         int x = lx + 24, y = ty + 48, w = 78, h = 20;
         boolean hov = mx >= x && mx < x+w && my >= y && my < y+h;
@@ -356,8 +277,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         int x=leftPos+24, y=topPos+48;
         return mx>=x && mx<x+78 && my>=y && my<y+20;
     }
-
-    // ── Кнопка фильтра (категории + вайтлист игроков + командеры) ───────────────
 
     private void drawFilterButton(GuiGraphics g, int lx, int ty, int mx, int my) {
         int x=lx+218, y=ty+82, w=78, h=20; boolean hov=mx>=x&&mx<x+w&&my>=y&&my<y+h;
@@ -373,8 +292,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
     private boolean isFilterBtnHovered(int mx, int my) {
         int x=leftPos+218,y=topPos+82; return mx>=x&&mx<x+78&&my>=y&&my<y+20;
     }
-
-    // ── Клики ─────────────────────────────────────────────────────────────────
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
@@ -479,8 +396,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         return true;
     }
 
-    // ── Компактный список дружественных ID ───────────────────────────────────
-
     private class CommanderIdList extends ObjectSelectionList<CommanderIdList.Entry> {
 
         CommanderIdList(Minecraft mc, int w, int h, int y, int ih, int x) {
@@ -498,7 +413,7 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
 
         @Override
         public void renderWidget(GuiGraphics g, int mx, int my, float pt) {
-            if (getItemCount() == 0) return; // пустая подсказка рисуется в renderFilterContent
+            if (getItemCount() == 0) return;
 
             int rowLeft  = getRowLeft();
             int rowWidth = getRowWidth();
@@ -539,7 +454,7 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
 
                 int textX     = left + 4;
                 int badgeW    = font.width("#");
-                int availableW = (left + w - 44) - (textX + badgeW + 2); // до кнопки Remove
+                int availableW = (left + w - 44) - (textX + badgeW + 2);
 
                 String display = id;
                 if (font.width(display) > availableW) {

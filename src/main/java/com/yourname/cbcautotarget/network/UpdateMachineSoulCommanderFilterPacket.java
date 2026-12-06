@@ -18,15 +18,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 
-/**
- * Клиент → Сервер: изменить фильтр дружественных командеров в MachineSoul.
- *
- * Операции:
- *   ADD    — добавить Alliance Key в список друзей (та же строка, что вручную
- *            вводится в поле "Alliance Key:" внутри блока командера, до
- *            CommanderFilterData.MAX_KEY_LENGTH символов)
- *   REMOVE — удалить Alliance Key из списка друзей
- */
 public record UpdateMachineSoulCommanderFilterPacket(
         BlockPos pos,
         Action action,
@@ -52,16 +43,12 @@ public record UpdateMachineSoulCommanderFilterPacket(
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
-    // ── Фабричные методы ──────────────────────────────────────────────────────
-
     public static UpdateMachineSoulCommanderFilterPacket add(BlockPos pos, String id) {
         return new UpdateMachineSoulCommanderFilterPacket(pos, Action.ADD, id);
     }
     public static UpdateMachineSoulCommanderFilterPacket remove(BlockPos pos, String id) {
         return new UpdateMachineSoulCommanderFilterPacket(pos, Action.REMOVE, id);
     }
-
-    // ── Обработчик на сервере ─────────────────────────────────────────────────
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/UpdateCommanderFilter");
 
@@ -107,13 +94,8 @@ public record UpdateMachineSoulCommanderFilterPacket(
             LOGGER.info("[UpdateCommanderFilter] pos={} AFTER action={} id='{}' friendlyIds={}",
                     packet.pos(), packet.action(), id, filter.getFriendlyIds());
             soul.setChanged();
-            // См. подробный комментарий в UpdateMachineSoulPlayerFilterPacket.handle():
-            // без sendBlockUpdated() клиентский BE не получает новые данные, и
-            // список дружественных командеров визуально "теряется" при
-            // повторном открытии GUI, хотя реально сохранён и применяется.
             sp.serverLevel().sendBlockUpdated(packet.pos(), soul.getBlockState(), soul.getBlockState(), 3);
 
-            // Синхронизируем обратно клиенту
             PacketDistributor.sendToPlayer(sp, new SyncMachineSoulCommanderFilterPacket(
                     packet.pos(),
                     new ArrayList<>(filter.getFriendlyIds())

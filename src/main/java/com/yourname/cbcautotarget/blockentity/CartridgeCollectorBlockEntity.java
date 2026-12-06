@@ -20,17 +20,10 @@ import java.util.List;
 
 public class CartridgeCollectorBlockEntity extends BlockEntity {
 
-    // Раз в 5 секунд = 100 тиков
     private static final int COLLECT_INTERVAL = 100;
-    // Радиус сбора гильз
     private static final int COLLECT_RADIUS = 10;
-    // Максимум стопок в хранилище (36 — как инвентарь игрока)
     private static final int INVENTORY_SIZE = 36;
 
-    /**
-     * ID предметов которые собираем.
-     * Используем строки чтобы не создавать жёсткую зависимость на класс CBC в compile-time.
-     */
     private static final String[] TARGET_ITEM_IDS = {
             "createbigcannons:big_cartridge",
             "createbigcannons:empty_autocannon_cartridge"
@@ -42,8 +35,6 @@ public class CartridgeCollectorBlockEntity extends BlockEntity {
     public CartridgeCollectorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
-
-    // ── Tick ─────────────────────────────────────────────────────────────────
 
     public static void serverTick(Level level, BlockPos pos, BlockState state,
                                   CartridgeCollectorBlockEntity be) {
@@ -62,27 +53,23 @@ public class CartridgeCollectorBlockEntity extends BlockEntity {
 
         boolean changed = false;
         for (ItemEntity itemEntity : items) {
-            if (!itemEntity.isAlive()) continue; // мог быть убит предыдущей итерацией
-            ItemStack stack = itemEntity.getItem(); // живая ссылка
+            if (!itemEntity.isAlive()) continue;
+            ItemStack stack = itemEntity.getItem();
             int before = stack.getCount();
             ItemStack remaining = addToInventory(stack.copy());
             int absorbed = before - remaining.getCount();
-            if (absorbed <= 0) continue; // инвентарь полон, ничего не взяли
+            if (absorbed <= 0) continue;
 
             changed = true;
             if (remaining.isEmpty()) {
-                // Забрали всё — убираем entity из мира
                 itemEntity.discard();
             } else {
-                // Забрали частично — уменьшаем стак в entity
                 itemEntity.setItem(remaining);
             }
         }
 
         if (changed) {
             setChanged();
-            // Обновляем BlockState (FULL = есть хотя бы один предмет).
-            // Флаги: 1=соседи, 2=клиентский пакет, 32=обновить рендер блока на клиенте.
             boolean nowFull = !inventory.isEmpty();
             boolean wasFull = state.getValue(CartridgeCollectorBlock.FULL);
             if (nowFull != wasFull) {
@@ -91,12 +78,7 @@ public class CartridgeCollectorBlockEntity extends BlockEntity {
         }
     }
 
-    /**
-     * Добавляет стек в инвентарь, объединяя со стопками того же предмета.
-     * Возвращает остаток (что не влезло).
-     */
     private ItemStack addToInventory(ItemStack incoming) {
-        // Сначала пробуем добавить к существующим стопкам того же типа
         for (ItemStack stored : inventory) {
             if (stored.getCount() >= stored.getMaxStackSize()) continue;
             if (!ItemStack.isSameItem(stored, incoming)) continue;
@@ -107,7 +89,6 @@ public class CartridgeCollectorBlockEntity extends BlockEntity {
             incoming.shrink(toAdd);
             if (incoming.isEmpty()) return ItemStack.EMPTY;
         }
-        // Затем создаём новые слоты
         while (!incoming.isEmpty() && inventory.size() < INVENTORY_SIZE) {
             int toAdd = Math.min(incoming.getMaxStackSize(), incoming.getCount());
             ItemStack newStack = incoming.copyWithCount(toAdd);
@@ -128,12 +109,6 @@ public class CartridgeCollectorBlockEntity extends BlockEntity {
         return false;
     }
 
-    // ── Взаимодействие ───────────────────────────────────────────────────────
-
-    /**
-     * ПКМ игрока — выбросить всё содержимое прямо к нему в руки (в инвентарь).
-     * Что не влезло — падает на пол.
-     */
     public void dumpContents(Player player) {
         if (inventory.isEmpty()) {
             player.displayClientMessage(
@@ -166,9 +141,6 @@ public class CartridgeCollectorBlockEntity extends BlockEntity {
         }
     }
 
-    /**
-     * Вызывается при разрушении блока — всё выпадает на землю.
-     */
     public void dropAllItems(Level level, BlockPos pos) {
         for (ItemStack stack : inventory) {
             double x = pos.getX() + 0.5 + (level.random.nextDouble() - 0.5) * 0.4;
@@ -181,15 +153,11 @@ public class CartridgeCollectorBlockEntity extends BlockEntity {
         inventory.clear();
     }
 
-    // ── Геттеры ───────────────────────────────────────────────────────────────
-
     public List<ItemStack> getInventory() { return inventory; }
 
     public int getTotalCount() {
         return inventory.stream().mapToInt(ItemStack::getCount).sum();
     }
-
-    // ── NBT ──────────────────────────────────────────────────────────────────
 
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {

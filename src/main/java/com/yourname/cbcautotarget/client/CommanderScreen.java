@@ -146,9 +146,9 @@ public class CommanderScreen extends AbstractContainerScreen<CommanderMenu> {
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         if (keyField != null && keyField.isFocused()) {
-            if (key == 256) { onClose(); return true; }   // ESC — закрыть
-            if (key == 257) { onApplyKey(); return true; } // Enter — применить
-            return keyField.keyPressed(key, scan, mods);   // всё остальное в поле
+            if (key == 256) { onClose(); return true; }
+            if (key == 257) { onApplyKey(); return true; }
+            return keyField.keyPressed(key, scan, mods);
         }
         if (key == 256) { onClose(); return true; }
         return super.keyPressed(key, scan, mods);

@@ -14,11 +14,6 @@ import net.neoforged.neoforge.items.SlotItemHandler;
 
 public class ControllerMenu extends AbstractContainerMenu {
 
-    /**
-     * Высота панели над стандартным окном инвентаря, где размещаются кнопки
-     * H/V и Fire Trigger. Все слоты сдвинуты вниз на эту величину, чтобы
-     * кнопки не перекрывали инвентарь и не были встроены в строку заголовка.
-     */
     public static final int TOP_PANEL_HEIGHT = 20;
 
     private final ControllerBlockEntity blockEntity;
@@ -76,7 +71,6 @@ public class ControllerMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        // ContainerLevelAccess работает через evaluate — проверяем тир блока и дистанцию
         return access.evaluate((level, pos) ->
                 level.getBlockState(pos).getBlock() instanceof com.yourname.cbcautotarget.block.ControllerBlock
                 && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) < 64.0,

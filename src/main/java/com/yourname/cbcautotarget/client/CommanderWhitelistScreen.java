@@ -19,16 +19,14 @@ public class CommanderWhitelistScreen extends Screen {
 
     private static final int PANEL_W  = 220;
     private static final int PANEL_H  = 224;
-    // Вертикальная раскладка (от верха панели). Нижние элементы считаются от низа,
-    // чтобы счётчик, поле ввода и кнопки не налезали друг на друга.
-    private static final int CB_Y        = 21;               // чекбокс Whitelist (высота 20)
-    private static final int DIV2_Y      = 45;               // разделитель под чекбоксом
+    private static final int CB_Y        = 21;
+    private static final int DIV2_Y      = 45;
     private static final int LIST_TOP    = 49;
-    private static final int LIST_BOT    = PANEL_H - 64;     // низ списка
-    private static final int DIV3_Y      = PANEL_H - 62;     // разделитель над счётчиком
-    private static final int COUNTER_Y   = PANEL_H - 58;     // строка «N / 50» (высота 8)
-    private static final int INPUT_Y     = PANEL_H - 46;     // поле ввода + Add (высота 16)
-    private static final int DONE_Y      = PANEL_H - 24;     // кнопка Done (высота 14)
+    private static final int LIST_BOT    = PANEL_H - 64;
+    private static final int DIV3_Y      = PANEL_H - 62;
+    private static final int COUNTER_Y   = PANEL_H - 58;
+    private static final int INPUT_Y     = PANEL_H - 46;
+    private static final int DONE_Y      = PANEL_H - 24;
     private static final int ITEM_H   = 20;
     private static final int BG       = 0xF01F7A7A;
     private static final int BORDER   = 0xFF124E4E;
@@ -92,8 +90,6 @@ public class CommanderWhitelistScreen extends Screen {
     public void tick() {
         super.tick();
         if (nameList != null) nameList.refresh();
-        // Если сервер прислал SyncCommanderDataPacket уже после открытия экрана —
-        // пересоздаём чекбокс с актуальным состоянием
         if (wlCheckbox != null && wlCheckbox.selected() != filterData.isWhitelistEnabled()) {
             int px = (width  - PANEL_W) / 2;
             int py = (height - PANEL_H) / 2;
@@ -130,8 +126,6 @@ public class CommanderWhitelistScreen extends Screen {
         PacketDistributor.sendToServer(UpdateCommanderWhitelistPacket.remove(pos, name));
     }
 
-    // ИСПРАВЛЕНИЕ: EditBox в фокусе — перехватываем ВСЕ клавиши,
-    // E не попадает в super и не закрывает UI
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         if (input != null && input.isFocused()) {
@@ -146,9 +140,6 @@ public class CommanderWhitelistScreen extends Screen {
     @Override public void onClose() { Minecraft.getInstance().setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
-    // Screen.render() сам вызывает renderBackground(); ручной вызов + drawPanel() до super.render()
-    // давал второй проход блюра, который размывал уже нарисованную панель. Панель рисуем
-    // ВНУТРИ renderBackground — после блюра, один раз.
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
         super.renderBackground(g, mx, my, pt);
@@ -205,7 +196,7 @@ public class CommanderWhitelistScreen extends Screen {
             public void render(GuiGraphics g, int idx, int top, int left,
                                int w, int h, int mx, int my, boolean hov, float pt) {
                 g.drawString(font, name, left + 4, top + (h - 8) / 2, 0xFFFFFF, false);
-                btn.setX(left + w - 62); // левее полосы прокрутки (она на PANEL_W-22)
+                btn.setX(left + w - 62);
                 btn.setY(top + (h - 12) / 2);
                 btn.render(g, mx, my, pt);
             }

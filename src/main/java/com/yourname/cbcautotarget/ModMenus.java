@@ -19,17 +19,14 @@ public class ModMenus {
             MENU_TYPES.register("commander_menu",
                     () -> IMenuTypeExtension.create(CommanderMenu::new));
 
-    // Старое меню — оставляем для обратной совместимости (используется при первом открытии)
     public static final DeferredHolder<MenuType<?>, MenuType<MachineSoulMenu>> MACHINE_SOUL_MENU =
             MENU_TYPES.register("machine_soul_menu",
                     () -> IMenuTypeExtension.create(MachineSoulMenu::new));
 
-    // Главная страница (хаб) — открывается при клике на блок
     public static final DeferredHolder<MenuType<?>, MenuType<MachineSoulHomeMenu>> MACHINE_SOUL_HOME =
             MENU_TYPES.register("machine_soul_home",
                     () -> IMenuTypeExtension.create(MachineSoulHomeMenu::new));
 
-    // Три новых меню — по одному на вкладку
     public static final DeferredHolder<MenuType<?>, MenuType<MachineSoulVisionMenu>> MACHINE_SOUL_VISION =
             MENU_TYPES.register("machine_soul_vision",
                     () -> IMenuTypeExtension.create(MachineSoulVisionMenu::new));

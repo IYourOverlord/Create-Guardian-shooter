@@ -32,7 +32,6 @@ public class CommanderBlock extends BaseEntityBlock {
 
     public static final MapCodec<CommanderBlock> CODEC = simpleCodec(CommanderBlock::new);
 
-    /** Хранит, был ли блок запитан на прошлом тике — чтобы не слать дублирующий сигнал. */
     public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
 
     @Override
@@ -40,7 +39,6 @@ public class CommanderBlock extends BaseEntityBlock {
 
     public CommanderBlock(Properties props) {
         super(props);
-        // По умолчанию — не запитан
         registerDefaultState(this.stateDefinition.any().setValue(POWERED, false));
     }
 
@@ -49,11 +47,6 @@ public class CommanderBlock extends BaseEntityBlock {
         builder.add(POWERED);
     }
 
-    /**
-     * Вызывается при изменении соседнего блока (в том числе редстоун-проводника).
-     * Проверяем сигнал со всех 6 сторон. Если состояние изменилось — шлём
-     * единоразовый импульс на активацию или деактивацию.
-     */
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos,
                                    net.minecraft.world.level.block.Block block,
@@ -63,9 +56,8 @@ public class CommanderBlock extends BaseEntityBlock {
         boolean wasPowered = state.getValue(POWERED);
         boolean isPowered  = isReceivingRedstone(level, pos);
 
-        if (isPowered == wasPowered) return; // состояние не изменилось — ничего не делаем
+        if (isPowered == wasPowered) return;
 
-        // Обновляем BlockState
         level.setBlock(pos, state.setValue(POWERED, isPowered), 3);
 
         BlockEntity be = level.getBlockEntity(pos);
@@ -78,10 +70,6 @@ public class CommanderBlock extends BaseEntityBlock {
         }
     }
 
-    /**
-     * Проверяет наличие редстоун-сигнала с любой из 6 сторон блока.
-     * hasNeighborSignal учитывает прямой и косвенный сигнал со всех сторон.
-     */
     private boolean isReceivingRedstone(Level level, BlockPos pos) {
         return level.hasNeighborSignal(pos);
     }
@@ -104,10 +92,6 @@ public class CommanderBlock extends BaseEntityBlock {
         return createTickerHelper(type, ModBlockEntities.COMMANDER.get(), CommanderBlockEntity::serverTick);
     }
 
-    /**
-     * Запоминаем UUID игрока, разместившего командер, чтобы потом использовать
-     * при проверке союзник/враг между командерами.
-     */
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state,
                             @Nullable LivingEntity placer, ItemStack stack) {
@@ -116,9 +100,6 @@ public class CommanderBlock extends BaseEntityBlock {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof CommanderBlockEntity commander) {
                 commander.setOwnerUUID(player.getUUID());
-                // Предзаполняем редактируемое поле ключа альянса случайными
-                // 4 символами — игрок сразу видит их в GUI и может оставить
-                // как есть или изменить/очистить на своё усмотрение.
                 commander.setAllianceKey(CommanderBlockEntity.generateRandomAllianceKey());
             }
         }
@@ -152,16 +133,6 @@ public class CommanderBlock extends BaseEntityBlock {
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
-    /**
-     * Pick-block (среднее колёсико мыши): базовая реализация BaseEntityBlock
-     * копирует весь NBT блок-сущности в компонент DataComponents.BLOCK_ENTITY_DATA,
-     * что позволяет установить блок повторно со всеми сохранёнными настройками
-     * (фильтр целей, ключ альянса и т.д.).
-     * OwnerUUID/CommanderUUID намеренно вычищаются из копии — при повторной
-     * установке скопированного блока setPlacedBy() назначит нового владельца,
-     * а CommanderBlockEntity.onLoad() сгенерирует новый CommanderUUID,
-     * как для только что размещённого блока.
-     */
     @Override
     public ItemStack getCloneItemStack(BlockState state, HitResult hit, LevelReader level, BlockPos pos, Player player) {
         ItemStack stack = super.getCloneItemStack(state, hit, level, pos, player);

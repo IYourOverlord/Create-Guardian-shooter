@@ -34,23 +34,16 @@ import net.minecraft.world.phys.BlockHitResult;
 
 import javax.annotation.Nullable;
 
-/**
- * ControllerBlock — один класс для всех четырёх тиров.
- * Тир задаётся в конструкторе и хранится в поле {@code tier} (1–4).
- * Дистанция сканирования: T1=25, T2=50, T3=100, T4=200 блоков.
- */
 public class ControllerBlock extends BaseEntityBlock {
 
     public static final MapCodec<ControllerBlock> CODEC = simpleCodec(ControllerBlock::new);
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty   ACTIVE  = BooleanProperty.create("active");
 
-    /** Радиусы сканирования по тирам (индекс = tier-1). */
     public static final int[] TIER_RADII = { 25, 50, 100, 200 };
 
     private final int tier;
 
-    /** Конструктор без тира — нужен для CODEC (тир=1 по умолчанию). */
     public ControllerBlock(Properties props) {
         this(props, 1);
     }
@@ -109,9 +102,6 @@ public class ControllerBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        // Клиент тоже тикает: applyRotation() переносит присланные сервером
-        // cannonYaw/cannonPitch в контрапшен (см. ControllerBlockEntity.clientTick).
-        // Без этого ствол визуально стоит на месте, хотя сервер стреляет правильно.
         if (level.isClientSide) {
             return createTickerHelper(type, ModBlockEntities.CONTROLLER.get(), ControllerBlockEntity::clientTick);
         }
@@ -123,7 +113,6 @@ public class ControllerBlock extends BaseEntityBlock {
         return RenderShape.MODEL;
     }
 
-    /** Блок в руке — ставится как обычно (меню не открываем); пустая рука / не-блок → useWithoutItem открывает меню. */
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {

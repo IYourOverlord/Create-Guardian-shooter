@@ -11,10 +11,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Меню вкладки NPC — пока без слотов, только каркас навигации (назад / выход)
- * и состояние кнопки гироскопической стабилизации Sable.
- */
 public class MachineSoulNpcMenu extends AbstractContainerMenu {
 
     public final MachineSoulBlockEntity blockEntity;
@@ -24,7 +20,6 @@ public class MachineSoulNpcMenu extends AbstractContainerMenu {
     private boolean destroySynaxis;
     private boolean destroyStructure;
 
-    // ── Клиентский конструктор ────────────────────────────────────────────────
     public MachineSoulNpcMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, readDummy(buf));
     }
@@ -32,8 +27,6 @@ public class MachineSoulNpcMenu extends AbstractContainerMenu {
     private static MachineSoulBlockEntity readDummy(RegistryFriendlyByteBuf buf) {
         BlockPos pos = buf.readBlockPos();
         boolean gyro = buf.readBoolean();
-        // creativeLocked добавлен в протокол позже — читаем только если байт есть
-        // (защита от рассинхрона клиент/сервер при частичном обновлении)
         boolean locked = buf.isReadable() && buf.readBoolean();
         boolean destroySynaxis = buf.isReadable() && buf.readBoolean();
         boolean destroyStructure = buf.isReadable() && buf.readBoolean();
@@ -47,7 +40,6 @@ public class MachineSoulNpcMenu extends AbstractContainerMenu {
         return dummy;
     }
 
-    // ── Серверный конструктор ─────────────────────────────────────────────────
     public MachineSoulNpcMenu(int id, Inventory inv, MachineSoulBlockEntity be) {
         super(ModMenus.MACHINE_SOUL_NPC.get(), id);
         this.blockEntity = be;

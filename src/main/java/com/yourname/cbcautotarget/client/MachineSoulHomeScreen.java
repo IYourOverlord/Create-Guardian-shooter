@@ -14,7 +14,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Transparent radial hub for Machine Soul. */
 public class MachineSoulHomeScreen extends AbstractContainerScreen<MachineSoulHomeMenu> {
     private static final int W=340, H=220, CX=170, CY=112, BUTTON_W=64, BUTTON_H=18;
     private final BlockPos blockPos;

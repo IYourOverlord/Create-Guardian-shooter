@@ -14,10 +14,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Пакет клиент → сервер: устанавливает частоту синхронного огня (Fire Trigger)
- * для контроллера. 0 = частота отключена.
- */
 public record SetFireFrequencyPacket(BlockPos pos, int frequency)
         implements CustomPacketPayload {
 
@@ -42,7 +38,6 @@ public record SetFireFrequencyPacket(BlockPos pos, int frequency)
 
             BlockEntity be = sp.serverLevel().getBlockEntity(packet.pos());
 
-            // Поиск в SubLevel'ах Sable если не найдено в основном мире
             if (be == null && SableCompat.isAvailable()) {
                 be = SableCompat.findBlockEntityInSubLevels(sp.serverLevel(), packet.pos());
             }

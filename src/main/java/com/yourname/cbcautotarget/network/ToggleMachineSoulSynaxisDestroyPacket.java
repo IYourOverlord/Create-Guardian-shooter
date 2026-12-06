@@ -13,9 +13,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Клиент → Сервер: переключить «Synaxis Destroy» у Machine Soul (кнопка на вкладке NPC).
- */
 public record ToggleMachineSoulSynaxisDestroyPacket(BlockPos pos) implements CustomPacketPayload {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulSynaxisDestroy");

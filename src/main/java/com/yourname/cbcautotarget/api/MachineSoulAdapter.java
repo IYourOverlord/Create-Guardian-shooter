@@ -4,9 +4,6 @@ import com.yourname.cbcautotarget.blockentity.MachineSoulBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
-/**
- * Внутренний адаптер. Не используй напрямую — получай через {@link CbcAutotargetAPI}.
- */
 final class MachineSoulAdapter implements IMachineSoul {
 
     private final MachineSoulBlockEntity be;

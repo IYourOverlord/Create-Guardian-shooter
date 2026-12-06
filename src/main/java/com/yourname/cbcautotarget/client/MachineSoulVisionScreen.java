@@ -11,7 +11,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Vision: three editable numeric fields and compact controls around the guardian. */
 public class MachineSoulVisionScreen extends BaseMachineSoulScreen<MachineSoulVisionMenu> {
     private static final int GUI_H=155;
     private EditBox radius, keep, still, stopFov, attackFov;

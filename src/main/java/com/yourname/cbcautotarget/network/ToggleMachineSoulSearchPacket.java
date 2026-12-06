@@ -13,10 +13,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Клиент → Сервер: переключить режим поиска цели у Machine Soul
- * (кнопка на главной странице GUI).
- */
 public record ToggleMachineSoulSearchPacket(BlockPos pos) implements CustomPacketPayload {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulSearch");

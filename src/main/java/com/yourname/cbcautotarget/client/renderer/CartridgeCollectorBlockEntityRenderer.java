@@ -15,8 +15,6 @@ import net.minecraft.world.level.Level;
 public class CartridgeCollectorBlockEntityRenderer
         implements BlockEntityRenderer<CartridgeCollectorBlockEntity> {
 
-    // Два entity заготавливаем заранее — один сжатый, один раздутый.
-    // Lazy-инициализация при первом рендере когда ClientLevel уже доступен.
     private Pufferfish pufferSmall = null;
     private Pufferfish pufferBig   = null;
 
@@ -26,12 +24,11 @@ public class CartridgeCollectorBlockEntityRenderer
         if (pufferSmall != null) return;
 
         pufferSmall = new Pufferfish(EntityType.PUFFERFISH, level);
-        pufferSmall.setPuffState(0); // сжатая
+        pufferSmall.setPuffState(0);
 
         pufferBig = new Pufferfish(EntityType.PUFFERFISH, level);
-        pufferBig.setPuffState(2);   // полностью раздутая
+        pufferBig.setPuffState(2);
 
-        // Фиксируем вращение чтобы entity не дёргалось
         for (Pufferfish p : new Pufferfish[]{pufferSmall, pufferBig}) {
             p.setYRot(0f);
             p.yRotO     = 0f;

@@ -16,32 +16,17 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Меню вкладки Action — 1 пара freq-слотов (Fire) + инвентарь игрока.
- *
- * Геометрия:
- *   SAVE_BOTTOM=16. Hint: y=18, под текст зарезервировано до 5 строк
- *   (HINT_RESERVED_H=52, см. MachineSoulActionScreen) — рассчитано по самому
- *   длинному переводу хинта среди всех языков локализации, заканчивается на 70.
- *   FIRST_ROW_Y=70, ROW_H=18, SLOT_OFFSET=0
- *   FREQ_X0=144, FREQ_X1=164
- *   INV_Y_BASE=92
- */
 public class MachineSoulActionMenu extends AbstractContainerMenu {
 
     public static final int FREQ_SLOTS  = 2;
     public static final int FREQ_X0     = 218;
     public static final int FREQ_X1     = 240;
-    // Hint: y=18, до 5 строк (52px) с запасом под самый длинный перевод среди
-    // всех языков локализации → заканчивается на 70. FIRE строка начинается с 70.
     public static final int FIRST_ROW_Y = 70;
     public static final int ROW_H       = 18;
     public static final int SLOT_OFFSET = 0;
     public static final int INV_X       = 8;
-    // FIRE_ROW_BOTTOM=88; INV_Y_BASE=88+4=92
     public static final int INV_Y_BASE  = 155;
 
-    // FIRE — единственная строка на этой вкладке
     public static final int FIRE_ROW_Y  = 78;
     public static final int FIRE_SLOT_Y = FIRE_ROW_Y + SLOT_OFFSET;
 
@@ -49,7 +34,6 @@ public class MachineSoulActionMenu extends AbstractContainerMenu {
     public final BlockPos blockPos;
     private final SimpleContainer freqContainer;
 
-    // ── Клиентский конструктор ────────────────────────────────────────────────
     public MachineSoulActionMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, readDummy(buf));
     }
@@ -65,7 +49,6 @@ public class MachineSoulActionMenu extends AbstractContainerMenu {
         return dummy;
     }
 
-    // ── Серверный конструктор ─────────────────────────────────────────────────
     public MachineSoulActionMenu(int id, Inventory inv, MachineSoulBlockEntity be) {
         super(ModMenus.MACHINE_SOUL_ACTION.get(), id);
         this.blockEntity   = be;

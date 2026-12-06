@@ -11,10 +11,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.List;
 
-/**
- * Сервер → Клиент: блоки synaxis конструкции Machine Soul {@code soul}, которые нужно не рисовать
- * (режим «The NPC»). Пустой список — снять скрытие этого Soul.
- */
 public record HiddenBlocksPacket(BlockPos soul, List<BlockPos> blocks) implements CustomPacketPayload {
 
     public static final Type<HiddenBlocksPacket> TYPE =

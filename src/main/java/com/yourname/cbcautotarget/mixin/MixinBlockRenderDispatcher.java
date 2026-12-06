@@ -15,11 +15,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Не рисует блоки synaxis конструкции, у Machine Soul которой включён «The NPC». */
 @Mixin(BlockRenderDispatcher.class)
 public abstract class MixinBlockRenderDispatcher {
 
-    /** Ванильная перегрузка. */
     @Inject(method = "renderBatched(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/level/BlockAndTintGetter;Lcom/mojang/blaze3d/vertex/PoseStack;"
             + "Lcom/mojang/blaze3d/vertex/VertexConsumer;ZLnet/minecraft/util/RandomSource;)V",
@@ -29,7 +27,6 @@ public abstract class MixinBlockRenderDispatcher {
         if (HiddenBlocks.contains(pos)) ci.cancel();
     }
 
-    /** Перегрузка NeoForge (компилятор секций вызывает её). */
     @Inject(method = "renderBatched(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/level/BlockAndTintGetter;Lcom/mojang/blaze3d/vertex/PoseStack;"
             + "Lcom/mojang/blaze3d/vertex/VertexConsumer;ZLnet/minecraft/util/RandomSource;"

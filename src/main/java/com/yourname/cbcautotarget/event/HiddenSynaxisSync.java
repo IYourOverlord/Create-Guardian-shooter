@@ -18,20 +18,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * «The NPC»: у Machine Soul с включённым флагом блоки synaxis её конструкции не рисуются на клиентах.
- * Список блоков считает сервер (клиент не знает связей SubLevel'ов), шлёт при переключении, входе игрока,
- * смене измерения и раз в {@link #RESYNC_TICKS} (новые блоки конструкции, разделение SubLevel'ов).
- */
 @EventBusSubscriber(modid = "cbc_autotarget", bus = EventBusSubscriber.Bus.GAME)
 public final class HiddenSynaxisSync {
     private static final int RESYNC_TICKS = 100;
     private record Key(ResourceKey<Level> dim, BlockPos pos) {}
-    private static final Map<Key, Integer> ACTIVE = new HashMap<>(); // ключ → хеш последнего отправленного списка
+    private static final Map<Key, Integer> ACTIVE = new HashMap<>();
 
     private HiddenSynaxisSync() {}
 
-    /** Вкл/выкл скрытие для Soul. Вызывать на сервере. */
     public static void set(ServerLevel level, BlockPos soul, boolean hide) {
         Key k = new Key(level.dimension(), soul.immutable());
         if (!hide) {

@@ -18,16 +18,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 
-/**
- * Клиент → Сервер: изменить фильтр игроков в MachineSoul.
- *
- * Операции:
- *   ADD          — добавить имя в вайтлист
- *   REMOVE       — удалить имя из вайтлиста
- *   SET_ENABLED  — включить/выключить вайтлист
- *   SET_MODE     — переключить WhitelistMode (TARGET / IGNORE / FOLLOW)
- *   SET_MASK     — установить маску категорий целей (HOSTILE/PASSIVE/PLAYERS)
- */
 public record UpdateMachineSoulPlayerFilterPacket(
         BlockPos pos,
         Action action,
@@ -61,8 +51,6 @@ public record UpdateMachineSoulPlayerFilterPacket(
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
-    // ── Фабричные методы ──────────────────────────────────────────────────────
-
     public static UpdateMachineSoulPlayerFilterPacket add(BlockPos pos, String name) {
         return new UpdateMachineSoulPlayerFilterPacket(pos, Action.ADD, name, false, 0, 0);
     }
@@ -78,8 +66,6 @@ public record UpdateMachineSoulPlayerFilterPacket(
     public static UpdateMachineSoulPlayerFilterPacket setMask(BlockPos pos, int mask) {
         return new UpdateMachineSoulPlayerFilterPacket(pos, Action.SET_MASK, "", false, 0, mask);
     }
-
-    // ── Обработчик на сервере ─────────────────────────────────────────────────
 
     public static void handle(UpdateMachineSoulPlayerFilterPacket packet, IPayloadContext ctx) {
         LOGGER.info("[UpdatePlayerFilter] RECEIVED pos={} action={} playerName='{}' enabled={} modeId={} mask={}",
@@ -140,17 +126,9 @@ public record UpdateMachineSoulPlayerFilterPacket(
 
             soul.setChanged();
             LOGGER.info("[UpdatePlayerFilter] setChanged() called pos={} — chunk marked dirty for disk save", packet.pos());
-            // КРИТИЧНО: setChanged() только помечает чанк для сохранения на диск,
-            // но НЕ отправляет клиенту обновлённые данные block entity. Без
-            // sendBlockUpdated() клиентский ClientLevel BE остаётся со старыми
-            // данными фильтра/режима, и при повторном открытии GUI (которое
-            // строит состояние Menu из клиентского BE) чекбоксы, режим
-            // Ignore/Follow и список whitelist визуально "сбрасываются" —
-            // хотя на сервере всё сохранено верно и реально применяется.
             sp.serverLevel().sendBlockUpdated(packet.pos(), soul.getBlockState(), soul.getBlockState(), 3);
             LOGGER.info("[UpdatePlayerFilter] sendBlockUpdated() called pos={} — should trigger getUpdateTag/handleUpdateTag on client", packet.pos());
 
-            // Синхронизируем обратно клиенту
             LOGGER.info("[UpdatePlayerFilter] SENDING SyncMachineSoulPlayerFilterPacket pos={} whitelistEnabled={} whitelistSize={} modeId={} mask={} to player={}",
                     packet.pos(), filter.isWhitelistEnabled(), filter.getWhitelist().size(),
                     soul.getWhitelistMode().id(), filter.getMask(), sp.getGameProfile().getName());

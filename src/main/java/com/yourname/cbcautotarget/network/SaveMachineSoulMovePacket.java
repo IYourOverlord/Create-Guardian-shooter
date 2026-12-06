@@ -16,7 +16,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Клиент → Сервер: сохранить freq-слоты движения (вкладка Move). */
 public record SaveMachineSoulMovePacket(
         BlockPos pos,
         Map<CommandRole, ItemStack[]> slots

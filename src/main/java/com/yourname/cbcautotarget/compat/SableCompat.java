@@ -56,21 +56,12 @@ public final class SableCompat {
         return null;
     }
 
-    /**
-     * Разрушает (без дропа) все блоки мода {@code namespace} на конструкции, которой принадлежит {@code soulPos}:
-     * в её SubLevel и во всех SubLevel'ах, связанных с ним цепочкой блоков этого мода (моторы/суставы создают
-     * собственные SubLevel'ы). Связь: NBT блока мода содержит UUID другого SubLevel'а (ожидаемый companion) —
-     * Sable не хранит доступный реестр связей, поэтому граф строится по этим UUID и обходится целиком ДО разрушения.
-     * Блок вне SubLevel — ничего не делает. ponytail: обходит только загруженные чанки плотов; для огромных
-     * конструкций — растянуть по тикам.
-     */
     public static int destroyBlocksOfNamespace(ServerLevel level, BlockPos soulPos, String namespace) {
         java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> ns = st ->
                 namespace.equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace());
         return destroyLinked(level, soulPos, ns, ns);
     }
 
-    /** Разрушает всю конструкцию Soul (все связанные SubLevel'ы), кроме блоков из тега {@code structure_destroy_whitelist}. */
     public static int destroyStructure(ServerLevel level, BlockPos soulPos) {
         return destroyLinked(level, soulPos,
                 st -> !st.isAir() && !st.is(com.yourname.cbcautotarget.CBCAutoTargetTags.STRUCTURE_DESTROY_WHITELIST),
@@ -80,7 +71,6 @@ public final class SableCompat {
     private record Linked(java.util.List<BlockPos> all, java.util.Set<java.util.UUID> known, int sublevels,
                           ServerSubLevelContainer container) {}
 
-    /** Блоки по {@code destroy} на всех SubLevel'ах конструкции Soul; {@code link} задаёт связи. null — Soul не на SubLevel. */
     @Nullable
     private static Linked collectLinked(ServerLevel level, BlockPos soulPos,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> destroy,
@@ -98,7 +88,6 @@ public final class SableCompat {
             refs.put(ssl.getUniqueId(), ids);
         }
 
-        // неориентированный граф связей между SubLevel'ами
         java.util.Map<java.util.UUID, java.util.Set<java.util.UUID>> adj = new java.util.HashMap<>();
         refs.forEach((id, set) -> {
             for (java.util.UUID other : set) {
@@ -120,24 +109,16 @@ public final class SableCompat {
         return new Linked(all, new java.util.HashSet<>(found.keySet()), reached.size(), container);
     }
 
-    /** Блоки, связывающие SubLevel'ы конструкции (как и раньше — по пространству имён). */
     private static final java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> LINK_BLOCKS = st ->
             "synaxis".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace());
 
-    /** Позиции (в координатах плота) всех блоков synaxis на конструкции Soul. */
     public static java.util.List<BlockPos> synaxisBlocks(ServerLevel level, BlockPos soulPos) {
         Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS);
         return l == null ? java.util.List.of() : l.all();
     }
 
-    /** Габариты конструкции относительно центра Soul: полуширина, вынос вперёд, глубина вниз и высота вверх (в блоках). */
     public record Extent(double halfWidth, double front, double below, double above) {}
 
-    /**
-     * Габариты всей конструкции Soul (все связанные SubLevel'ы) в горизонтальных осях {@code fwd}
-     * (единичный горизонтальный вектор «вперёд») от мирового центра {@code center}. null — Soul не на SubLevel.
-     * ponytail: снимок поз суставов по блокам, O(блоки × SubLevel'ы) — вызывать редко (раз в несколько секунд).
-     */
     @Nullable
     public static Extent structureExtent(ServerLevel level, BlockPos soulPos, Vec3 center, Vec3 fwd) {
         Linked l = collectLinked(level, soulPos, st -> !st.isAir(), LINK_BLOCKS);
@@ -159,15 +140,12 @@ public final class SableCompat {
         return maxY < minY ? null : new Extent(w + 0.5, f + 0.5, -minY, maxY);
     }
 
-    /** {@code destroy} — что разрушать; {@code link} — блоки, чей NBT определяет связи между SubLevel'ами. */
     private static int destroyLinked(ServerLevel level, BlockPos soulPos,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> destroy,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> link) {
         Linked l = collectLinked(level, soulPos, destroy, link);
         if (l == null) return 0;
         int count = l.all().size();
-        // Sable делит конструкцию на новые SubLevel'ы по мере удаления блоков (новые UUID и плоты) —
-        // после опустошения очереди добираем блоки из SubLevel'ов, появившихся с момента запуска.
         java.util.Set<java.util.UUID> known = l.known();
         com.yourname.cbcautotarget.event.BlockDestroyQueue.add(level, l.all(), () -> {
             java.util.List<BlockPos> rest = new java.util.ArrayList<>();
@@ -181,7 +159,6 @@ public final class SableCompat {
         return count;
     }
 
-    /** Блоки SubLevel'а, подходящие под {@code destroy}; в {@code ids} — UUID из NBT блоков {@code link}. */
     private static java.util.List<BlockPos> scan(ServerLevel level, ServerSubLevel ssl,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> destroy,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> link,
@@ -208,7 +185,6 @@ public final class SableCompat {
         return list;
     }
 
-    /** Собирает все UUID из тега: int[4] (ванильный формат) и строки вида UUID. */
     private static void collectUuids(net.minecraft.nbt.Tag tag, java.util.Set<java.util.UUID> out) {
         if (tag instanceof net.minecraft.nbt.CompoundTag c) {
             for (String k : c.getAllKeys()) collectUuids(c.get(k), out);
@@ -217,7 +193,7 @@ public final class SableCompat {
         } else if (tag instanceof net.minecraft.nbt.IntArrayTag ia && ia.getAsIntArray().length == 4) {
             out.add(net.minecraft.core.UUIDUtil.uuidFromIntArray(ia.getAsIntArray()));
         } else if (tag instanceof net.minecraft.nbt.StringTag st && st.getAsString().length() == 36) {
-            try { out.add(java.util.UUID.fromString(st.getAsString())); } catch (IllegalArgumentException ignored) { /* не UUID */ }
+            try { out.add(java.util.UUID.fromString(st.getAsString())); } catch (IllegalArgumentException ignored) {  }
         }
     }
 
@@ -253,11 +229,6 @@ public final class SableCompat {
         return new Vec3(v.x, v.y, v.z);
     }
 
-    /**
-     * true, если сущность (в мировых координатах) находится внутри какой-либо физической конструкции Sable:
-     * её позиция попадает в чанк плота SubLevel'а и рядом (≤2 блоков) есть блок конструкции.
-     * ponytail: проверка по чанкам плота + соседним блокам, не по точной оболочке; для точной — трассировка изнутри.
-     */
     public static boolean isInsideSubLevel(ServerLevel level, net.minecraft.world.entity.Entity entity) {
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) return false;
@@ -313,23 +284,6 @@ public final class SableCompat {
         for (ServerSubLevel ssl : container.getAllSubLevels()) {
             if (ssl.isRemoved()) continue;
             try {
-                // ИСПРАВЛЕНО: раньше здесь вызывался общий
-                // CommanderBlockEntity.findCommandersInRadius(subWorld, ...) —
-                // но этот метод при searchLevel=subWorld (конкретный корабль,
-                // не главный мир) в СВОЕЙ ветке "1. Командеры в главном уровне"
-                // трактует subWorld КАК ЕСЛИ БЫ он был главным миром: берёт
-                // cmd.getBlockPos() как уже мировые координаты и сравнивает
-                // их напрямую с worldOrigin/worldCenter — тогда как это на
-                // самом деле ЛОКАЛЬНЫЕ координаты внутри subWorld, требующие
-                // конвертации через toWorldPos(ssl, ...). Из-за этого
-                // командеры на этом корабле либо не находились (дистанция
-                // получалась огромной), либо находились только случайно,
-                // если корабль стоял близко к origin мира. Теперь запрашиваем
-                // командеров этого SubLevel'а НАПРЯМУЮ через
-                // getCommandersInDimension и конвертируем сами — без
-                // прохождения через findCommandersInRadius, который
-                // спроектирован для searchLevel=главный мир, а не для
-                // конкретного корабля.
                 Level subWorld = ssl.getLevel();
                 for (com.yourname.cbcautotarget.blockentity.CommanderBlockEntity cmd :
                         com.yourname.cbcautotarget.blockentity.CommanderBlockEntity
@@ -347,12 +301,6 @@ public final class SableCompat {
         return result;
     }
 
-    /**
-     * Ищет все живые сущности указанного типа во всех sublevel'ах, находящихся в радиусе
-     * от worldCenter. Аналог findCommandersInAllSubLevels для entity.
-     * Используется контроллером для обнаружения целей на чужих sublevel-кораблях
-     * (блоки корабля не являются частью mainLevel, поэтому стандартный AABB-скан их не находит).
-     */
     public static <T extends LivingEntity> java.util.List<SubLevelEntityEntry<T>>
             findLivingEntitiesInAllSubLevels(ServerLevel mainLevel, Vec3 worldCenter, int radius,
                                               Class<T> entityClass,
@@ -368,13 +316,11 @@ public final class SableCompat {
             if (ssl.isRemoved()) continue;
             try {
                 Level subWorld = ssl.getLevel();
-                // Для AABB-скана нужен локальный бокс: преобразуем worldCenter в локальные координаты
                 Vec3 localCenter = worldToLocal(ssl, worldCenter);
                 AABB localBox = new AABB(
                         localCenter.x - radius, localCenter.y - radius, localCenter.z - radius,
                         localCenter.x + radius, localCenter.y + radius, localCenter.z + radius);
                 for (T entity : subWorld.getEntitiesOfClass(entityClass, localBox, e -> e.isAlive() && filter.test(e))) {
-                    // Переводим локальную позицию entity в мировые координаты для проверки дистанции
                     Vec3 worldPos = toWorldPos(ssl, entity.position());
                     if (worldPos.distanceToSqr(worldCenter) <= radiusSq) {
                         result.add(new SubLevelEntityEntry<>(ssl, entity, worldPos));
@@ -398,14 +344,9 @@ public final class SableCompat {
             BlockPos localPos,
             Vec3 worldPos) {}
 
-    /**
-     * Ищет BE по localPos перебирая ВСЕ уровни сервера.
-     * Пропускает уровни без SubLevelContainer (они вернут null из findBlockEntityInSubLevels).
-     */
     @Nullable
     public static BlockEntity findBEInAnyLevel(net.minecraft.server.MinecraftServer server, BlockPos localPos) {
         for (ServerLevel level : server.getAllLevels()) {
-            // Пропускаем уровни без контейнера SubLevel'ов — там блока быть не может
             if (SubLevelContainer.getContainer(level) == null) continue;
             BlockEntity be = findBlockEntityInSubLevels(level, localPos);
             if (be != null) return be;

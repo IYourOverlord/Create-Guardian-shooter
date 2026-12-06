@@ -15,11 +15,6 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * Реестр прямых редстоун-выходов Machine Soul на стороны произвольных блоков.
- * Читается из MixinBlockStateBase.getSignal: блок-потребитель видит 15 на своей грани,
- * пока хотя бы одна роль Soul активна и привязана к этой грани.
- */
 public final class SoulDirectSignals {
 
     public static final int STRENGTH = 15;
@@ -67,7 +62,6 @@ public final class SoulDirectSignals {
         for (Face face : faces) notifyFace(level, face);
     }
 
-    /** Полный список привязанных граней Soul (независимо от активности роли). */
     public static void setBindings(Level level, BlockPos soulPos, Set<Face> faces) {
         LevelState state = STATES.computeIfAbsent(level, l -> new LevelState());
         if (faces.isEmpty()) state.bound.remove(soulPos.asLong());
@@ -79,7 +73,6 @@ public final class SoulDirectSignals {
         if (state != null) state.bound.remove(soulPos.asLong());
     }
 
-    /** Позиции всех Soul, у которых эта грань привязана хотя бы к одной роли. */
     public static List<Long> soulsBoundTo(Level level, Face face) {
         LevelState state = STATES.get(level);
         List<Long> result = new ArrayList<>();
@@ -88,7 +81,6 @@ public final class SoulDirectSignals {
         return result;
     }
 
-    /** consumerPos — блок-потребитель, face — его грань, с которой запрашивается сигнал. */
     public static int getSignal(Level level, BlockPos consumerPos, Direction face) {
         if (ACTIVE_FACES.get() == 0) return 0;
         LevelState state = STATES.get(level);

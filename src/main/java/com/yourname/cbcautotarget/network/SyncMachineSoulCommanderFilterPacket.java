@@ -13,10 +13,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Сервер → Клиент: синхронизирует список дружественных ID командеров
- * MachineSoul после каждого изменения.
- */
 public record SyncMachineSoulCommanderFilterPacket(
         BlockPos pos,
         List<String> friendlyIds

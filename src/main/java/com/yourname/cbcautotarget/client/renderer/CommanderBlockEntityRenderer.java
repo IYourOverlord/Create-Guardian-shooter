@@ -18,6 +18,5 @@ public class CommanderBlockEntityRenderer implements BlockEntityRenderer<Command
     public void render(CommanderBlockEntity be, float partialTick,
                        PoseStack ps, MultiBufferSource buffers,
                        int light, int overlay) {
-        // модель рендерится через blockstate/JSON, доп. рендер не нужен
     }
 }
