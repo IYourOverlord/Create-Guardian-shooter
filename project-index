@@ -1,114 +1,333 @@
 # project-index
-Quick reference — read this before working on the project to avoid scanning every file.
+Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `src/test/java`).
 
-## Blocks & BlockEntities (ModBlocks.java / ModBlockEntities.java)
-| Block ID           | Class               | BlockEntity               | Tier/Notes                   |
-|--------------------|---------------------|---------------------------|------------------------------|
-| controller_t1      | ControllerBlock(1)  | ControllerBlockEntity     | 25-block scan radius         |
-| controller_t2      | ControllerBlock(2)  | ControllerBlockEntity     | 50-block scan radius         |
-| controller_t3      | ControllerBlock(3)  | ControllerBlockEntity     | 100-block scan radius        |
-| controller_t4      | ControllerBlock(4)  | ControllerBlockEntity     | 200-block scan radius        |
-| machine_soul       | MachineSoulBlock    | MachineSoulBlockEntity    | Multi-tab GUI, complex state |
-| commander          | CommanderBlock      | CommanderBlockEntity      | Filter + alliance key        |
-| cartridge_collector| CartridgeCollectorBlock | CartridgeCollectorBlockEntity | Item output only    |
+## root
+- **CBCAutoTarget** [root] class, 61L - Mod entrypoint (`@Mod("cbc_autotarget")`). Registers blocks, block entities, menus, creative tab, config, packets, and `SafeNbtWriterRegistry` handlers in `commonSetup`.
+  - uses: CBCAutoTargetConfig, CommanderBlockEntity, ControllerBlockEntity, MachineSoulBlockEntity, ModBlockEntities, ModBlocks, ModCreativeTab, ModMenus, ModPackets
+  - usedBy: CBCAutoTargetTags, CapabilityProvider, ControllerBlockEntity, ModBlockEntities, ModBlocks, ModCreativeTab, ModMenus, SyncWhitelistPacket, ToggleActivePacket, UpdateFilterPacket, UpdateWhitelistPacket
+- **CBCAutoTargetConfig** [root] class, 35L - NeoForge `SERVER` config (`ModConfig.Type.SERVER`): `scan_interval_ticks`, `max_sim_ticks`, `muzzle_speed_blocks_per_tick`, `default_gravity`, `default_drag`, `barrel_length`, `max_raycast_candidates`.
+  - usedBy: BallisticSolver, CBCAutoTarget, ControllerBlockEntity
+- **CBCAutoTargetTags** [root] class, 24L - Tag keys: `TARGETED_ENTITIES`, `NEUTRAL_ENTITIES`, and `STRUCTURE_DESTROY_WHITELIST`.
+  - uses: CBCAutoTarget
+  - usedBy: MachineSoulBlockEntity, SableCompat, TargetFilterData
+- **CapabilityProvider** [root] class, 53L - Registers `Capabilities.ItemHandler.BLOCK` via `RegisterCapabilitiesEvent` for `CONTROLLER` (inventory) and `CARTRIDGE_COLLECTOR` (extract-only).
+  - uses: CBCAutoTarget, ControllerBlockEntity, ModBlockEntities
+- **ModBlockEntities** [root] class, 54L - `DeferredRegister<BlockEntityType<?>>` for `CONTROLLER` (shared by T1–T4), `COMMANDER`, `MACHINE_SOUL`, and `CARTRIDGE_COLLECTOR`.
+  - uses: CBCAutoTarget, CartridgeCollectorBlockEntity, CommanderBlockEntity, ControllerBlockEntity, MachineSoulBlockEntity, ModBlocks
+  - usedBy: CBCAutoTarget, CapabilityProvider, CartridgeCollectorBlock, ClientSetup, CommanderBlock, CommanderMenu, ControllerBlock, MachineSoulActionMenu, MachineSoulBlock, MachineSoulMenu, MachineSoulMoveMenu, MachineSoulNpcMenu, MachineSoulTargetMenu, MachineSoulVisionMenu
+- **ModBlocks** [root] class, 75L - `DeferredRegister.Blocks` and `DeferredRegister.Items` for `CONTROLLER_T1`..`T4`, `MACHINE_SOUL`, `COMMANDER`, and `CARTRIDGE_COLLECTOR` plus their `BlockItem`s.
+  - uses: CBCAutoTarget, CartridgeCollectorBlock, CommanderBlock, ControllerBlock, MachineSoulBlock
+  - usedBy: CBCAutoTarget, ClientSetup, CommanderMenu, ControllerMenu, MachineSoulActionMenu, MachineSoulBlockEntity, MachineSoulLinkInteractionHandler, MachineSoulMenu, MachineSoulMoveMenu, MachineSoulNpcMenu, MachineSoulTargetMenu, MachineSoulVisionMenu, ModBlockEntities, ModCreativeTab
+- **ModCreativeTab** [root] class, 28L - `DeferredRegister<CreativeModeTab>` for the `main` mod creative tab containing all mod block items.
+  - uses: CBCAutoTarget, ModBlocks
+  - usedBy: CBCAutoTarget
+- **ModMenus** [root] class, 49L - `DeferredRegister<MenuType<?>>` for `CONTROLLER_MENU`, `COMMANDER_MENU`, `MACHINE_SOUL_MENU`, and the 6 tabbed Machine Soul menus (`HOME`, `VISION`, `MOVE`, `ACTION`, `TARGET`, `NPC`).
+  - uses: CBCAutoTarget, CommanderMenu, ControllerMenu, MachineSoulActionMenu, MachineSoulHomeMenu, MachineSoulMenu, MachineSoulMoveMenu, MachineSoulNpcMenu, MachineSoulTargetMenu, MachineSoulVisionMenu
+  - usedBy: CBCAutoTarget, ClientSetup, CommanderMenu, ControllerMenu, MachineSoulActionMenu, MachineSoulHomeMenu, MachineSoulMenu, MachineSoulMoveMenu, MachineSoulNpcMenu, MachineSoulTargetMenu, MachineSoulVisionMenu
 
-Note: T1–T4 share ONE BlockEntityType (ModBlockEntities.CONTROLLER). Tier is read from block state via ControllerBlock.getTier().
+## api
+- **CbcAutotargetAPI** [api] class, 30L - Public API entrypoint exposing `getMachineSoul(Level, BlockPos)` and `getCommander(Level, BlockPos)`.
+  - uses: CommanderAdapter, CommanderBlockEntity, ICommander, IMachineSoul, MachineSoulAdapter, MachineSoulBlockEntity
+- **CommanderAdapter** [api] class, 53L - Package-private `ICommander` wrapper delegating activation, deactivation, and filter updates to `CommanderBlockEntity`.
+  - uses: CommanderBlock, CommanderBlockEntity, ICommander
+  - usedBy: CbcAutotargetAPI
+- **ICommander** [api] interface, 32L - Public API interface for controlling and querying a Commander block entity.
+  - usedBy: CbcAutotargetAPI, CommanderAdapter
+- **IMachineSoul** [api] interface, 32L - Public API interface for interacting with a Machine Soul block entity.
+  - usedBy: CbcAutotargetAPI, MachineSoulAdapter
+- **MachineSoulAdapter** [api] class, 32L - Package-private `IMachineSoul` wrapper delegating calls to `MachineSoulBlockEntity`.
+  - uses: IMachineSoul, MachineSoulBlockEntity
+  - usedBy: CbcAutotargetAPI
 
-## Menus & Screens (ModMenus.java / client/)
-| MenuType key          | Menu class              | Screen class              |
-|-----------------------|-------------------------|---------------------------|
-| controller_menu       | ControllerMenu          | ControllerScreen          |
-| commander_menu        | CommanderMenu           | CommanderScreen           |
-| machine_soul_menu     | MachineSoulMenu         | MachineSoulScreen (legacy)|
-| machine_soul_home     | MachineSoulHomeMenu     | MachineSoulHomeScreen     |
-| machine_soul_vision   | MachineSoulVisionMenu   | MachineSoulVisionScreen   |
-| machine_soul_move     | MachineSoulMoveMenu     | MachineSoulMoveScreen     |
-| machine_soul_action   | MachineSoulActionMenu   | MachineSoulActionScreen   |
-| machine_soul_target   | MachineSoulTargetMenu   | MachineSoulTargetScreen   |
+## block
+- **CartridgeCollectorBlock** [block] class, 83L - `BaseEntityBlock` with `FULL` (`BlockStateProperties.ENABLED`) state; creates `CartridgeCollectorBlockEntity` and ticks on server.
+  - uses: CartridgeCollectorBlockEntity, ModBlockEntities
+  - usedBy: CartridgeCollectorBlockEntity, CartridgeCollectorBlockEntityRenderer, ModBlocks
+- **CommanderBlock** [block] class, 148L - `BaseEntityBlock` with `POWERED` state; creates `CommanderBlockEntity`, handles placement ownership and clone item stack.
+  - uses: CommanderBlockEntity, ModBlockEntities
+  - usedBy: CommanderAdapter, ModBlocks
+- **ControllerBlock** [block] class, 145L - `BaseEntityBlock` with `FACING` and `ACTIVE` states; stores tier (`TIER_RADII = {25, 50, 100, 200}`) and creates `ControllerBlockEntity`.
+  - uses: ControllerBlockEntity, ModBlockEntities
+  - usedBy: CannonMountOverlayRenderer, ControllerBlockEntity, ControllerMenu, ModBlocks
+- **MachineSoulBlock** [block] class, 86L - `BaseEntityBlock` with `FACING` state; creates `MachineSoulBlockEntity` and opens its GUI via `OpenMachineSoulGuiPacket`.
+  - uses: MachineSoulBlockEntity, ModBlockEntities, OpenMachineSoulGuiPacket
+  - usedBy: MachineSoulBlockEntity, ModBlocks
 
-BaseMachineSoulScreen = shared base for all MachineSoul screens.
-Other client-only sub-screens/overlays: CommanderFilterScreen, CommanderWhitelistScreen, PlayerWhitelistScreen, TargetFilterScreen, MachineSoulPlayerFilterScreen, MachineSoulTargetFilterScreen, FireFrequencyScreen.
+## blockentity
+- **CartridgeCollectorBlockEntity** [blockentity] class, 187L - Collects Create Big Cannons cartridges into an internal inventory, supports `dumpContents`, `dropAllItems`, and `getTotalCount`.
+  - uses: CartridgeCollectorBlock
+  - usedBy: CartridgeCollectorBlock, CartridgeCollectorBlockEntityRenderer, ModBlockEntities
+- **CommanderBlockEntity** [blockentity] class, 479L - Manages commander radius (`20`), owner UUID, alliance key, and target filter/whitelist; syncs data via `SyncCommanderDataPacket` and supports schematic NBT.
+  - uses: CommanderMenu, ControllerBlockEntity, SableCompat, SyncCommanderDataPacket, TargetFilterData
+  - usedBy: CBCAutoTarget, CbcAutotargetAPI, CommanderAdapter, CommanderBlock, CommanderBlockEntityRenderer, CommanderMenu, ControllerBlockEntity, MachineSoulBlockEntity, ModBlockEntities, SableCompat, SyncCommanderDataPacket, ToggleCommanderPacket, UpdateCommanderFilterPacket, UpdateCommanderKeyPacket, UpdateCommanderWhitelistPacket
+- **ControllerBlockEntity** [blockentity] class, 1735L - Core cannon autotargeting BE (`ControlPitchContraption.Block`); scans entities, solves ballistics/LOS/ship aim, drives mount pitch/yaw, feeds breeches, and handles broadcast fire.
+  - uses: BallisticSolver, BigCannonBreechFeeder, CBCAutoTarget, CBCAutoTargetConfig, CommanderBlockEntity, ControllerBlock, ControllerMenu, LineOfSightUtil, SableCompat, ShipAimSolver, SyncWhitelistPacket, TargetCategory, TargetFilterData
+  - usedBy: CBCAutoTarget, CannonMountOverlayRenderer, CapabilityProvider, CommanderBlockEntity, ControllerBlock, ControllerMenu, ControllerScreen, FireFrequencyScreen, ModBlockEntities, SetFireFrequencyPacket, SyncWhitelistPacket, ToggleActivePacket, ToggleRotationAxisPacket, UpdateFilterPacket, UpdateWhitelistPacket
+- **MachineSoulBlockEntity** [blockentity] class, 1609L - Autonomous NPC/contraption controller (`BlockEntitySubLevelActor`); manages `CommandRole`/`Tab`/`CommandSlot` bindings, pathing, target/commander filters, gyro, and Sable sublevel actions.
+  - uses: CBCAutoTargetTags, CommanderBlockEntity, CommanderFilterData, HeadingPicker, HiddenSynaxisSync, MachineSoulBlock, MachineSoulMenu, ModBlocks, PathPlanner, SableCompat, SoulDirectSignals, SyncMachineSoulStatusPacket, TargetCategory, TargetFilterData, WhitelistMode
+  - usedBy: AssignMachineSoulSlotPacket, BaseMachineSoulScreen, BeginSoulDirectBindPacket, CBCAutoTarget, CbcAutotargetAPI, GoHomeMachineSoulPacket, MachineSoulActionMenu, MachineSoulActionScreen, MachineSoulAdapter, MachineSoulBlock, MachineSoulHomeMenu, MachineSoulHomeScreen, MachineSoulLinkInteractionHandler, MachineSoulMenu, MachineSoulMoveMenu, MachineSoulMoveScreen, MachineSoulNpcMenu, MachineSoulNpcScreen, MachineSoulScreen, MachineSoulTargetMenu, MachineSoulTargetScreen, MachineSoulVisionMenu, MachineSoulVisionScreen, ModBlockEntities, OpenMachineSoulGuiPacket, OpenMachineSoulHomePacket, SaveMachineSoulActionPacket, SaveMachineSoulConfigPacket, SaveMachineSoulMovePacket, SaveMachineSoulVisionPacket, SoulDirectBindHandler, SoulDirectSignals, SwitchMachineSoulTabPacket, SyncMachineSoulStatusPacket, ToggleMachineSoulCreativeLockPacket, ToggleMachineSoulGyroStabilizationPacket, ToggleMachineSoulSearchPacket, ToggleMachineSoulStructureDestroyPacket, ToggleMachineSoulSubLevelOnlyPacket, ToggleMachineSoulSynaxisDestroyPacket, ToggleMachineSoulTargetPlayersPacket, UpdateMachineSoulCommanderFilterPacket, UpdateMachineSoulPlayerFilterPacket
 
-## Network packets (ModPackets.java)
-Direction client→server (Registered in ModPackets):
-- ToggleActivePacket
-- UpdateFilterPacket
-- UpdateWhitelistPacket
-- ToggleRotationAxisPacket
-- SetFireFrequencyPacket
-- ToggleCommanderPacket
-- UpdateCommanderFilterPacket
-- UpdateCommanderWhitelistPacket
-- UpdateCommanderKeyPacket
-- SaveMachineSoulConfigPacket
-- ToggleMachineSoulSearchPacket
-- ToggleMachineSoulSubLevelOnlyPacket
-- ToggleMachineSoulTargetPlayersPacket
-- ToggleMachineSoulSynaxisDestroyPacket (NPC tab: destroy all synaxis blocks on the same Sable SubLevel when the Soul is destroyed)
-- ToggleMachineSoulStructureDestroyPacket (NPC tab: destroy the whole Sable structure except blocks in tag cbc_autotarget:structure_destroy_whitelist when the Soul is destroyed)
-- SwitchMachineSoulTabPacket
-- GoHomeMachineSoulPacket
-- SaveMachineSoulVisionPacket
-- SaveMachineSoulMovePacket
-- SaveMachineSoulActionPacket
-- BeginSoulDirectBindPacket (Move tab «+» → starts direct redstone bind session)
-- UpdateMachineSoulPlayerFilterPacket
-- UpdateMachineSoulCommanderFilterPacket
+## client
+- **BaseMachineSoulScreen** [client] abstract class, 249L - Shared base `AbstractContainerScreen` for tabbed Machine Soul screens; handles navigation back to Home and common tab rendering/clicks.
+  - uses: GoHomeMachineSoulPacket, MachineSoulBlockEntity, MachineSoulGuiSupport
+  - usedBy: MachineSoulActionScreen, MachineSoulHomeScreen, MachineSoulMoveScreen, MachineSoulNpcScreen, MachineSoulTargetFilterScreen, MachineSoulTargetScreen, MachineSoulVisionScreen
+- **ClientSetup** [client] class, 49L - Registers menu screens (`RegisterMenuScreensEvent`), block entity renderers (`EntityRenderersEvent.RegisterRenderers`), and client setup.
+  - uses: CartridgeCollectorBlockEntityRenderer, CommanderBlockEntityRenderer, CommanderScreen, ControllerScreen, MachineSoulActionScreen, MachineSoulHomeScreen, MachineSoulMoveScreen, MachineSoulNpcScreen, MachineSoulScreen, MachineSoulTargetScreen, MachineSoulVisionScreen, ModBlockEntities, ModBlocks, ModMenus
+- **CommanderFilterScreen** [client] class, 180L - Sub-screen for toggling `TargetCategory` bitmask flags on a Commander block and opening `CommanderWhitelistScreen`.
+  - uses: CommanderMenu, CommanderWhitelistScreen, TargetCategory, TargetFilterData, UpdateCommanderFilterPacket
+  - usedBy: CommanderScreen
+- **CommanderScreen** [client] class, 156L - Main `AbstractContainerScreen` for `CommanderMenu`; toggles active state, edits alliance key, and opens `CommanderFilterScreen`.
+  - uses: CommanderFilterScreen, CommanderMenu, ToggleCommanderPacket, UpdateCommanderKeyPacket
+  - usedBy: ClientSetup
+- **CommanderWhitelistScreen** [client] class, 209L - Sub-screen with `NameList` for adding/removing whitelisted player names on a Commander block.
+  - uses: TargetFilterData, UpdateCommanderWhitelistPacket
+  - usedBy: CommanderFilterScreen
+- **ControllerScreen** [client] class, 120L - Main `AbstractContainerScreen` for `ControllerMenu`; toggles active/rotation axes and opens `FireFrequencyScreen`.
+  - uses: ControllerBlockEntity, ControllerMenu, FireFrequencyScreen, ToggleRotationAxisPacket
+  - usedBy: ClientSetup
+- **FireFrequencyScreen** [client] class, 141L - Sub-screen for configuring controller fire frequency (`SetFireFrequencyPacket`).
+  - uses: ControllerBlockEntity, SetFireFrequencyPacket
+  - usedBy: ControllerScreen
+- **HiddenBlocks** [client] class, 35L - Client-side `LongOpenHashSet` registry of block positions hidden by Machine Soul synaxis hiding.
+  - usedBy: HiddenBlocksPacket, MixinBlockEntityRenderDispatcher, MixinBlockRenderDispatcher
+- **MachineSoulActionScreen** [client] class, 87L - Action tab screen for `MachineSoulActionMenu`; configures fire frequency slots and triggers direct redstone bind.
+  - uses: BaseMachineSoulScreen, BeginSoulDirectBindPacket, MachineSoulActionMenu, MachineSoulBlockEntity, SaveMachineSoulActionPacket
+  - usedBy: ClientSetup
+- **MachineSoulGuiSupport** [client] class, 37L - Package-private UI layout/drawing helpers shared by `BaseMachineSoulScreen` and `MachineSoulHomeScreen`.
+  - usedBy: BaseMachineSoulScreen, MachineSoulHomeScreen
+- **MachineSoulHomeScreen** [client] class, 58L - Home hub screen for `MachineSoulHomeMenu`; displays tab `Card`s, search toggle, and sublevel-only toggle.
+  - uses: BaseMachineSoulScreen, MachineSoulBlockEntity, MachineSoulGuiSupport, MachineSoulHomeMenu, SwitchMachineSoulTabPacket, ToggleMachineSoulSearchPacket, ToggleMachineSoulSubLevelOnlyPacket
+  - usedBy: ClientSetup
+- **MachineSoulMoveScreen** [client] class, 109L - Movement tab screen for `MachineSoulMoveMenu`; configures movement `CommandRole` frequency slots and direct bind.
+  - uses: BaseMachineSoulScreen, BeginSoulDirectBindPacket, MachineSoulBlockEntity, MachineSoulMoveMenu, SaveMachineSoulMovePacket
+  - usedBy: ClientSetup
+- **MachineSoulNpcScreen** [client] class, 139L - NPC tab screen for `MachineSoulNpcMenu`; toggles gyro stabilization, structure destroy, synaxis destroy, and creative lock.
+  - uses: BaseMachineSoulScreen, MachineSoulBlockEntity, MachineSoulNpcMenu, ToggleMachineSoulCreativeLockPacket, ToggleMachineSoulGyroStabilizationPacket, ToggleMachineSoulStructureDestroyPacket, ToggleMachineSoulSynaxisDestroyPacket
+  - usedBy: ClientSetup
+- **MachineSoulPlayerFilterScreen** [client] class, 423L - Sub-screen for editing Machine Soul player whitelist/blacklist (`WhitelistMode`) and name list.
+  - uses: TargetFilterData, UpdateMachineSoulPlayerFilterPacket, WhitelistMode
+  - usedBy: MachineSoulTargetFilterScreen, MachineSoulTargetScreen, SyncMachineSoulPlayerFilterPacket
+- **MachineSoulScreen** [client] class, 542L - Legacy all-in-one `AbstractContainerScreen` for `MachineSoulMenu`.
+  - uses: MachineSoulBlockEntity, MachineSoulMenu, SaveMachineSoulConfigPacket, ToggleMachineSoulTargetPlayersPacket
+  - usedBy: ClientSetup, SyncMachineSoulStatusPacket
+- **MachineSoulTargetFilterScreen** [client] class, 451L - Standalone target filter screen for Machine Soul `TargetCategory` flags, player filter, and friendly commander IDs.
+  - uses: BaseMachineSoulScreen, CommanderFilterData, MachineSoulPlayerFilterScreen, TargetCategory, TargetFilterData, UpdateMachineSoulCommanderFilterPacket, UpdateMachineSoulPlayerFilterPacket, WhitelistMode
+- **MachineSoulTargetScreen** [client] class, 482L - Target tab screen for `MachineSoulTargetMenu`; edits target categories, friendly commander IDs, and opens `MachineSoulPlayerFilterScreen`.
+  - uses: BaseMachineSoulScreen, CommanderFilterData, MachineSoulBlockEntity, MachineSoulPlayerFilterScreen, MachineSoulTargetMenu, TargetCategory, ToggleMachineSoulTargetPlayersPacket, UpdateMachineSoulCommanderFilterPacket, UpdateMachineSoulPlayerFilterPacket
+  - usedBy: ClientSetup, SyncMachineSoulCommanderFilterPacket, SyncMachineSoulPlayerFilterPacket
+- **MachineSoulVisionScreen** [client] class, 46L - Vision tab screen for `MachineSoulVisionMenu`; edits detection radius, keep/stand-still distances, and FOV thresholds.
+  - uses: BaseMachineSoulScreen, MachineSoulBlockEntity, MachineSoulVisionMenu, SaveMachineSoulVisionPacket
+  - usedBy: ClientSetup
+- **PlayerWhitelistScreen** [client] class, 188L - Sub-screen for editing controller player whitelist (`UpdateWhitelistPacket`).
+  - uses: UpdateWhitelistPacket
+  - usedBy: TargetFilterScreen
+- **TargetFilterScreen** [client] class, 144L - Sub-screen for toggling controller `TargetCategory` bitmask flags and opening `PlayerWhitelistScreen`.
+  - uses: ControllerMenu, PlayerWhitelistScreen, TargetCategory, TargetFilterData, UpdateFilterPacket
 
-Direction server→client (Registered in ModPackets):
-- SyncWhitelistPacket
-- SyncCommanderDataPacket
-- SyncMachineSoulStatusPacket
-- SyncMachineSoulPlayerFilterPacket
-- SyncMachineSoulCommanderFilterPacket
+## client/renderer
+- **CannonMountOverlayRenderer** [client/renderer] class, 79L - `BlockEntityRenderer<ControllerBlockEntity>` rendering targeting overlay on cannon mounts.
+  - uses: ControllerBlock, ControllerBlockEntity
+- **CartridgeCollectorBlockEntityRenderer** [client/renderer] class, 72L - `BlockEntityRenderer<CartridgeCollectorBlockEntity>` rendering collected cartridges inside the collector.
+  - uses: CartridgeCollectorBlock, CartridgeCollectorBlockEntity
+  - usedBy: ClientSetup
+- **CommanderBlockEntityRenderer** [client/renderer] class, 22L - `BlockEntityRenderer<CommanderBlockEntity>` for the Commander block.
+  - uses: CommanderBlockEntity
+  - usedBy: ClientSetup
 
-Unregistered / Legacy / Helper records (In network/ package but not registered in ModPackets):
-- AssignMachineSoulSlotPacket (Unused, logic replaced by SaveMachineSoulMovePacket/SaveMachineSoulActionPacket)
-- OpenMachineSoulGuiPacket (Client/Server helper, triggers OpenMachineSoulHomePacket.openFor)
-- OpenMachineSoulHomePacket (Helper record, uses player.openMenu to open the home screen on the server)
+## compat
+- **SableCompat** [compat] class, 357L - Sable aeronautics sublevel integration: sublevel lookup, coordinate/velocity transforms, structure extent/synaxis queries, and block/structure destruction.
+  - uses: BlockDestroyQueue, CBCAutoTargetTags, CommanderBlockEntity
+  - usedBy: CommanderBlockEntity, ControllerBlockEntity, HiddenSynaxisSync, MachineSoulActionMenu, MachineSoulBlockEntity, MachineSoulLinkInteractionHandler, MachineSoulMenu, MachineSoulMoveMenu, MachineSoulNpcMenu, MachineSoulTargetMenu, MachineSoulVisionMenu, SaveMachineSoulConfigPacket, SetFireFrequencyPacket, ShipAimSolver, SoulDirectBindHandler, ToggleActivePacket, ToggleCommanderPacket, ToggleMachineSoulCreativeLockPacket, ToggleMachineSoulGyroStabilizationPacket, ToggleMachineSoulSearchPacket, ToggleMachineSoulStructureDestroyPacket, ToggleMachineSoulSubLevelOnlyPacket, ToggleMachineSoulSynaxisDestroyPacket, ToggleMachineSoulTargetPlayersPacket, ToggleRotationAxisPacket, UpdateCommanderFilterPacket, UpdateCommanderKeyPacket, UpdateCommanderWhitelistPacket, UpdateFilterPacket, UpdateMachineSoulCommanderFilterPacket, UpdateMachineSoulPlayerFilterPacket, UpdateWhitelistPacket
 
-Packet pattern: record implementing CustomPacketPayload, static TYPE (CustomPacketPayload.Type) + CODEC (StreamCodec), static handle() method.
+## event
+- **BlockDestroyQueue** [event] class, 68L - Batched server-tick queue for safely destroying blocks over multiple ticks (`ServerTickEvent.Post`, cleared on `ServerStoppedEvent`).
+  - usedBy: SableCompat
+- **HiddenSynaxisSync** [event] class, 72L - Tracks per-soul hidden synaxis blocks and syncs `HiddenBlocksPacket` on tick, login, and dimension change.
+  - uses: HiddenBlocksPacket, SableCompat
+  - usedBy: MachineSoulBlockEntity
+- **MachineSoulLinkInteractionHandler** [event] class, 135L - Handles `PlayerInteractEvent.RightClickBlock` for linking/opening Machine Soul blocks (including on Sable sublevels).
+  - uses: MachineSoulBlockEntity, ModBlocks, OpenMachineSoulGuiPacket, SableCompat
+- **SoulDirectBindHandler** [event] class, 106L - Manages timed direct redstone-bind sessions (`Session`) started from Machine Soul Move/Action tabs.
+  - uses: MachineSoulBlockEntity, SableCompat, SoulDirectSignals
+  - usedBy: BeginSoulDirectBindPacket
 
-## Capabilities (CapabilityProvider.java)
-- CONTROLLER: exposes IItemHandler (Capabilities.ItemHandler.BLOCK) via be.getInventory()
-- CARTRIDGE_COLLECTOR: exposes read-only IItemHandler (extract only, no insert) for collecting createbigcannons cartridges
-- Uses RegisterCapabilitiesEvent — NOT ICapabilityProvider / @AttachCapabilitiesEvent
+## filter
+- **CommanderFilterData** [filter] class, 79L - Stores normalized friendly commander alliance IDs (`MAX_FRIENDLY_SIZE = 50`, `MAX_KEY_LENGTH = 64`) with NBT serialization.
+  - usedBy: MachineSoulBlockEntity, MachineSoulTargetFilterScreen, MachineSoulTargetMenu, MachineSoulTargetScreen, UpdateMachineSoulCommanderFilterPacket
+- **TargetCategory** [filter] enum, 21L - Bitmask enum of targetable entity categories (`ALL_MASK`).
+  - usedBy: CommanderFilterScreen, ControllerBlockEntity, MachineSoulBlockEntity, MachineSoulTargetFilterScreen, MachineSoulTargetScreen, TargetFilterData, TargetFilterScreen, UpdateCommanderFilterPacket, UpdateFilterPacket
+- **TargetFilterData** [filter] class, 191L - Stores `TargetCategory` bitmask, whitelist toggle, and player whitelist (`MAX_WHITELIST_SIZE = 50`).
+  - uses: CBCAutoTargetTags, TargetCategory
+  - usedBy: CommanderBlockEntity, CommanderFilterScreen, CommanderWhitelistScreen, ControllerBlockEntity, MachineSoulBlockEntity, MachineSoulPlayerFilterScreen, MachineSoulTargetFilterScreen, MachineSoulTargetMenu, TargetFilterScreen
+- **WhitelistMode** [filter] enum, 15L - Enum for player filter mode (whitelist vs. blacklist) with `fromId(int)` and `id()`.
+  - usedBy: MachineSoulBlockEntity, MachineSoulPlayerFilterScreen, MachineSoulTargetFilterScreen, MachineSoulTargetMenu, SyncMachineSoulPlayerFilterPacket, UpdateMachineSoulPlayerFilterPacket
 
-## Compat (compat/)
-- SableCompat.java: Sable aeronautics sublevel integration for coordinates translation in physics structures
+## menu
+- **CommanderMenu** [menu] class, 68L - `AbstractContainerMenu` for `CommanderBlockEntity` caching `filterMaskCache`.
+  - uses: CommanderBlockEntity, ModBlockEntities, ModBlocks, ModMenus
+  - usedBy: CommanderBlockEntity, CommanderFilterScreen, CommanderScreen, ModMenus, SyncCommanderDataPacket
+- **ControllerMenu** [menu] class, 81L - `AbstractContainerMenu` for `ControllerBlockEntity`.
+  - uses: ControllerBlock, ControllerBlockEntity, ModBlocks, ModMenus
+  - usedBy: ControllerBlockEntity, ControllerScreen, ModMenus, TargetFilterScreen
+- **MachineSoulActionMenu** [menu] class, 139L - `AbstractContainerMenu` for Machine Soul Action tab (2 frequency slots for fire role).
+  - uses: MachineSoulBlockEntity, ModBlockEntities, ModBlocks, ModMenus, SableCompat
+  - usedBy: MachineSoulActionScreen, ModMenus, SwitchMachineSoulTabPacket
+- **MachineSoulHomeMenu** [menu] class, 52L - `AbstractContainerMenu` for Machine Soul Home tab (`targetSearchActive`, `requireSubLevel`).
+  - uses: MachineSoulBlockEntity, ModMenus
+  - usedBy: MachineSoulHomeScreen, ModMenus, OpenMachineSoulHomePacket
+- **MachineSoulMenu** [menu] class, 216L - Legacy `AbstractContainerMenu` exposing all `CommandRole` frequency slots.
+  - uses: MachineSoulBlockEntity, ModBlockEntities, ModBlocks, ModMenus, SableCompat
+  - usedBy: MachineSoulBlockEntity, MachineSoulScreen, ModMenus
+- **MachineSoulMoveMenu** [menu] class, 163L - `AbstractContainerMenu` for Machine Soul Movement tab (`MOVE_ROLES`, 12 frequency slots).
+  - uses: MachineSoulBlockEntity, ModBlockEntities, ModBlocks, ModMenus, SableCompat
+  - usedBy: BeginSoulDirectBindPacket, MachineSoulMoveScreen, ModMenus, SaveMachineSoulMovePacket, SwitchMachineSoulTabPacket
+- **MachineSoulNpcMenu** [menu] class, 79L - `AbstractContainerMenu` for Machine Soul NPC tab (`gyroStabilizationActive`, `destroyStructure`, `destroySynaxis`, `creativeLocked`).
+  - uses: MachineSoulBlockEntity, ModBlockEntities, ModBlocks, ModMenus, SableCompat
+  - usedBy: MachineSoulNpcScreen, ModMenus, SwitchMachineSoulTabPacket
+- **MachineSoulTargetMenu** [menu] class, 117L - `AbstractContainerMenu` for Machine Soul Target tab (`targetPlayers`, `playerFilterData`, `commanderFilterData`, `whitelistMode`).
+  - uses: CommanderFilterData, MachineSoulBlockEntity, ModBlockEntities, ModBlocks, ModMenus, SableCompat, TargetFilterData, WhitelistMode
+  - usedBy: MachineSoulTargetScreen, ModMenus, SwitchMachineSoulTabPacket
+- **MachineSoulVisionMenu** [menu] class, 85L - `AbstractContainerMenu` for Machine Soul Vision tab (`detectionRadius`, `keepDistance`, `standStillDistance`, `stopFov`, `attackFov`).
+  - uses: MachineSoulBlockEntity, ModBlockEntities, ModBlocks, ModMenus, SableCompat
+  - usedBy: MachineSoulVisionScreen, ModMenus, SwitchMachineSoulTabPacket
 
-## Config
-- CBCAutoTargetConfig.java — NeoForge server config (ModConfig.Type.SERVER)
-  Config fields: scan_interval_ticks, max_sim_ticks, muzzle_speed_blocks_per_tick, default_gravity, default_drag, barrel_length, max_raycast_candidates
-- Registered in CBCAutoTarget constructor via modContainer.registerConfig()
+## mixin
+- **MixinBlockEntityRenderDispatcher** [mixin] abstract class, 21L - Cancels block entity rendering when the position is in `HiddenBlocks`.
+  - uses: HiddenBlocks
+- **MixinBlockRenderDispatcher** [mixin] abstract class, 40L - Cancels block model rendering when the position is in `HiddenBlocks`.
+  - uses: HiddenBlocks
+- **MixinBlockStateBase** [mixin] abstract class, 24L - Injects `SoulDirectSignals` redstone power into `BlockStateBase`.
+  - uses: SoulDirectSignals
 
-## Utilities (util/)
-- BallisticSolver.java — ballistic trajectory math using Brent's method solver
-- LineOfSightUtil.java — Line of sight checks helper
-- HeadingPicker.java — fallback obstacle-dodging heading picker for Machine Soul (local, no memory)
-- PathPlanner.java — Theta* path planner on a 2D grid for straight-drive + rotate-in-place movement (Machine Soul pursuit)
-- ShipAimSolver.java — Create Aeronautics ship aiming coordinate conversion calculations
+## network
+- **AssignMachineSoulSlotPacket** [network] record, 52L - Unregistered/legacy packet for assigning a single Machine Soul `CommandSlot`.
+  - uses: MachineSoulBlockEntity, SaveMachineSoulConfigPacket
+- **BeginSoulDirectBindPacket** [network] record, 47L - C2S packet starting a `SoulDirectBindHandler` session for a given `roleOrdinal`.
+  - uses: MachineSoulBlockEntity, MachineSoulMoveMenu, SaveMachineSoulConfigPacket, SoulDirectBindHandler
+  - usedBy: MachineSoulActionScreen, MachineSoulMoveScreen, ModPackets
+- **GoHomeMachineSoulPacket** [network] record, 35L - C2S packet returning from a Machine Soul tab to `MachineSoulHomeMenu`.
+  - uses: MachineSoulBlockEntity, OpenMachineSoulHomePacket
+  - usedBy: BaseMachineSoulScreen, ModPackets
+- **HiddenBlocksPacket** [network] record, 30L - S2C packet syncing hidden synaxis `BlockPos` list to `HiddenBlocks`.
+  - uses: HiddenBlocks
+  - usedBy: HiddenSynaxisSync, ModPackets
+- **ModPackets** [network] class, 60L - Registers all C2S and S2C `CustomPacketPayload` packets via `RegisterPayloadHandlersEvent`.
+  - uses: BeginSoulDirectBindPacket, GoHomeMachineSoulPacket, HiddenBlocksPacket, SaveMachineSoulActionPacket, SaveMachineSoulConfigPacket, SaveMachineSoulMovePacket, SaveMachineSoulVisionPacket, SetFireFrequencyPacket, SwitchMachineSoulTabPacket, SyncCommanderDataPacket, SyncMachineSoulCommanderFilterPacket, SyncMachineSoulPlayerFilterPacket, SyncMachineSoulStatusPacket, SyncWhitelistPacket, ToggleActivePacket, ToggleCommanderPacket, ToggleMachineSoulCreativeLockPacket, ToggleMachineSoulGyroStabilizationPacket, ToggleMachineSoulSearchPacket, ToggleMachineSoulStructureDestroyPacket, ToggleMachineSoulSubLevelOnlyPacket, ToggleMachineSoulSynaxisDestroyPacket, ToggleMachineSoulTargetPlayersPacket, ToggleRotationAxisPacket, UpdateCommanderFilterPacket, UpdateCommanderKeyPacket, UpdateCommanderWhitelistPacket, UpdateFilterPacket, UpdateMachineSoulCommanderFilterPacket, UpdateMachineSoulPlayerFilterPacket, UpdateWhitelistPacket
+  - usedBy: CBCAutoTarget
+- **OpenMachineSoulGuiPacket** [network] record, 28L - Unregistered helper record calling `OpenMachineSoulHomePacket.openFor`.
+  - uses: MachineSoulBlockEntity, OpenMachineSoulHomePacket
+  - usedBy: MachineSoulBlock, MachineSoulLinkInteractionHandler
+- **OpenMachineSoulHomePacket** [network] record, 48L - Unregistered helper record opening `MachineSoulHomeMenu` on the server via `player.openMenu`.
+  - uses: MachineSoulBlockEntity, MachineSoulHomeMenu
+  - usedBy: GoHomeMachineSoulPacket, OpenMachineSoulGuiPacket
+- **SaveMachineSoulActionPacket** [network] record, 46L - C2S packet saving Action tab frequency items (`freq0`, `freq1`).
+  - uses: MachineSoulBlockEntity, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulActionScreen, ModPackets
+- **SaveMachineSoulConfigPacket** [network] record, 104L - C2S packet saving legacy `MachineSoulScreen` configuration.
+  - uses: MachineSoulBlockEntity, SableCompat
+  - usedBy: AssignMachineSoulSlotPacket, BeginSoulDirectBindPacket, MachineSoulScreen, ModPackets, SaveMachineSoulActionPacket, SaveMachineSoulMovePacket, SaveMachineSoulVisionPacket, SwitchMachineSoulTabPacket, ToggleMachineSoulGyroStabilizationPacket, ToggleMachineSoulSearchPacket, ToggleMachineSoulStructureDestroyPacket, ToggleMachineSoulSubLevelOnlyPacket, ToggleMachineSoulSynaxisDestroyPacket, ToggleMachineSoulTargetPlayersPacket, UpdateMachineSoulCommanderFilterPacket, UpdateMachineSoulPlayerFilterPacket
+- **SaveMachineSoulMovePacket** [network] record, 64L - C2S packet saving Move tab frequency items.
+  - uses: MachineSoulBlockEntity, MachineSoulMoveMenu, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulMoveScreen, ModPackets
+- **SaveMachineSoulVisionPacket** [network] record, 46L - C2S packet saving Vision tab parameters (`radius`, `keepDistance`, `standStillDistance`, `stopFov`, `attackFov`).
+  - uses: MachineSoulBlockEntity, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulVisionScreen, ModPackets
+- **SetFireFrequencyPacket** [network] record, 62L - C2S packet setting `ControllerBlockEntity` fire frequency.
+  - uses: ControllerBlockEntity, SableCompat
+  - usedBy: FireFrequencyScreen, ModPackets
+- **SwitchMachineSoulTabPacket** [network] record, 141L - C2S packet switching between Machine Soul tabs (`VISION`, `MOVE`, `ACTION`, `TARGET`, `NPC`).
+  - uses: MachineSoulActionMenu, MachineSoulBlockEntity, MachineSoulMoveMenu, MachineSoulNpcMenu, MachineSoulTargetMenu, MachineSoulVisionMenu, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulHomeScreen, ModPackets
+- **SyncCommanderDataPacket** [network] record, 74L - S2C packet syncing `CommanderBlockEntity` filter/whitelist/key data to client.
+  - uses: CommanderBlockEntity, CommanderMenu
+  - usedBy: CommanderBlockEntity, ModPackets, UpdateCommanderWhitelistPacket
+- **SyncMachineSoulCommanderFilterPacket** [network] record, 44L - S2C packet syncing friendly commander IDs to `MachineSoulTargetScreen`.
+  - uses: MachineSoulTargetScreen
+  - usedBy: ModPackets, UpdateMachineSoulCommanderFilterPacket
+- **SyncMachineSoulPlayerFilterPacket** [network] record, 92L - S2C packet syncing player whitelist, `WhitelistMode`, and target mask to client screens.
+  - uses: MachineSoulPlayerFilterScreen, MachineSoulTargetScreen, WhitelistMode
+  - usedBy: ModPackets, UpdateMachineSoulPlayerFilterPacket
+- **SyncMachineSoulStatusPacket** [network] record, 50L - S2C packet syncing `CommandRole` link status to `MachineSoulScreen`.
+  - uses: MachineSoulBlockEntity, MachineSoulScreen
+  - usedBy: MachineSoulBlockEntity, ModPackets
+- **SyncWhitelistPacket** [network] record, 52L - S2C packet syncing controller player whitelist to client.
+  - uses: CBCAutoTarget, ControllerBlockEntity
+  - usedBy: ControllerBlockEntity, ModPackets
+- **ToggleActivePacket** [network] record, 75L - C2S packet toggling `ControllerBlockEntity` active state.
+  - uses: CBCAutoTarget, ControllerBlockEntity, SableCompat
+  - usedBy: ModPackets
+- **ToggleCommanderPacket** [network] record, 75L - C2S packet activating/deactivating `CommanderBlockEntity`.
+  - uses: CommanderBlockEntity, SableCompat
+  - usedBy: CommanderScreen, ModPackets
+- **ToggleMachineSoulCreativeLockPacket** [network] record, 67L - C2S packet toggling creative lock on `MachineSoulBlockEntity`.
+  - uses: MachineSoulBlockEntity, SableCompat
+  - usedBy: MachineSoulNpcScreen, ModPackets
+- **ToggleMachineSoulGyroStabilizationPacket** [network] record, 66L - C2S packet toggling gyro stabilization on `MachineSoulBlockEntity`.
+  - uses: MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulNpcScreen, ModPackets
+- **ToggleMachineSoulSearchPacket** [network] record, 70L - C2S packet toggling target search on `MachineSoulBlockEntity`.
+  - uses: MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulHomeScreen, ModPackets
+- **ToggleMachineSoulStructureDestroyPacket** [network] record, 66L - C2S packet toggling Sable structure destruction on soul death.
+  - uses: MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulNpcScreen, ModPackets
+- **ToggleMachineSoulSubLevelOnlyPacket** [network] record, 70L - C2S packet toggling sublevel-only mode on `MachineSoulBlockEntity`.
+  - uses: MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulHomeScreen, ModPackets
+- **ToggleMachineSoulSynaxisDestroyPacket** [network] record, 66L - C2S packet toggling synaxis block destruction on soul death.
+  - uses: MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulNpcScreen, ModPackets
+- **ToggleMachineSoulTargetPlayersPacket** [network] record, 70L - C2S packet toggling player targeting on `MachineSoulBlockEntity`.
+  - uses: MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket
+  - usedBy: MachineSoulScreen, MachineSoulTargetScreen, ModPackets
+- **ToggleRotationAxisPacket** [network] record, 68L - C2S packet toggling pitch/yaw rotation axis on `ControllerBlockEntity`.
+  - uses: ControllerBlockEntity, SableCompat
+  - usedBy: ControllerScreen, ModPackets
+- **UpdateCommanderFilterPacket** [network] record, 76L - C2S packet updating `CommanderBlockEntity` target category mask.
+  - uses: CommanderBlockEntity, SableCompat, TargetCategory
+  - usedBy: CommanderFilterScreen, ModPackets
+- **UpdateCommanderKeyPacket** [network] record, 63L - C2S packet updating `CommanderBlockEntity` alliance key.
+  - uses: CommanderBlockEntity, SableCompat
+  - usedBy: CommanderScreen, ModPackets
+- **UpdateCommanderWhitelistPacket** [network] record, 90L - C2S packet adding/removing/toggling `CommanderBlockEntity` player whitelist.
+  - uses: CommanderBlockEntity, SableCompat, SyncCommanderDataPacket
+  - usedBy: CommanderWhitelistScreen, ModPackets
+- **UpdateFilterPacket** [network] record, 68L - C2S packet updating `ControllerBlockEntity` target category mask.
+  - uses: CBCAutoTarget, ControllerBlockEntity, SableCompat, TargetCategory
+  - usedBy: ModPackets, TargetFilterScreen
+- **UpdateMachineSoulCommanderFilterPacket** [network] record, 105L - C2S packet adding/removing friendly commander IDs on `MachineSoulBlockEntity`.
+  - uses: CommanderFilterData, MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket, SyncMachineSoulCommanderFilterPacket
+  - usedBy: MachineSoulTargetFilterScreen, MachineSoulTargetScreen, ModPackets
+- **UpdateMachineSoulPlayerFilterPacket** [network] record, 144L - C2S packet updating Machine Soul player whitelist, `WhitelistMode`, and target mask.
+  - uses: MachineSoulBlockEntity, SableCompat, SaveMachineSoulConfigPacket, SyncMachineSoulPlayerFilterPacket, WhitelistMode
+  - usedBy: MachineSoulPlayerFilterScreen, MachineSoulTargetFilterScreen, MachineSoulTargetScreen, ModPackets
+- **UpdateWhitelistPacket** [network] record, 89L - C2S packet adding/removing/toggling `ControllerBlockEntity` player whitelist.
+  - uses: CBCAutoTarget, ControllerBlockEntity, SableCompat
+  - usedBy: ModPackets, PlayerWhitelistScreen
 
-## Lang files — 20 locales
-cs_cz de_de en_us es_es fr_fr hu_hu id_id it_it ja_jp ko_kr nl_nl pl_pl pt_br ru_ru sv_se th_th tr_tr uk_ua vi_vn zh_cn
-Source of truth: en_us.json. All others use "<EN> [needs translation]" placeholder for new keys.
+## signal
+- **SoulDirectSignals** [signal] class, 96L - Tracks per-level direct redstone emitters (`STRENGTH = 15`) bound from `MachineSoulBlockEntity` `CommandRole`s to block `Face`s.
+  - uses: MachineSoulBlockEntity
+  - usedBy: MachineSoulBlockEntity, MixinBlockStateBase, SoulDirectBindHandler
 
-## Important SafeNbtWriter registrations (CBCAutoTarget.commonSetup)
-COMMANDER, MACHINE_SOUL, CONTROLLER all registered with Create's SafeNbtWriterRegistry.
-Do not remove or move these — required for schematic deploy to preserve BE state.
+## util
+- **BallisticSolver** [util] class, 177L - Solves ballistic trajectory yaw/pitch using Brent's method (`solve`, `computeYawPitchDegrees`).
+  - uses: CBCAutoTargetConfig
+  - usedBy: ControllerBlockEntity
+- **BigCannonBreechFeeder** [util] class, 79L - Feeds ammunition into `MountedBigCannonContraption` breeches (`feed`).
+  - usedBy: ControllerBlockEntity
+- **HeadingPicker** [util] class, 26L - Local fallback obstacle-dodging heading picker for Machine Soul (`pick`).
+  - usedBy: HeadingPickerCheck, MachineSoulBlockEntity
+- **LineOfSightUtil** [util] class, 113L - Line-of-sight raycast helpers for entities, blocks, and Sable sublevels.
+  - usedBy: ControllerBlockEntity
+- **PathPlanner** [util] class, 99L - Theta* 2D grid path planner for straight-drive + rotate-in-place Machine Soul movement (`plan`).
+  - usedBy: MachineSoulBlockEntity, PathPlannerCheck
+- **ShipAimSolver** [util] class, 54L - Converts world aim/position/velocity to/from Create Aeronautics / Sable `ServerSubLevel` local coordinates.
+  - uses: SableCompat
+  - usedBy: ControllerBlockEntity
 
-## Entity Tags & Datapacks
-- `cbc_autotarget:targeted_entities` (tag file: `data/cbc_autotarget/tags/entity_type/targeted_entities.json`) contains entity types targetable by the auto-target system. For specific modded mobs, they can be added to this tag via a data pack without recompiling the mod.
-
-## Direct redstone output (Machine Soul → block side)
-- Move tab «+» button → BeginSoulDirectBindPacket → event/SoulDirectBindHandler (session per player, 60s) → empty-hand RMB on block side → MachineSoulBlockEntity.toggleDirectTarget(role, pos, face).
-- Targets stored as offset-from-Soul + face in NBT key "DirectTargets" (inside saveSlotsToTag/loadSlotsFromTag, so SafeNbtWriter/schematic paths cover it).
-- Emission: MachineSoulBlockEntity.activateSignal/deactivateSignal → signal/SoulDirectSignals (registry per Level) → mixin/MixinBlockStateBase (inject RETURN of BlockStateBase.getSignal, strength 15). Mixin config: resources/cbc_autotarget.mixins.json, declared in neoforge.mods.toml.
-- Unbind: Shift + empty-hand RMB on a bound face → SoulDirectBindHandler.tryUnbind → SoulDirectSignals.soulsBoundTo (registry of bound faces per Soul, kept in sync by MachineSoulBlockEntity.syncBindings) → removeDirectTargetsAt.
-- Stale binding cleanup: MachineSoulBlockEntity.pruneEmptyDirectTargets runs on role activation and drops targets whose block is air in a loaded chunk.
-
-## Block tags
-- `cbc_autotarget:structure_destroy_whitelist` (`data/cbc_autotarget/tags/block/structure_destroy_whitelist.json`, CBCAutoTargetTags.STRUCTURE_DESTROY_WHITELIST): blocks kept by STRUCTURE DESTROY (default: chests, barrels). Extend via datapack.
-
-## Hide synaxis («The NPC»)
-- MachineSoulBlockEntity.setCreativeLocked/onLoad/setRemoved → event/HiddenSynaxisSync (server list via SableCompat.synaxisBlocks, resync 100 ticks/login/dimension) → HiddenBlocksPacket → client/HiddenBlocks → mixins MixinBlockRenderDispatcher + MixinBlockEntityRenderDispatcher (cancel render of listed positions).
+## test/util
+- **HeadingPickerCheck** [test/util] class, 14L - Standalone `main` sanity check for `HeadingPicker`.
+  - uses: HeadingPicker
+- **PathPlannerCheck** [test/util] class, 33L - Standalone `main` sanity check for `PathPlanner`.
+  - uses: PathPlanner
