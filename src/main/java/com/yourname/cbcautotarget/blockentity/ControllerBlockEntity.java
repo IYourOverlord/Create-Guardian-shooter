@@ -314,7 +314,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             prevAssemblyPowered = assemblyPowered;
             if (assemblyPowered) {
                 assembleCannons(level, pos);
-                setActive(true);
+                if (ownerCommanderUUID != null) setActive(true);
             } else {
                 disassembleAllCannons();
                 if (ownerCommanderUUID == null) setActive(false);
@@ -342,7 +342,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
-        if (!active) return;
+        if (!active || ownerCommanderUUID == null) return;
         if (mounts.isEmpty()) return;
 
         Vec3 tickWorldCenter = getControllerWorldPos();
