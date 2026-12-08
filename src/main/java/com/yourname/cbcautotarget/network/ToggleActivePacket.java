@@ -36,11 +36,6 @@ public record ToggleActivePacket(BlockPos pos) implements CustomPacketPayload {
 
             }
 
-            CBCAutoTarget.LOGGER.info("[TOGGLE] Player='{}' playerPos={} playerLevel={}",
-                    sp.getName().getString(),
-                    sp.blockPosition(),
-                    sp.serverLevel().dimension().location());
-
               var beMain = sp.serverLevel().getBlockEntity(packet.pos());
             if (beMain instanceof ControllerBlockEntity be) {
                 double dist = sp.blockPosition().distSqr(packet.pos());

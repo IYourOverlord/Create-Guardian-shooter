@@ -11,13 +11,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabled)
         implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleRotationAxis");
 
     public static final Type<ToggleRotationAxisPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "toggle_rotation_axis"));
@@ -44,7 +41,6 @@ public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabl
             }
 
             if (!(be instanceof ControllerBlockEntity controller)) {
-                LOGGER.warn("[ToggleRotationAxis] No ControllerBlockEntity at {}", packet.pos());
                 return;
             }
 
@@ -52,16 +48,13 @@ public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabl
             boolean isSablePlot = Math.abs(packet.pos().getX()) > 1_000_000
                     || Math.abs(packet.pos().getZ()) > 1_000_000;
             if (!isSablePlot && distSq > 64 * 64) {
-                LOGGER.warn("[ToggleRotationAxis] Player too far, aborting");
                 return;
             }
 
             if (packet.axis()) {
                 controller.setAllowHorizontal(packet.enabled());
-                LOGGER.debug("[ToggleRotationAxis] allowHorizontal={} at {}", packet.enabled(), packet.pos());
             } else {
                 controller.setAllowVertical(packet.enabled());
-                LOGGER.debug("[ToggleRotationAxis] allowVertical={} at {}", packet.enabled(), packet.pos());
             }
         });
     }

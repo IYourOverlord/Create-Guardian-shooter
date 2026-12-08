@@ -8,8 +8,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import rbasamoyai.createbigcannons.cannon_control.contraption.MountedBigCannonContraption;
 import rbasamoyai.createbigcannons.cannon_control.contraption.PitchOrientedContraptionEntity;
 import rbasamoyai.createbigcannons.cannons.big_cannons.breeches.quickfiring_breech.CannonMountPoint;
@@ -18,7 +16,6 @@ import rbasamoyai.createbigcannons.munitions.big_cannon.BigCannonMunitionBlock;
 
 public final class BigCannonBreechFeeder {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/BigCannonBreechFeeder");
 
     private BigCannonBreechFeeder() {}
 
@@ -36,7 +33,6 @@ public final class BigCannonBreechFeeder {
             try {
                 result = CannonMountPoint.bigCannonInsert(probe, false, bigCannon, poce);
             } catch (Exception e) {
-                LOGGER.debug("[feed] bigCannonInsert threw for {}", stack, e);
                 continue;
             }
 

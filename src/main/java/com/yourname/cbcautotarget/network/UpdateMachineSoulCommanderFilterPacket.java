@@ -13,8 +13,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 
@@ -50,18 +48,13 @@ public record UpdateMachineSoulCommanderFilterPacket(
         return new UpdateMachineSoulCommanderFilterPacket(pos, Action.REMOVE, id);
     }
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/UpdateCommanderFilter");
 
     public static void handle(UpdateMachineSoulCommanderFilterPacket packet, IPayloadContext ctx) {
-        LOGGER.info("[UpdateCommanderFilter] RECEIVED pos={} action={} commanderId='{}'",
-                packet.pos(), packet.action(), packet.commanderId());
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
 
             String id = CommanderFilterData.normalize(packet.commanderId());
             if (id.isEmpty() || id.length() > CommanderFilterData.MAX_KEY_LENGTH) {
-                LOGGER.warn("[UpdateCommanderFilter] ABORT pos={} — invalid id '{}' (normalized='{}')",
-                        packet.pos(), packet.commanderId(), id);
                 return;
             }
 
@@ -69,30 +62,23 @@ public record UpdateMachineSoulCommanderFilterPacket(
             if (be == null && SableCompat.isAvailable())
                 be = SableCompat.findBlockEntityInSubLevels(sp.serverLevel(), packet.pos());
             if (!(be instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[UpdateCommanderFilter] ABORT pos={} — no MachineSoulBlockEntity found (be={})",
-                        packet.pos(), be != null ? be.getClass().getSimpleName() : "null");
                 return;
             }
 
             boolean onShip = SableCompat.isAvailable()
                     && SableCompat.getSubLevelForBlock(sp.serverLevel(), packet.pos()) != null;
             if (!onShip && sp.blockPosition().distSqr(packet.pos()) > 64 * 64) {
-                LOGGER.warn("[UpdateCommanderFilter] ABORT pos={} — player too far", packet.pos());
                 return;
             }
 
             if (SaveMachineSoulConfigPacket.isSoulLocked(soul, sp)) {
-                LOGGER.warn("[UpdateCommanderFilter] Block is creativeLocked, player {} denied", sp.getGameProfile().getName());
                 return;
             }
             var filter = soul.getCommanderFilterData();
-            LOGGER.info("[UpdateCommanderFilter] pos={} BEFORE friendlyIds={}", packet.pos(), filter.getFriendlyIds());
             switch (packet.action()) {
                 case ADD    -> filter.addFriendly(id);
                 case REMOVE -> filter.removeFriendly(id);
             }
-            LOGGER.info("[UpdateCommanderFilter] pos={} AFTER action={} id='{}' friendlyIds={}",
-                    packet.pos(), packet.action(), id, filter.getFriendlyIds());
             soul.setChanged();
             sp.serverLevel().sendBlockUpdated(packet.pos(), soul.getBlockState(), soul.getBlockState(), 3);
 

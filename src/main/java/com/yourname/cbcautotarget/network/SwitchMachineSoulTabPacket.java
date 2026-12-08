@@ -18,8 +18,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements CustomPacketPayload {
 
@@ -34,19 +32,14 @@ public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/SwitchTab");
 
     public static void handle(SwitchMachineSoulTabPacket pkt, IPayloadContext ctx) {
-        LOGGER.info("[SwitchTab] RECEIVED pos={} targetTab={}", pkt.pos(), pkt.targetTab());
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-                LOGGER.warn("[SwitchTab] ABORT pos={} — ctx.player() not ServerPlayer", pkt.pos());
                 return;
             }
             BlockEntity rawBe = SaveMachineSoulConfigPacket.findBE(sp, pkt.pos());
             if (!(rawBe instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[SwitchTab] ABORT pos={} — findBE returned {}",
-                        pkt.pos(), rawBe != null ? rawBe.getClass().getSimpleName() : "null");
                 return;
             }
             switch (pkt.targetTab()) {
@@ -92,10 +85,6 @@ public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements
 
     public static void openTarget(ServerPlayer sp, MachineSoulBlockEntity soul) {
         var filter = soul.getPlayerFilterData();
-        LOGGER.info("[SwitchTab] openTarget pos={} soul.mask(fromBE)={} whitelistEnabled={} whitelistSize={} whitelistMode={} friendlyCommanders={}",
-                soul.getBlockPos(), filter.getMask(), filter.isWhitelistEnabled(),
-                filter.getWhitelist().size(), soul.getWhitelistMode(),
-                soul.getCommanderFilterData().getFriendlyIds().size());
         sp.openMenu(simpleProvider(soul, Tab.TARGET), buf -> {
             buf.writeBlockPos(soul.getBlockPos());
             buf.writeBoolean(soul.isTargetPlayers());
@@ -106,7 +95,6 @@ public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements
             ).encode(buf, new java.util.ArrayList<>(filter.getWhitelist()));
             buf.writeInt(soul.getWhitelistMode().id());
             buf.writeInt(filter.getMask());
-            LOGGER.info("[SwitchTab] openTarget pos={} WROTE mask={} into menu buffer", soul.getBlockPos(), filter.getMask());
             net.minecraft.network.codec.ByteBufCodecs.collection(
                     java.util.ArrayList::new,
                     net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8

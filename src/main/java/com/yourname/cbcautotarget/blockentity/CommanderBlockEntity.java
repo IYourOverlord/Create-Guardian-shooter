@@ -22,8 +22,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -33,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/Commander");
 
     private static final ConcurrentHashMap<
             net.minecraft.resources.ResourceKey<Level>,
@@ -95,7 +92,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
 
             if (commanderUUID == null) {
                 commanderUUID = UUID.randomUUID();
-                LOGGER.debug("[onLoad] Generated new commanderUUID={} at {}", commanderUUID, worldPosition);
                 setChanged();
             }
 
@@ -109,7 +105,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
                     final ServerLevel captured = sl;
                     captured.getServer().execute(() -> {
                         if (!isRemoved() && level != null) {
-                            LOGGER.debug("[onLoad] Sable hotswap reactivate at {}", worldPosition);
                             broadcastActivate();
                         }
                     });
@@ -119,7 +114,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void applySchematicTag(CompoundTag tag) {
-        LOGGER.debug("[applySchematicTag] Called (no-op, data protected by schematicDataLoaded) at {}", worldPosition);
     }
     private void scheduleDelayed(ServerLevel sl, int delayTicks, Runnable task) {
         if (delayTicks <= 0) {
@@ -132,7 +126,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
         sl.getServer().execute(() ->
                 sl.getServer().execute(() -> {
                     if (!isRemoved() && level != null) {
-                        LOGGER.debug("[onLoad] Deferred broadcastActivate at {}", worldPosition);
                         broadcastActivate();
                     }
                 })
@@ -145,11 +138,9 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
             ConcurrentHashMap<BlockPos, CommanderBlockEntity> map = COMMANDER_REGISTRY.get(level.dimension());
             if (map != null) {
                 map.remove(worldPosition, this);
-                LOGGER.debug("[Registry] Unregistered Commander at {} (dim={})", worldPosition, level.dimension().location());
             }
             if (commanderSubLevel != null) {
                 suppressDeactivate = true;
-                LOGGER.debug("[setRemoved] Suppressing deactivate (SubLevel hotswap) at {}", worldPosition);
             }
         }
         super.setRemoved();
@@ -177,23 +168,10 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
 
     private void tick(Level level) {
         if (!SableCompat.isAvailable()) return;
-        if (!(level instanceof ServerLevel sl)) {
-            if (subLevelCacheTimer == SUBLEVEL_CACHE_INTERVAL) {
-                LOGGER.debug("[Tick] Level is NOT ServerLevel but {}, Sable SubLevel will not be cached. pos={}",
-                        level.getClass().getSimpleName(), worldPosition);
-            }
-            return;
-        }
+        if (!(level instanceof ServerLevel sl)) return;
         if (++subLevelCacheTimer >= SUBLEVEL_CACHE_INTERVAL) {
             subLevelCacheTimer = 0;
-            ServerSubLevel prev = commanderSubLevel;
             commanderSubLevel = SableCompat.getSubLevelForBlock(sl, worldPosition);
-            if (commanderSubLevel != prev) {
-                LOGGER.debug("[Tick] SubLevel changed: {} -> {} at pos={}",
-                        prev == null ? "null" : "SubLevel",
-                        commanderSubLevel == null ? "null" : "SubLevel",
-                        worldPosition);
-            }
         }
     }
 
@@ -202,9 +180,7 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
         wasActive = true;
         setChanged();
         List<ControllerBlockEntity> controllers = findNearbyControllers();
-        LOGGER.info("[Activate] Found {} controllers for commander at {} mask={}", controllers.size(), worldPosition, Integer.toBinaryString(filterData.getMask()));
         for (ControllerBlockEntity ctrl : controllers) {
-            LOGGER.info("[Activate] -> sending activate to controller at {} ownerUUID={}", ctrl.getBlockPos(), ctrl.getOwnerCommanderUUID());
             ctrl.applyFromCommander(filterData, true, worldPosition, commanderUUID);
         }
     }
@@ -214,7 +190,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
         wasActive = false;
         setChanged();
         List<ControllerBlockEntity> controllers = findNearbyControllers();
-        LOGGER.info("[Deactivate] Found {} controllers for commander at {}", controllers.size(), worldPosition);
         for (ControllerBlockEntity ctrl : controllers) {
             ctrl.applyFromCommander(filterData, false, worldPosition, commanderUUID);
         }
@@ -223,7 +198,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
     public void broadcastFilterUpdate() {
         if (level == null || level.isClientSide) return;
         List<ControllerBlockEntity> controllers = findNearbyControllers();
-        LOGGER.info("[FilterUpdate] Found {} controllers, mask={}", controllers.size(), Integer.toBinaryString(filterData.getMask()));
         for (ControllerBlockEntity ctrl : controllers) {
             ctrl.applyFromCommander(filterData, ctrl.isActive(), worldPosition, commanderUUID);
         }
@@ -231,7 +205,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
 
     public void onRemoved() {
         if (suppressDeactivate) {
-            LOGGER.debug("[onRemoved] Suppressed deactivate at {}", worldPosition);
             return;
         }
         wasActive = false;
@@ -249,11 +222,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
                 Vec3.atCenterOf(worldPosition))
                 : Vec3.atCenterOf(worldPosition);
         double radiusSq = (double) COMMANDER_RADIUS * COMMANDER_RADIUS;
-
-        LOGGER.debug("[Find] commanderSubLevel={} level={} worldCenter={}",
-                commanderSubLevel == null ? "null" : "present",
-                level.getClass().getSimpleName(),
-                worldCenter);
 
         for (ControllerBlockEntity ctrl :
                 ControllerBlockEntity.getControllersInDimension(sl.dimension())) {
@@ -305,10 +273,7 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
                 }
             }
         } catch (Exception e) {
-            LOGGER.debug("[Find] Contraption scan failed: {}", e.getMessage());
         }
-
-        LOGGER.info("[Find] Registry-based search: found={} worldCenter={}", result.size(), worldCenter);
         return result;
     }
     public static final class CommanderHit {
@@ -379,10 +344,7 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
                 }
             }
         } catch (Exception e) {
-            LOGGER.debug("[FindCommanders] Contraption scan failed: {}", e.getMessage());
         }
-
-        LOGGER.debug("[FindCommanders] found={} worldOrigin={} radius={}", result.size(), worldOrigin, radius);
         return result;
     }
 
@@ -408,7 +370,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
     public TargetFilterData getFilterData() { return filterData; }
     public int getFilterMask() { return filterData.getMask(); }
     public void setFilterMask(int mask) {
-        LOGGER.debug("[setFilterMask] {} -> {} at {}", Integer.toBinaryString(filterData.getMask()), Integer.toBinaryString(mask), worldPosition);
         filterData.setMask(mask);
         setChanged();
     }
@@ -422,7 +383,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
         tag.putBoolean("WasActive", wasActive);
         if (ownerUUID != null) tag.putUUID("OwnerUUID", ownerUUID);
         if (commanderUUID != null) tag.putUUID("CommanderUUID", commanderUUID);
-        LOGGER.debug("[Save] mask={} allianceKey='{}' at {}", Integer.toBinaryString(filterData.getMask()), allianceKey, worldPosition);
     }
 
     @Override
@@ -433,8 +393,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
             schematicDataLoaded = true;
             schematicNbtApplied = true;
         } else if (schematicDataLoaded) {
-            LOGGER.debug("[Load] Skipped overwrite (schematicDataLoaded) mask={} at {}",
-                    Integer.toBinaryString(filterData.getMask()), worldPosition);
             return;
         } else {
             schematicNbtApplied = false;
@@ -443,7 +401,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
         wasActive   = tag.contains("WasActive")   && tag.getBoolean("WasActive");
         ownerUUID   = tag.hasUUID("OwnerUUID")    ? tag.getUUID("OwnerUUID")     : null;
         commanderUUID = tag.hasUUID("CommanderUUID") ? tag.getUUID("CommanderUUID") : null;
-        LOGGER.debug("[Load] mask={} allianceKey='{}' at {}", Integer.toBinaryString(filterData.getMask()), allianceKey, worldPosition);
     }
 
     @Override
@@ -459,8 +416,6 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
         if (schematicNbtApplied) {
-            LOGGER.debug("[handleUpdateTag] Skipped (schematicNbtApplied) mask={} at {}",
-                    Integer.toBinaryString(filterData.getMask()), worldPosition);
             schematicNbtApplied = false;
             return;
         }
@@ -473,7 +428,5 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
         if (tag.contains("OwnerUUID")) {
             ownerUUID = tag.getUUID("OwnerUUID");
         }
-        LOGGER.debug("[handleUpdateTag] Loaded mask={} at {}",
-                Integer.toBinaryString(filterData.getMask()), worldPosition);
     }
 }

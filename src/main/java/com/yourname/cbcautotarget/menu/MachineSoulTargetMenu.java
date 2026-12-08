@@ -15,15 +15,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class MachineSoulTargetMenu extends AbstractContainerMenu {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/TargetMenu");
 
     public static final int INV_X      = 8;
     public static final int INV_Y_BASE = 100;
@@ -49,9 +46,6 @@ public class MachineSoulTargetMenu extends AbstractContainerMenu {
         int mask              = buf.readInt();
         List<String> friendlyCommanders = ByteBufCodecs.collection(ArrayList::new, ByteBufCodecs.STRING_UTF8).decode(buf);
 
-        LOGGER.info("[TargetMenu] readDummy (CLIENT) pos={} targetPlayers={} wlEnabled={} wlSize={} modeId={} mask={} friendlyCommandersSize={}",
-                pos, targetPlayers, wlEnabled, wl.size(), modeId, mask, friendlyCommanders.size());
-
         MachineSoulBlockEntity dummy = new MachineSoulBlockEntity(
                 ModBlockEntities.MACHINE_SOUL.get(), pos,
                 ModBlocks.MACHINE_SOUL.get().defaultBlockState());
@@ -61,8 +55,6 @@ public class MachineSoulTargetMenu extends AbstractContainerMenu {
         dummy.setWhitelistMode(WhitelistMode.fromId(modeId));
         dummy.getPlayerFilterData().setMask(mask);
         dummy.getCommanderFilterData().replaceFriendlyIds(friendlyCommanders);
-        LOGGER.info("[TargetMenu] readDummy (CLIENT) pos={} dummy BE built, dummy.getPlayerFilterData().getMask()={}",
-                pos, dummy.getPlayerFilterData().getMask());
         return dummy;
     }
 
@@ -76,8 +68,6 @@ public class MachineSoulTargetMenu extends AbstractContainerMenu {
         this.playerFilterData.replaceWhitelist(new ArrayList<>(be.getPlayerFilterData().getWhitelist()));
         this.playerFilterData.setMask(be.getPlayerFilterData().getMask());
         this.commanderFilterData.replaceFriendlyIds(new ArrayList<>(be.getCommanderFilterData().getFriendlyIds()));
-        LOGGER.info("[TargetMenu] SERVER constructor pos={} be.mask={} this.playerFilterData.mask(after ctor)={} be.targetPlayers={}",
-                blockPos, be.getPlayerFilterData().getMask(), this.playerFilterData.getMask(), this.targetPlayers);
     }
 
     private void addPlayerInventory(Inventory inv) {

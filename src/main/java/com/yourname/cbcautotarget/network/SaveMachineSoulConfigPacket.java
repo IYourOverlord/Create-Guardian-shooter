@@ -15,8 +15,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -27,7 +25,6 @@ public record SaveMachineSoulConfigPacket(
         Map<CommandRole, ItemStack[]> slots
 ) implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/SaveConfig");
 
     public static final Type<SaveMachineSoulConfigPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(
@@ -65,8 +62,6 @@ public record SaveMachineSoulConfigPacket(
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
 
             BlockEntity be = findBE(sp, packet.pos());
-            LOGGER.info("[SaveConfig] pos={} found={}", packet.pos(),
-                    be != null ? be.getClass().getSimpleName() : "null");
 
             if (!(be instanceof MachineSoulBlockEntity soul)) return;
 
@@ -77,7 +72,6 @@ public record SaveMachineSoulConfigPacket(
                 if (pair != null) soul.assignSlot(role, pair[0], pair[1]);
             }
             soul.onPlayerSaved(sp);
-            LOGGER.info("[SaveConfig] SAVED to {} radius={}", soul.getBlockPos(), packet.detectionRadius());
         });
     }
 

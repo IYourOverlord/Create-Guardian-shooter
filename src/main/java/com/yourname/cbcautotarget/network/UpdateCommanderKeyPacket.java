@@ -11,12 +11,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record UpdateCommanderKeyPacket(BlockPos pos, String allianceKey) implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/UpdateCommanderKey");
 
     public static final Type<UpdateCommanderKeyPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "update_commander_key"));
@@ -44,7 +41,6 @@ public record UpdateCommanderKeyPacket(BlockPos pos, String allianceKey) impleme
             }
 
             if (!(be instanceof CommanderBlockEntity commander)) {
-                LOGGER.warn("[UpdateKey] No CommanderBlockEntity found at {}", packet.pos());
                 return;
             }
 
@@ -52,11 +48,8 @@ public record UpdateCommanderKeyPacket(BlockPos pos, String allianceKey) impleme
             boolean onShip = SableCompat.isAvailable()
                     && SableCompat.getSubLevelForBlock(sp.serverLevel(), packet.pos()) != null;
             if (!onShip && distSq > 64 * 64) {
-                LOGGER.warn("[UpdateKey] Player too far (distSq={}), aborting", distSq);
                 return;
             }
-
-            LOGGER.info("[UpdateKey] Setting allianceKey='{}' on commander at {}", sanitized, packet.pos());
             commander.setAllianceKey(sanitized);
         });
     }

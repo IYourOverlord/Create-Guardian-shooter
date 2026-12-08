@@ -10,12 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record ToggleMachineSoulSubLevelOnlyPacket(BlockPos pos) implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulSubLevelOnly");
 
     public static final Type<ToggleMachineSoulSubLevelOnlyPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "toggle_soul_sublevel_only"));
@@ -32,21 +29,16 @@ public record ToggleMachineSoulSubLevelOnlyPacket(BlockPos pos) implements Custo
     public static void handle(ToggleMachineSoulSubLevelOnlyPacket packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-                LOGGER.warn("[ToggleSubLevelOnly] Player is not ServerPlayer, aborting");
                 return;
             }
 
             BlockEntity be = sp.serverLevel().getBlockEntity(packet.pos());
-            LOGGER.info("[ToggleSubLevelOnly] Main level lookup: {}", be == null ? "null" : be.getClass().getSimpleName());
 
             if (be == null && SableCompat.isAvailable()) {
                 be = SableCompat.findBlockEntityInSubLevels(sp.serverLevel(), packet.pos());
-                LOGGER.info("[ToggleSubLevelOnly] SubLevel lookup result: {}",
-                        be == null ? "null" : be.getClass().getSimpleName() + " at " + be.getBlockPos());
             }
 
             if (!(be instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[ToggleSubLevelOnly] No MachineSoulBlockEntity found at {}", packet.pos());
                 return;
             }
 
@@ -55,16 +47,13 @@ public record ToggleMachineSoulSubLevelOnlyPacket(BlockPos pos) implements Custo
             double distSq = sp.blockPosition().distSqr(packet.pos());
 
             if (!onShip && distSq > 64 * 64) {
-                LOGGER.warn("[ToggleSubLevelOnly] Player too far (distSq={}), aborting", distSq);
                 return;
             }
 
             if (SaveMachineSoulConfigPacket.isSoulLocked(soul, sp)) {
-                LOGGER.warn("[ToggleSubLevelOnly] Block is creativeLocked, player {} denied", sp.getGameProfile().getName());
                 return;
             }
             soul.setRequireSubLevel(!soul.isRequireSubLevel());
-            LOGGER.info("[ToggleSubLevelOnly] pos={} -> {}", packet.pos(), soul.isRequireSubLevel());
         });
     }
 }

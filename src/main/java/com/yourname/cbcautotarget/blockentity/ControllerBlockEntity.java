@@ -46,8 +46,6 @@ import rbasamoyai.createbigcannons.cannons.CannonContraptionProviderBlock;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.AssemblyException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -201,6 +199,9 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     private int confirmTicks           = 0;
     private int losGraceTicks          = 0;
     private int losCheckCounter        = 0;
+    private int targetCheckCounter     = 0;
+    private static final int TARGET_CHECK_INTERVAL = 5;
+    @Nullable private SableCompat.SubLevelEntityEntry<LivingEntity> cachedSubLevelTarget = null;
 
     private static final double AIM_CACHE_POS_THRESHOLD_SQ  = 0.0004;
     private static final double AIM_CACHE_VEL_THRESHOLD_SQ  = 0.001;
@@ -261,8 +262,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     private static final int SUBLEVEL_COMMANDER_CACHE_INTERVAL = 100;
     private List<SableCompat.SubLevelCommanderEntry> subLevelCommanderCache = new ArrayList<>();
     private int subLevelCommanderCacheTimer = 0;
-    private static final Logger LOGGER =
-            LoggerFactory.getLogger("cbc_autotarget/Controller");
 
     private final ItemStackHandler inventory = new ItemStackHandler(INVENTORY_SIZE) {
         @Override protected void onContentsChanged(int slot) { setChanged(); }
@@ -363,26 +362,18 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         if (sl == null) return;
 
         if (currentTargetUUID != null) {
-            Entity e = sl.getEntity(currentTargetUUID);
-            if (e == null && controllerSubLevel != null)
-                e = controllerSubLevel.getLevel().getEntity(currentTargetUUID);
-            if (e == null && currentTargetOnSubLevel && SableCompat.isAvailable()) {
-                int sr = getScanRadius();
-                for (var entry : SableCompat.findLivingEntitiesInAllSubLevels(
-                        sl, tickWorldCenter, sr * 2, LivingEntity.class,
-                        en -> en.getUUID().equals(currentTargetUUID))) {
-                    e = entry.entity();
-                    break;
-                }
-            }
+            Entity e = resolveTargetEntity(sl, tickWorldCenter);
 
             int   r      = getScanRadius();
             ServerLevel main = mainLevel(level);
 
-            boolean hardLost = e == null || !e.isAlive() || !filterData.isAllowed(e)
-                    || (main != null && filterData.isNearAlly(e, main));
-            if (!hardLost) currentTargetInside = !currentTargetOnSubLevel && SableCompat.isAvailable()
-                    && SableCompat.isInsideSubLevel(sl, e);
+            boolean hardLost = e == null || !e.isAlive() || !filterData.isAllowed(e);
+            if (!hardLost && ++targetCheckCounter >= TARGET_CHECK_INTERVAL) {
+                targetCheckCounter = 0;
+                hardLost = filterData.isNearAlly(e, e.level());
+                if (!hardLost) currentTargetInside = !currentTargetOnSubLevel && SableCompat.isAvailable()
+                        && SableCompat.isInsideSubLevel(sl, e);
+            }
             boolean outOfRange = !hardLost && !currentTargetOnSubLevel &&
                     e.distanceToSqr(tickWorldCenter) > (double) r * r;
 
@@ -416,18 +407,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
 
         if (currentTargetUUID != null && commanderTargetPos == null) {
-            Entity e = sl.getEntity(currentTargetUUID);
-            if (e == null && controllerSubLevel != null)
-                e = controllerSubLevel.getLevel().getEntity(currentTargetUUID);
-            if (e == null && currentTargetOnSubLevel && SableCompat.isAvailable()) {
-                int sr = getScanRadius();
-                for (var entry : SableCompat.findLivingEntitiesInAllSubLevels(
-                        sl, tickWorldCenter, sr * 2, LivingEntity.class,
-                        en -> en.getUUID().equals(currentTargetUUID))) {
-                    e = entry.entity();
-                    break;
-                }
-            }
+            Entity e = resolveTargetEntity(sl, tickWorldCenter);
             if (e != null && e.isAlive()) {
                 TargetSnapshot snap = computeTargetSnapshot(sl, e, tickWorldCenter);
                 for (MountState ms : mounts) {
@@ -448,6 +428,31 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 level.sendBlockUpdated(pos, state, state, 3);
             }
         }
+    }
+
+    @Nullable
+    private Entity resolveTargetEntity(ServerLevel sl, Vec3 center) {
+        Entity e = sl.getEntity(currentTargetUUID);
+        if (e == null && controllerSubLevel != null)
+            e = controllerSubLevel.getLevel().getEntity(currentTargetUUID);
+        if (e != null || !currentTargetOnSubLevel || !SableCompat.isAvailable()) return e;
+        var entry = subLevelTarget(sl, center);
+        return entry == null ? null : entry.entity();
+    }
+
+    @Nullable
+    private SableCompat.SubLevelEntityEntry<LivingEntity> subLevelTarget(ServerLevel level, Vec3 center) {
+        var c = cachedSubLevelTarget;
+        if (c != null && c.entity().isAlive() && !c.subLevel().isRemoved()
+                && currentTargetUUID.equals(c.entity().getUUID())) return c;
+        cachedSubLevelTarget = null;
+        for (var entry : SableCompat.findLivingEntitiesInAllSubLevels(
+                level, center, getScanRadius() * 2, LivingEntity.class,
+                en -> en.getUUID().equals(currentTargetUUID))) {
+            cachedSubLevelTarget = entry;
+            break;
+        }
+        return cachedSubLevelTarget;
     }
 
     private void tickYaw(MountState ms) {
@@ -536,6 +541,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         currentTargetUUID    = null;
         currentTargetInside  = false;
         currentTargetOnSubLevel = false;
+        cachedSubLevelTarget = null;
         currentTargetInside = false;
         confirmTicks         = 0;
         losGraceTicks        = 0;
@@ -579,20 +585,14 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         List<LivingEntity> allInBox = mainLevel.getEntitiesOfClass(LivingEntity.class, worldBox, e -> e.isAlive());
         List<Entity> candidates = new ArrayList<>();
         for (LivingEntity e : allInBox) {
-            boolean allowed = filterData.isAllowed(e);
-            boolean nearAlly = allowed && filterData.isNearAlly(e, mainLevel);
-            if (allowed && !nearAlly) candidates.add(e);
-            else LOGGER.debug("[Scan] {} SKIP {} allowed={} nearAlly={} mask={}", worldPosition, e.getClass().getSimpleName(), allowed, nearAlly, Integer.toBinaryString(filterData.getMask()));
-        }
-        if (!allInBox.isEmpty()) {
-            LOGGER.info("[Scan] {} radius={} mask={} inBox={} candidates={}", worldPosition, radius, Integer.toBinaryString(filterData.getMask()), allInBox.size(), candidates.size());
+            if (filterData.isAllowed(e)) candidates.add(e);
         }
 
         List<SableCompat.SubLevelEntityEntry<LivingEntity>> subLevelCandidates = new ArrayList<>();
         if (SableCompat.isAvailable()) {
             subLevelCandidates = SableCompat.findLivingEntitiesInAllSubLevels(
                     mainLevel, worldCenter, radius, LivingEntity.class,
-                    e -> filterData.isAllowed(e) && !filterData.isNearAlly(e, mainLevel));
+                    e -> filterData.isAllowed(e));
         }
 
         Comparator<Entity> byThreatThenDistance = Comparator
@@ -602,21 +602,17 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         candidates.sort(byThreatThenDistance);
 
         int maxChecks = CBCAutoTargetConfig.MAX_RAYCAST_CANDIDATES.get();
-        List<Entity> toCheck = candidates.size() > maxChecks
-                ? candidates.subList(0, maxChecks) : candidates;
 
         Entity chosen = null;
         boolean chosenOnSubLevel = false;
-        for (Entity candidate : toCheck) {
+        int checked = 0;
+        for (Entity candidate : candidates) {
+            if (checked >= maxChecks) break;
+            if (filterData.isNearAlly(candidate, candidate.level())) continue;
+            checked++;
             boolean los = (SableCompat.isAvailable() && SableCompat.isInsideSubLevel(mainLevel, candidate))
                     || checkAnyMountHasLos(candidate, worldCenter, mainLevel);
-            LOGGER.info("[Scan] {} LOS-check {} target={} subLevel={} los={}",
-                    worldPosition, candidate.getClass().getSimpleName(), candidate.position(),
-                    controllerSubLevel != null, los);
             if (los) { chosen = candidate; break; }
-        }
-        if (chosen == null && !toCheck.isEmpty()) {
-            LOGGER.info("[Scan] {} no candidate passed LOS out of {} checked", worldPosition, toCheck.size());
         }
 
         if (chosen == null && !subLevelCandidates.isEmpty()) {
@@ -624,9 +620,9 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                     .comparingInt((SableCompat.SubLevelEntityEntry<LivingEntity> e) ->
                             filterData.isPriorityThreat(e.entity()) ? 0 : 1)
                     .thenComparingDouble(e -> e.worldPos().distanceToSqr(worldCenter)));
-            int subChecks = Math.min(subLevelCandidates.size(), maxChecks);
-            for (int i = 0; i < subChecks; i++) {
-                chosen = subLevelCandidates.get(i).entity();
+            for (var entry : subLevelCandidates) {
+                if (filterData.isNearAlly(entry.entity(), entry.entity().level())) continue;
+                chosen = entry.entity();
                 chosenOnSubLevel = true;
                 break;
             }
@@ -663,7 +659,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
             boolean hardLost = prevEntity == null || !prevEntity.isAlive()
                     || !filterData.isAllowed(prevEntity)
-                    || filterData.isNearAlly(prevEntity, mainLevel);
+                    || filterData.isNearAlly(prevEntity, prevEntity.level());
 
             if (!hardLost && ++losGraceTicks <= LOS_GRACE_TICKS_MAX) {
                 return;
@@ -746,14 +742,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         Vec3 rawTarget = target.position();
         if (currentTargetOnSubLevel && SableCompat.isAvailable()) {
             ServerLevel ml = mainLevel(level);
-            if (ml != null) {
-                for (var _entry : SableCompat.findLivingEntitiesInAllSubLevels(
-                        ml, approxMuzzle, getScanRadius() * 2, LivingEntity.class,
-                        _e -> _e.getUUID().equals(currentTargetUUID))) {
-                    rawTarget = _entry.worldPos();
-                    break;
-                }
-            }
+            var _entry = ml == null ? null : subLevelTarget(ml, approxMuzzle);
+            if (_entry != null) rawTarget = SableCompat.toWorldPos(_entry.subLevel(), _entry.entity().position());
         }
         double aimY    = rawTarget.y + target.getBbHeight() * 0.2;
         Vec3 targetPos = new Vec3(rawTarget.x, aimY, rawTarget.z);
@@ -764,15 +754,11 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             Vec3 rawLocalVel = target.getDeltaMovement();
             targetVel = rawLocalVel;
             ServerLevel ml = mainLevel(level);
-            if (ml != null) {
-                for (var _entry : SableCompat.findLivingEntitiesInAllSubLevels(
-                        ml, approxMuzzle, getScanRadius() * 2, LivingEntity.class,
-                        _e -> _e.getUUID().equals(currentTargetUUID))) {
-                    Vec3 shipVel = SableCompat.getShipVelocity(_entry.subLevel());
-                    Vec3 wVel    = SableCompat.toWorldVelocity(_entry.subLevel(), rawLocalVel);
-                    targetVel = wVel.add(shipVel);
-                    break;
-                }
+            var _entry = ml == null ? null : subLevelTarget(ml, approxMuzzle);
+            if (_entry != null) {
+                Vec3 shipVel = SableCompat.getShipVelocity(_entry.subLevel());
+                Vec3 wVel    = SableCompat.toWorldVelocity(_entry.subLevel(), rawLocalVel);
+                targetVel = wVel.add(shipVel);
             }
         } else {
             targetVel = updateSmoothedTargetVelocity(target, targetPos);
@@ -813,7 +799,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                     : targetPos;
             float depLimit = worldMaxDepression(ms, sgn);
             float eleLimit = worldMaxElevation(ms, sgn);
-            LOGGER.debug("[PitchLimits] pos={} maxDepression={} maxElevation={}", worldPosition, depLimit, eleLimit);
             ms.entityAimCache       = BallisticSolver.solve(muzzle, traverseAdjustedTarget, relVel,
                     CBCAutoTargetConfig.MUZZLE_SPEED_BLOCKS_PER_TICK.get(),
                     CBCAutoTargetConfig.DEFAULT_GRAVITY.get(),
@@ -853,29 +838,13 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         if (ms.fireCooldown > 0) ms.fireCooldown--;
         ms.alignedTicks = (yawOk && pitchOk) ? ms.alignedTicks + 1 : 0;
 
-        LOGGER.debug("[AimGate] entity pos={} wantedYaw={} curYaw={} yawDiff={} yawTol={} yawOk={} yawUnreachable={} " +
-                        "wantedPitch={} curPitch={} pitchDiff={} pitchTol={} pitchOk={} alignedTicks={} " +
-                        "fireCooldown={} confirmTicks={}",
-                worldPosition, wantedYaw, c.yaw, angleDiff(wantedYaw, c.yaw),
-                BallisticSolver.YAW_TOLERANCE + yawTolExtra, yawOk, yawClamp.unreachable(),
-                wantedPitch, currentPitch, wantedPitch - currentPitch,
-                BallisticSolver.PITCH_TOLERANCE + pitchTolExtra, pitchOk,
-                ms.alignedTicks, ms.fireCooldown, confirmTicks);
-
         if (yawOk && pitchOk && ms.alignedTicks >= REQUIRED_ALIGNED_TICKS
                 && ms.fireCooldown == 0 && confirmTicks >= 1) {
             Entity check = level.getEntity(currentTargetUUID);
             if (check == null && currentTargetOnSubLevel && SableCompat.isAvailable()) {
                 ServerLevel ml = mainLevel(level);
-                if (ml != null) {
-                    int r = getScanRadius();
-                    for (var entry : SableCompat.findLivingEntitiesInAllSubLevels(
-                            ml, muzzleWorldPos, r * 2, LivingEntity.class,
-                            e -> e.getUUID().equals(currentTargetUUID))) {
-                        check = entry.entity();
-                        break;
-                    }
-                }
+                var entry = ml == null ? null : subLevelTarget(ml, muzzleWorldPos);
+                if (entry != null) check = entry.entity();
             }
             boolean fireLos;
             if (currentTargetOnSubLevel || currentTargetInside) {
@@ -898,7 +867,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    private static final Logger LOGGER_AIM_CMD = LoggerFactory.getLogger("cbc_autotarget/AimAtCommander");
 
     private void aimAndFireAtCommander(ServerLevel level, MountState ms) {
         if (commanderTargetPos == null) return;
@@ -922,12 +890,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 be = closest.commander();
                 commanderTargetPos = BlockPos.containing(closest.worldPos());
             }
-            LOGGER_AIM_CMD.info("[AimAtCommander] pos={} lastKnownWorldPos={} fallbackRadius={} candidatesFound={} resolved={}",
-                    worldPosition, worldPos, fallbackRadius, candidates.size(), be != null ? be.getClass().getSimpleName() : "null");
         }
         if (!(be instanceof CommanderBlockEntity targetCmd)) {
-            LOGGER_AIM_CMD.warn("[AimAtCommander] pos={} LOST TARGET — commanderTargetPos={} could not be resolved to a CommanderBlockEntity, clearing target",
-                    worldPosition, commanderTargetPos);
             commanderTargetPos = null; return;
         }
 
@@ -966,7 +930,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             ms.cmdAimCacheMuzzle = muzzle;
             ms.cmdAimCacheTarget = targetPos;
             ms.cmdAimCacheAge    = 0;
-            LOGGER.debug("[AimCache] commander recalc at {}", worldPosition);
         }
         double[] aim = ms.cmdAimCache;
 
@@ -1222,7 +1185,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 if (!mountedCannon.assemble(level, assemblyPos)) continue;
             } catch (AssemblyException e) {
                 lastAssemblyException = e;
-                LOGGER.debug("[assemble] dir={} failed at {}: {}", dir, assemblyPos, e.getMessage());
                 continue;
             }
 
@@ -1269,9 +1231,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
                 if (level instanceof ServerLevel serverLevel && controllerStateBackup != null
                         && !level.getBlockState(worldPosition).is(controllerStateBackup.getBlock())) {
-                    LOGGER.warn("[disassembleCannon] Controller block at {} was overwritten by contraption disassembly " +
-                                    "(now {}), restoring it to prevent data/block loss.",
-                            worldPosition, level.getBlockState(worldPosition));
                     serverLevel.setBlock(worldPosition, controllerStateBackup, 3);
                     BlockEntity restoredBe = serverLevel.getBlockEntity(worldPosition);
                     if (restoredBe instanceof ControllerBlockEntity restoredController
@@ -1368,8 +1327,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
     public void setActive(boolean newActive) {
         if (active == newActive) return;
-        LOGGER.debug("[setActive] {} -> {} at {} (level={})", active, newActive, worldPosition,
-                level == null ? "null" : level.getClass().getSimpleName());
         active = newActive;
         if (level == null || level.isClientSide) return;
         if (level instanceof ServerLevel) {
@@ -1456,8 +1413,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             if (level instanceof ServerLevel sl) {
                 controllerSubLevel = SableCompat.getSubLevelForBlock(sl, worldPosition);
                 subLevelCacheTimer = 0;
-                LOGGER.debug("[onLoad] Pre-cached SubLevel={} at {}",
-                        controllerSubLevel == null ? "null" : "present", worldPosition);
 
                 if (active) {
                     int iv   = CBCAutoTargetConfig.SCAN_INTERVAL_TICKS.get();
@@ -1468,8 +1423,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                     int transferHash = (worldPosition.getX() * 19349663) ^ (worldPosition.getY() * 83492791)
                             ^ (worldPosition.getZ() * 73856093);
                     transferTickCounter = Math.abs(transferHash % TRANSFER_INTERVAL);
-
-                    LOGGER.debug("[onLoad] Restored active state at {}", worldPosition);
                 }
             }
         }
@@ -1534,8 +1487,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     public void applyFromCommander(TargetFilterData cf, boolean activate, BlockPos srcCommanderPos, @Nullable UUID srcCommanderUUID) {
         if (activate) {
             if (ownerCommanderUUID != null && !ownerCommanderUUID.equals(srcCommanderUUID)) {
-                LOGGER.info("[applyFromCommander] IGNORED activate from {} (owner={}), already owned at {}",
-                        srcCommanderUUID, ownerCommanderUUID, worldPosition);
                 return;
             }
             ownerCommanderUUID = srcCommanderUUID;
@@ -1543,19 +1494,13 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             filterData.setWhitelistEnabled(cf.isWhitelistEnabled());
             filterData.replaceWhitelist(new ArrayList<>(cf.getWhitelist()));
             this.commanderPos = srcCommanderPos;
-            LOGGER.info("[applyFromCommander] APPLY activate={} active={} mountCount={} owner={} newMask={} at {}",
-                    activate, active, mounts.size(), ownerCommanderUUID, Integer.toBinaryString(filterData.getMask()), worldPosition);
             if (SableCompat.isAvailable() && level instanceof ServerLevel sl) {
                 controllerSubLevel = SableCompat.getSubLevelForBlock(sl, worldPosition);
                 subLevelCacheTimer = 0;
-                LOGGER.debug("[applyFromCommander] refreshed controllerSubLevel={} at {}",
-                        controllerSubLevel == null ? "null" : "present", worldPosition);
             }
             if (!active) setActive(true);
         } else {
             if (ownerCommanderUUID != null && !ownerCommanderUUID.equals(srcCommanderUUID)) {
-                LOGGER.info("[applyFromCommander] IGNORED deactivate from {} (owner={}), not our commander at {}",
-                        srcCommanderUUID, ownerCommanderUUID, worldPosition);
                 return;
             }
             filterData.setMask(cf.getMask());
@@ -1563,8 +1508,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             filterData.replaceWhitelist(new ArrayList<>(cf.getWhitelist()));
             this.commanderPos = srcCommanderPos;
             ownerCommanderUUID = null;
-            LOGGER.info("[applyFromCommander] deactivate accepted from {} at {}",
-                    srcCommanderUUID, worldPosition);
             setActive(false);
         }
         setChanged();

@@ -19,15 +19,12 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTargetMenu> {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/TargetScreen");
 
     private static final int HINT_Y        = SAVE_BOTTOM + 2;
     private static final int HINT_RESERVED_H = 42;
@@ -96,8 +93,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         super(menu, inv, title, Tab.TARGET, menu.blockPos, GUI_H_TARGET);
         this.targetPlayers = menu.isTargetPlayers();
         this.localMask     = menu.getPlayerFilterData().getMask();
-        LOGGER.info("[TargetScreen] CONSTRUCTED pos={} initialLocalMask={} targetPlayers={} (read from menu.getPlayerFilterData())",
-                menu.blockPos, this.localMask, this.targetPlayers);
     }
 
     @Override protected int getInvYBase() {
@@ -120,8 +115,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         int oldMask = this.localMask;
         this.localMask = mask;
         menu.getPlayerFilterData().setMask(mask);
-        LOGGER.info("[TargetScreen] applyMaskSync pos={} oldLocalMask={} newLocalMask={} filterMode={} -> {}",
-                blockPos, oldMask, mask, filterMode, filterMode ? "rebuilding widgets" : "widgets NOT rebuilt (filterMode=false)");
         if (filterMode) rebuildWidgetsForMode();
     }
 
@@ -132,15 +125,11 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
 
     private void enterFilterMode() {
         filterMode = true;
-        LOGGER.info("[TargetScreen] enterFilterMode pos={} localMask={} (menu.mask={})",
-                blockPos, localMask, menu.getPlayerFilterData().getMask());
         rebuildWidgetsForMode();
     }
 
     private void exitFilterMode() {
         filterMode = false;
-        LOGGER.info("[TargetScreen] exitFilterMode pos={} localMask={} (menu.mask={})",
-                blockPos, localMask, menu.getPlayerFilterData().getMask());
         rebuildWidgetsForMode();
     }
 
@@ -157,9 +146,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
 
         if (!filterMode) return;
 
-        LOGGER.info("[TargetScreen] init() building filterMode checkboxes pos={} localMask={} (menu.mask={})",
-                blockPos, localMask, menu.getPlayerFilterData().getMask());
-
         int lx = leftPos, ty = topPos;
         int y0 = ty + CONTENT_TOP + 4;
 
@@ -174,7 +160,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
             addRenderableWidget(cb);
             checkboxes.add(cb);
             categories.add(cat);
-            LOGGER.info("[TargetScreen] init() checkbox[{}]={} selected={}", i, cat, selected);
         }
 
         int wlBtnY = y0 + CATEGORIES.length * CHECK_STEP + 4;
@@ -340,8 +325,6 @@ public class MachineSoulTargetScreen extends BaseMachineSoulScreen<MachineSoulTa
         if (enabled) localMask |=  cat.mask();
         else         localMask &= ~cat.mask();
         menu.getPlayerFilterData().setMask(localMask);
-        LOGGER.info("[TargetScreen] CHECKBOX TOGGLED pos={} category={} enabled={} maskBefore={} maskAfter={} -> sending UpdateMachineSoulPlayerFilterPacket.setMask",
-                blockPos, cat, enabled, maskBefore, localMask);
         PacketDistributor.sendToServer(UpdateMachineSoulPlayerFilterPacket.setMask(blockPos, localMask));
         updateWhitelistBtn();
     }

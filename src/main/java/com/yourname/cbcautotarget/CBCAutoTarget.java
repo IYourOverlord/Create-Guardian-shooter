@@ -1,6 +1,5 @@
 package com.yourname.cbcautotarget;
 
-import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.blockentity.CommanderBlockEntity;
 import com.yourname.cbcautotarget.blockentity.ControllerBlockEntity;
 import com.yourname.cbcautotarget.blockentity.MachineSoulBlockEntity;
@@ -11,12 +10,10 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import org.slf4j.Logger;
 
 @Mod(CBCAutoTarget.MOD_ID)
 public class CBCAutoTarget {
     public static final String MOD_ID = "cbc_autotarget";
-    public static final Logger LOGGER = LogUtils.getLogger();
 
     public CBCAutoTarget(IEventBus modEventBus, ModContainer modContainer) {
         ModBlocks.BLOCKS.register(modEventBus);
@@ -36,11 +33,6 @@ public class CBCAutoTarget {
                     if (!(be instanceof CommanderBlockEntity cbe)) return;
                     cbe.getFilterData().saveToNBT(tag);
                     tag.putString("AllianceKey", cbe.getAllianceKey());
-                    CBCAutoTarget.LOGGER.debug(
-                            "[SafeNbtWriter/Commander] Writing mask={} allianceKey='{}' at {}",
-                            Integer.toBinaryString(cbe.getFilterData().getMask()),
-                            cbe.getAllianceKey(),
-                            be.getBlockPos());
                 }
         );
         SafeNbtWriterRegistry.REGISTRY.register(

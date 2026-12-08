@@ -11,12 +11,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record ToggleMachineSoulCreativeLockPacket(BlockPos pos) implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulCreativeLock");
 
     public static final Type<ToggleMachineSoulCreativeLockPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "toggle_soul_creative_lock"));
@@ -33,12 +30,10 @@ public record ToggleMachineSoulCreativeLockPacket(BlockPos pos) implements Custo
     public static void handle(ToggleMachineSoulCreativeLockPacket packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-                LOGGER.warn("[ToggleCreativeLock] Player is not ServerPlayer, aborting");
                 return;
             }
 
             if (sp.gameMode.getGameModeForPlayer() != GameType.CREATIVE) {
-                LOGGER.warn("[ToggleCreativeLock] Player {} is not in CREATIVE mode, denied", sp.getGameProfile().getName());
                 return;
             }
 
@@ -48,7 +43,6 @@ public record ToggleMachineSoulCreativeLockPacket(BlockPos pos) implements Custo
             }
 
             if (!(be instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[ToggleCreativeLock] No MachineSoulBlockEntity found at {}", packet.pos());
                 return;
             }
 
@@ -56,12 +50,10 @@ public record ToggleMachineSoulCreativeLockPacket(BlockPos pos) implements Custo
                     && SableCompat.getSubLevelForBlock(sp.serverLevel(), packet.pos()) != null;
             double distSq = sp.blockPosition().distSqr(packet.pos());
             if (!onShip && distSq > 64 * 64) {
-                LOGGER.warn("[ToggleCreativeLock] Player too far (distSq={}), aborting", distSq);
                 return;
             }
 
             soul.setCreativeLocked(!soul.isCreativeLocked());
-            LOGGER.info("[ToggleCreativeLock] pos={} -> {}", packet.pos(), soul.isCreativeLocked());
         });
     }
 }

@@ -11,13 +11,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record SetFireFrequencyPacket(BlockPos pos, int frequency)
         implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/SetFireFrequency");
 
     public static final Type<SetFireFrequencyPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "set_fire_frequency"));
@@ -43,7 +40,6 @@ public record SetFireFrequencyPacket(BlockPos pos, int frequency)
             }
 
             if (!(be instanceof ControllerBlockEntity controller)) {
-                LOGGER.warn("[SetFireFrequency] No ControllerBlockEntity at {}", packet.pos());
                 return;
             }
 
@@ -51,12 +47,10 @@ public record SetFireFrequencyPacket(BlockPos pos, int frequency)
             boolean isSablePlot = Math.abs(packet.pos().getX()) > 1_000_000
                     || Math.abs(packet.pos().getZ()) > 1_000_000;
             if (!isSablePlot && distSq > 64 * 64) {
-                LOGGER.warn("[SetFireFrequency] Player too far, aborting");
                 return;
             }
 
             controller.setFireFrequency(packet.frequency());
-            LOGGER.debug("[SetFireFrequency] frequency={} at {}", packet.frequency(), packet.pos());
         });
     }
 }

@@ -51,8 +51,6 @@ import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.function.DoubleUnaryOperator;
@@ -61,7 +59,6 @@ import javax.annotation.Nullable;
 
 public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider, BlockEntitySubLevelActor {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(MachineSoulBlockEntity.class);
 
     public enum CommandRole {
         MOVE_FORWARD,
@@ -189,7 +186,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private final Vector3d gyroLastAppliedImpulseLocal = new Vector3d();
     private final Vector3d gyroFilteredDisturbanceLocal = new Vector3d();
     private boolean gyroHasObservedTick = false;
-    private long gyroLastLogMs = 0L;
 
     private static final double GYRO_EPS = 1e-6;
     private static final double GYRO_OMEGA_TARGET = 2.0;
@@ -287,19 +283,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         slot.freq1 = freq1.copy();
         deactivateSignal(role);
         setChanged();
-        LOGGER.info("[MachineSoul] assignSlot pos={} role={} freq0={} freq1={} | levelClass={}",
-                worldPosition, role,
-                freq0.isEmpty() ? "EMPTY" : freq0.getItem().toString(),
-                freq1.isEmpty() ? "EMPTY" : freq1.getItem().toString(),
-                level != null ? level.getClass().getSimpleName() : "null");
         if (level != null && !level.isClientSide) {
-            LOGGER.info("[MachineSoul] assignSlot sendBlockUpdated → pos={}", worldPosition);
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-        } else {
-            LOGGER.warn("[MachineSoul] assignSlot: sendBlockUpdated SKIPPED pos={} level={} isClient={}",
-                    worldPosition,
-                    level == null ? "null" : level.getClass().getSimpleName(),
-                    level != null && level.isClientSide);
         }
     }
 
@@ -356,7 +341,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         slot.freq1 = ItemStack.EMPTY;
         deactivateSignal(role);
         setChanged();
-        LOGGER.info("[MachineSoul] clearSlot pos={} role={}", worldPosition, role);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
@@ -370,7 +354,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         this.targetSearchActive = active;
         if (!active) deactivateAll();
         setChanged();
-        LOGGER.info("[MachineSoul] setTargetSearchActive pos={} -> {}", worldPosition, active);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
@@ -381,7 +364,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     public void setGyroStabilizationActive(boolean active) {
         this.gyroStabilizationActive = active;
         setChanged();
-        LOGGER.info("[MachineSoul] setGyroStabilizationActive pos={} -> {}", worldPosition, active);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
@@ -406,7 +388,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     public void setCreativeLocked(boolean locked) {
         this.creativeLocked = locked;
         setChanged();
-        LOGGER.info("[MachineSoul] setCreativeLocked pos={} -> {}", worldPosition, locked);
         if (level instanceof ServerLevel sl) HiddenSynaxisSync.set(sl, worldPosition, locked);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -418,7 +399,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     public void setRequireSubLevel(boolean require) {
         this.requireSubLevel = require;
         setChanged();
-        LOGGER.info("[MachineSoul] setRequireSubLevel pos={} -> {}", worldPosition, require);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
@@ -430,7 +410,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         this.targetPlayers = enabled;
         if (!enabled) deactivateAll();
         setChanged();
-        LOGGER.info("[MachineSoul] setTargetPlayers pos={} -> {}", worldPosition, enabled);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
@@ -647,19 +626,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         gyroLastAppliedImpulseLocal.set(restoringImpulseLocal);
         gyroHasObservedTick = true;
 
-        double tiltError = tilt;
-        gyroDebugLog(() -> String.format(Locale.ROOT,
-                "tilt=%.4f yawRate=%.4f inertia=%.3f kp=%.3f kd=%.3f impulse=(%.4f,%.4f,%.4f) disturbance=(%.4f,%.4f,%.4f)",
-                tiltError, yawRate, inertia, kp, kd,
-                restoringImpulseLocal.x, restoringImpulseLocal.y, restoringImpulseLocal.z,
-                gyroFilteredDisturbanceLocal.x, gyroFilteredDisturbanceLocal.y, gyroFilteredDisturbanceLocal.z));
-    }
-
-    private void gyroDebugLog(java.util.function.Supplier<String> message) {
-        long now = System.currentTimeMillis();
-        if (now - gyroLastLogMs < 1000L) return;
-        gyroLastLogMs = now;
-        LOGGER.info("[MachineSoul][gyro] pos={} {}", worldPosition, message.get());
     }
 
     private ServerLevel getPlayerSearchLevel(ServerLevel sl) {
@@ -734,11 +700,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             List<CommanderBlockEntity.CommanderHit> nearbyCommanders =
                     CommanderBlockEntity.findCommandersInRadius(searchLevel, pos, worldCenter, (int) Math.ceil(r), null);
             if (!nearbyCommanders.isEmpty()) {
-                LOGGER.info("[MachineSoul] doScan pos={} findCommandersInRadius found {} commander(s) total (before friendly-filter): [{}]",
-                        worldPosition, nearbyCommanders.size(),
-                        nearbyCommanders.stream()
-                                .map(h -> h.commander.getBlockPos() + " allianceKey='" + h.commander.getAllianceKey() + "' worldPos=" + h.worldPos)
-                                .reduce((a, b) -> a + ", " + b).orElse(""));
                 hostileCommanders = new ArrayList<>();
                 for (CommanderBlockEntity.CommanderHit hit : nearbyCommanders) {
                     if (commanderFilterData.isFriendly(hit.commander.getAllianceKey())) continue;
@@ -746,8 +707,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
                     if (dist <= r) hostileCommanders.add(hit);
                 }
                 if (followMode && !hostileCommanders.isEmpty()) {
-                    LOGGER.info("[MachineSoul] doScan pos={} hostile commander detected during FOLLOW -> interrupting follow, switching to combat",
-                            worldPosition);
                     followMode = false;
                     players = List.of();
                 }
@@ -768,13 +727,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         }
 
         if (!hostileMobs.isEmpty()) {
-            LOGGER.info("[MachineSoul] doScan pos={} found {} hostile mob(s): [{}]",
-                    worldPosition, hostileMobs.size(),
-                    hostileMobs.stream().map(m -> m.getType().toString() + "@" + m.blockPosition())
-                            .reduce((a, b) -> a + ", " + b).orElse(""));
             if (followMode) {
-                LOGGER.info("[MachineSoul] doScan pos={} hostile mob detected during FOLLOW -> interrupting follow, switching to combat",
-                        worldPosition);
                 followMode = false;
                 players = List.of();
             }
@@ -813,22 +766,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             pickedTarget = nearestPassiveMob;
         } else {
             pickedTarget = null;
-        }
-
-        if (!hostileCommanders.isEmpty() || !hostileMobs.isEmpty() || nearestPlayer != null || nearestPassiveMob != null) {
-            LOGGER.info("[MachineSoul] doScan TARGET SELECT pos={} hostileCommandersFound={} hostileMobsFound={} passiveMobsFound={} nearestPlayer={} playerDistSq={} nearestCommanderWorldPos={} commanderDistSq={} nearestHostileMob={} hostileMobDistSq={} -> picking {}",
-                    worldPosition, hostileCommanders.size(), hostileMobs.size(), passiveMobs.size(),
-                    nearestPlayer != null ? nearestPlayer.getGameProfile().getName() : "none",
-                    playerDistSq == Double.MAX_VALUE ? "N/A" : String.format("%.1f", playerDistSq),
-                    nearestCommander != null ? nearestCommander.worldPos : "N/A",
-                    commanderDistSq == Double.MAX_VALUE ? "N/A" : String.format("%.1f", commanderDistSq),
-                    nearestHostileMob != null ? nearestHostileMob.getType().toString() : "none",
-                    hostileMobDistSq == Double.MAX_VALUE ? "N/A" : String.format("%.1f", hostileMobDistSq),
-                    pickedTarget == null ? "NONE"
-                            : pickedTarget instanceof CommanderBlockEntity.CommanderHit ? "COMMANDER (priority)"
-                            : pickedTarget == nearestHostileMob ? "HOSTILE_MOB"
-                            : pickedTarget == nearestPlayer ? "PLAYER"
-                            : "PASSIVE_MOB");
         }
 
         final Vec3 toTarget;
@@ -948,16 +885,11 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             double wpDist = Math.hypot(wp.x - center.x, wp.z - center.z);
             double wpYaw = Math.toDegrees(Math.atan2(-(wp.x - center.x), wp.z - center.z));
             boolean ok = run.applyAsDouble(facingYaw) >= Math.min(need, wpDist);
-            LOGGER.info("[MachineSoul][steer] pos={} PLAN hDist={} wps={} wpYawErr={} forwardOk={}",
-                    worldPosition, String.format("%.1f", hDist), path.size(), String.format("%.0f", wrapDeg(wpYaw - facingYaw)), ok);
             return new Steer(wrapDeg(wpYaw - targetYaw), ok, true, false);
         }
         HeadingPicker.Pick pick = HeadingPicker.pick(run, targetYaw, max, dodgeSign);
         if (pick.offsetDeg() != 0) dodgeSign = pick.offsetDeg() > 0 ? 1 : -1;
         boolean forwardOk = pick.run() >= need && run.applyAsDouble(facingYaw) >= need;
-        LOGGER.info("[MachineSoul][steer] pos={} PICK hDist={} offset={} pickRun={} need={} forwardOk={}",
-                worldPosition, String.format("%.1f", hDist), pick.offsetDeg(), String.format("%.1f", pick.run()),
-                String.format("%.1f", need), forwardOk);
         return new Steer(pick.offsetDeg(), forwardOk, false, false);
     }
 
@@ -1227,8 +1159,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private HolderLookup.Provider schematicBackupRegistries = null;
 
     public void writeSafeNbt(CompoundTag tag, HolderLookup.Provider registries) {
-        LOGGER.info("[MachineSoul] writeSafeNbt CALLED pos={} | slotsBefore={} backupHeld={}",
-                worldPosition, describeSlots(), schematicBackup != null);
         saveSlotsToTag(tag, registries);
         tag.putInt("DetectionRadius", detectionRadius);
         tag.putInt("KeepDistance", keepDistance);
@@ -1255,7 +1185,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         }
         schematicBackup = null;
         schematicBackupRegistries = null;
-        LOGGER.info("[MachineSoul] writeSafeNbt DONE pos={} | tagKeys={}", worldPosition, tag.getAllKeys());
     }
 
     private void saveSlotsToTag(CompoundTag tag, HolderLookup.Provider registries) {
@@ -1304,7 +1233,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
                 try {
                     role = CommandRole.valueOf(roleName);
                 } catch (IllegalArgumentException e) {
-                    LOGGER.warn("[MachineSoul] Unknown CommandRole '{}' in NBT — skipped", roleName);
                     continue;
                 }
                 CommandSlot slot = CommandSlot.load(entry, registries);
@@ -1343,17 +1271,12 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             commanderFilterData.saveToNBT(cf);
             tag.put("CommanderFilter", cf);
         }
-        LOGGER.info("[MachineSoul] saveAdditional pos={} slots=[{}] radius={} searchActive={} targetPlayers={} filterMask={}",
-                worldPosition, describeSlots(), detectionRadius, targetSearchActive, targetPlayers, playerFilterData.getMask());
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         boolean hasSlots = tag.contains("CommandSlots", Tag.TAG_LIST);
-        LOGGER.info("[MachineSoul] loadAdditional pos={} hasCommandSlots={} tagKeys={} backupHeld={} | caller={}",
-                worldPosition, hasSlots, tag.getAllKeys(), schematicBackup != null,
-                callerClassName());
         if (hasSlots) {
             loadSlotsFromTag(tag, registries);
             if (tag.contains("DetectionRadius")) {
@@ -1390,12 +1313,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             }
             schematicBackup = tag.copy();
             schematicBackupRegistries = registries;
-            LOGGER.info("[MachineSoul] loadAdditional → REAL DATA path pos={} slots=[{}] radius={} searchActive={} targetPlayers={} filterMask={} hadPlayerFilterTag={}",
-                    worldPosition, describeSlots(), detectionRadius, targetSearchActive, targetPlayers,
-                    playerFilterData.getMask(), tag.contains("PlayerFilter", Tag.TAG_COMPOUND));
         } else if (schematicBackup != null) {
-            LOGGER.info("[MachineSoul] loadAdditional → BACKUP RESTORE path pos={} backupSlots=[{}]",
-                    worldPosition, describeSlotsFromTag(schematicBackup, registries));
             loadSlotsFromTag(schematicBackup, schematicBackupRegistries);
             if (schematicBackup.contains("DetectionRadius")) {
                 detectionRadius = schematicBackup.getInt("DetectionRadius");
@@ -1429,11 +1347,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             if (schematicBackup.contains("CommanderFilter", Tag.TAG_COMPOUND)) {
                 commanderFilterData.loadFromNBT(schematicBackup.getCompound("CommanderFilter"));
             }
-            LOGGER.info("[MachineSoul] loadAdditional → BACKUP RESTORE done pos={} slots=[{}] searchActive={} targetPlayers={} filterMask={}",
-                    worldPosition, describeSlots(), targetSearchActive, targetPlayers, playerFilterData.getMask());
-        } else {
-            LOGGER.warn("[MachineSoul] loadAdditional → NO DATA, NO BACKUP pos={} — slots remain as-is: [{}]",
-                    worldPosition, describeSlots());
         }
     }
 
@@ -1473,8 +1386,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             commanderFilterData.saveToNBT(cf);
             tag.put("CommanderFilter", cf);
         }
-        LOGGER.info("[MachineSoul] getUpdateTag pos={} slots=[{}] filterMask={} whitelistMode={}",
-                worldPosition, describeSlots(), playerFilterData.getMask(), whitelistMode);
         return tag;
     }
 
@@ -1487,9 +1398,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
         boolean hasSlots = tag.contains("CommandSlots", Tag.TAG_LIST);
-        LOGGER.info("[MachineSoul] handleUpdateTag pos={} hasCommandSlots={} tagKeys={} backupHeld={} | caller={}",
-                worldPosition, hasSlots, tag.getAllKeys(), schematicBackup != null,
-                callerClassName());
         if (tag.contains("CommandSlots", Tag.TAG_LIST)) {
             loadSlotsFromTag(tag, registries);
             if (tag.contains("DetectionRadius")) {
@@ -1526,48 +1434,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             }
             schematicBackup = tag.copy();
             schematicBackupRegistries = registries;
-            LOGGER.info("[MachineSoul] handleUpdateTag → SLOTS LOADED pos={} slots=[{}] searchActive={} targetPlayers={} filterMask={} hadPlayerFilterTag={}",
-                    worldPosition, describeSlots(), targetSearchActive, targetPlayers,
-                    playerFilterData.getMask(), tag.contains("PlayerFilter", Tag.TAG_COMPOUND));
-        } else {
-            LOGGER.warn("[MachineSoul] handleUpdateTag → SKIPPED (no CommandSlots) pos={} slots unchanged=[{}] "
-                            + "tagHadPlayerFilter={} (IGNORED because CommandSlots missing) currentFilterMask={}",
-                    worldPosition, describeSlots(),
-                    tag.contains("PlayerFilter", Tag.TAG_COMPOUND), playerFilterData.getMask());
         }
-    }
-
-    private String describeSlots() {
-        StringBuilder sb = new StringBuilder();
-        for (CommandRole role : CommandRole.values()) {
-            CommandSlot s = slots.get(role);
-            if (sb.length() > 0) sb.append(", ");
-            sb.append(role.name()).append(":[");
-            sb.append(s.freq0.isEmpty() ? "EMPTY" : s.freq0.getItem().toString());
-            sb.append("+");
-            sb.append(s.freq1.isEmpty() ? "EMPTY" : s.freq1.getItem().toString());
-            sb.append("]");
-        }
-        return sb.toString();
-    }
-
-    private String describeSlotsFromTag(CompoundTag tag, HolderLookup.Provider registries) {
-        if (!tag.contains("CommandSlots", Tag.TAG_LIST)) return "<no CommandSlots in tag>";
-        StringBuilder sb = new StringBuilder();
-        ListTag list = tag.getList("CommandSlots", Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size(); i++) {
-            CompoundTag entry = list.getCompound(i);
-            String role = entry.getString("Role");
-            ItemStack f0 = ItemStack.parseOptional(registries, entry.getCompound("Freq0"));
-            ItemStack f1 = ItemStack.parseOptional(registries, entry.getCompound("Freq1"));
-            if (sb.length() > 0) sb.append(", ");
-            sb.append(role).append(":[");
-            sb.append(f0.isEmpty() ? "EMPTY" : f0.getItem().toString());
-            sb.append("+");
-            sb.append(f1.isEmpty() ? "EMPTY" : f1.getItem().toString());
-            sb.append("]");
-        }
-        return sb.toString();
     }
 
     private static String callerClassName() {

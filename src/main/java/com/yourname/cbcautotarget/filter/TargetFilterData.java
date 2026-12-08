@@ -18,8 +18,6 @@ import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
@@ -29,7 +27,6 @@ import java.util.UUID;
 
 public class TargetFilterData {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/TargetFilterData");
 
     private static final String NBT_MASK       = "FilterMask";
     private static final String NBT_WL_ENABLED = "WhitelistEnabled";
@@ -160,8 +157,6 @@ public class TargetFilterData {
         ListTag list = new ListTag();
         for (String n : playerWhitelist) list.add(StringTag.valueOf(n));
         tag.put(NBT_WL_LIST, list);
-        LOGGER.info("[TargetFilterData] saveToNBT this={} mask={} whitelistEnabled={} whitelistSize={}",
-                System.identityHashCode(this), mask, whitelistEnabled, playerWhitelist.size());
     }
 
     public void loadFromNBT(CompoundTag tag) {
@@ -179,10 +174,6 @@ public class TargetFilterData {
                 if (!n.isEmpty()) playerWhitelist.add(n);
             }
         }
-        LOGGER.info("[TargetFilterData] loadFromNBT this={} hadMaskKey={} rawMaskInTag={} maskBefore={} maskAfter={} whitelistEnabled={} whitelistSize={}",
-                System.identityHashCode(this), hadMaskKey,
-                hadMaskKey ? tag.getInt(NBT_MASK) : -1,
-                maskBefore, mask, whitelistEnabled, playerWhitelist.size());
     }
     public boolean isPriorityThreat(Entity entity) {
         return entity instanceof Monster

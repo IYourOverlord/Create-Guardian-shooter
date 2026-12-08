@@ -10,12 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record ToggleMachineSoulSynaxisDestroyPacket(BlockPos pos) implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulSynaxisDestroy");
 
     public static final Type<ToggleMachineSoulSynaxisDestroyPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "toggle_soul_synaxis_destroy"));
@@ -32,7 +29,6 @@ public record ToggleMachineSoulSynaxisDestroyPacket(BlockPos pos) implements Cus
     public static void handle(ToggleMachineSoulSynaxisDestroyPacket packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-                LOGGER.warn("[ToggleSynaxisDestroy] Player is not ServerPlayer, aborting");
                 return;
             }
 
@@ -42,7 +38,6 @@ public record ToggleMachineSoulSynaxisDestroyPacket(BlockPos pos) implements Cus
             }
 
             if (!(be instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[ToggleSynaxisDestroy] No MachineSoulBlockEntity found at {}", packet.pos());
                 return;
             }
 
@@ -51,16 +46,13 @@ public record ToggleMachineSoulSynaxisDestroyPacket(BlockPos pos) implements Cus
             double distSq = sp.blockPosition().distSqr(packet.pos());
 
             if (!onShip && distSq > 64 * 64) {
-                LOGGER.warn("[ToggleSynaxisDestroy] Player too far (distSq={}), aborting", distSq);
                 return;
             }
 
             if (SaveMachineSoulConfigPacket.isSoulLocked(soul, sp)) {
-                LOGGER.warn("[ToggleSynaxisDestroy] Block is creativeLocked, player {} denied", sp.getGameProfile().getName());
                 return;
             }
             soul.setDestroySynaxis(!soul.isDestroySynaxis());
-            LOGGER.info("[ToggleSynaxisDestroy] pos={} -> {}", packet.pos(), soul.isDestroySynaxis());
         });
     }
 }

@@ -10,12 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record ToggleMachineSoulStructureDestroyPacket(BlockPos pos) implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulStructureDestroy");
 
     public static final Type<ToggleMachineSoulStructureDestroyPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "toggle_soul_structure_destroy"));
@@ -32,7 +29,6 @@ public record ToggleMachineSoulStructureDestroyPacket(BlockPos pos) implements C
     public static void handle(ToggleMachineSoulStructureDestroyPacket packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-                LOGGER.warn("[ToggleStructureDestroy] Player is not ServerPlayer, aborting");
                 return;
             }
 
@@ -42,7 +38,6 @@ public record ToggleMachineSoulStructureDestroyPacket(BlockPos pos) implements C
             }
 
             if (!(be instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[ToggleStructureDestroy] No MachineSoulBlockEntity found at {}", packet.pos());
                 return;
             }
 
@@ -51,16 +46,13 @@ public record ToggleMachineSoulStructureDestroyPacket(BlockPos pos) implements C
             double distSq = sp.blockPosition().distSqr(packet.pos());
 
             if (!onShip && distSq > 64 * 64) {
-                LOGGER.warn("[ToggleStructureDestroy] Player too far (distSq={}), aborting", distSq);
                 return;
             }
 
             if (SaveMachineSoulConfigPacket.isSoulLocked(soul, sp)) {
-                LOGGER.warn("[ToggleStructureDestroy] Block is creativeLocked, player {} denied", sp.getGameProfile().getName());
                 return;
             }
             soul.setDestroyStructure(!soul.isDestroyStructure());
-            LOGGER.info("[ToggleStructureDestroy] pos={} -> {}", packet.pos(), soul.isDestroyStructure());
         });
     }
 }

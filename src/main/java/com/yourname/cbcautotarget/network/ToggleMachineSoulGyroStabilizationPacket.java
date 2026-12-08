@@ -10,12 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public record ToggleMachineSoulGyroStabilizationPacket(BlockPos pos) implements CustomPacketPayload {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/ToggleSoulGyro");
 
     public static final Type<ToggleMachineSoulGyroStabilizationPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "toggle_soul_gyro_stabilization"));
@@ -32,7 +29,6 @@ public record ToggleMachineSoulGyroStabilizationPacket(BlockPos pos) implements 
     public static void handle(ToggleMachineSoulGyroStabilizationPacket packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-                LOGGER.warn("[ToggleGyro] Player is not ServerPlayer, aborting");
                 return;
             }
 
@@ -42,7 +38,6 @@ public record ToggleMachineSoulGyroStabilizationPacket(BlockPos pos) implements 
             }
 
             if (!(be instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[ToggleGyro] No MachineSoulBlockEntity found at {}", packet.pos());
                 return;
             }
 
@@ -51,16 +46,13 @@ public record ToggleMachineSoulGyroStabilizationPacket(BlockPos pos) implements 
             double distSq = sp.blockPosition().distSqr(packet.pos());
 
             if (!onShip && distSq > 64 * 64) {
-                LOGGER.warn("[ToggleGyro] Player too far (distSq={}), aborting", distSq);
                 return;
             }
 
             if (SaveMachineSoulConfigPacket.isSoulLocked(soul, sp)) {
-                LOGGER.warn("[ToggleGyro] Block is creativeLocked, player {} denied", sp.getGameProfile().getName());
                 return;
             }
             soul.setGyroStabilizationActive(!soul.isGyroStabilizationActive());
-            LOGGER.info("[ToggleGyro] pos={} -> {}", packet.pos(), soul.isGyroStabilizationActive());
         });
     }
 }

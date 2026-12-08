@@ -13,8 +13,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 
@@ -33,7 +31,6 @@ public record UpdateMachineSoulPlayerFilterPacket(
         public static Action fromId(int id) { return id >= 0 && id < VALUES.length ? VALUES[id] : SET_ENABLED; }
     }
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/UpdatePlayerFilter");
 
     public static final Type<UpdateMachineSoulPlayerFilterPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "update_soul_player_filter"));
@@ -68,20 +65,14 @@ public record UpdateMachineSoulPlayerFilterPacket(
     }
 
     public static void handle(UpdateMachineSoulPlayerFilterPacket packet, IPayloadContext ctx) {
-        LOGGER.info("[UpdatePlayerFilter] RECEIVED pos={} action={} playerName='{}' enabled={} modeId={} mask={}",
-                packet.pos(), packet.action(), packet.playerName(), packet.enabled(), packet.modeId(), packet.mask());
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) {
-                LOGGER.warn("[UpdatePlayerFilter] ABORT pos={} — ctx.player() is not ServerPlayer (was {})",
-                        packet.pos(), ctx.player());
                 return;
             }
 
             if (packet.action() == Action.ADD || packet.action() == Action.REMOVE) {
                 String name = packet.playerName().trim();
                 if (name.isEmpty() || name.length() > 16) {
-                    LOGGER.warn("[UpdatePlayerFilter] ABORT pos={} action={} — invalid name '{}' (len={})",
-                            packet.pos(), packet.action(), name, name.length());
                     return;
                 }
             }
@@ -93,8 +84,6 @@ public record UpdateMachineSoulPlayerFilterPacket(
                 viaSubLevel = be != null;
             }
             if (!(be instanceof MachineSoulBlockEntity soul)) {
-                LOGGER.warn("[UpdatePlayerFilter] ABORT pos={} — no MachineSoulBlockEntity found (be={}, viaSubLevel={})",
-                        packet.pos(), be != null ? be.getClass().getSimpleName() : "null", viaSubLevel);
                 return;
             }
 
@@ -102,13 +91,10 @@ public record UpdateMachineSoulPlayerFilterPacket(
                     && SableCompat.getSubLevelForBlock(sp.serverLevel(), packet.pos()) != null;
             double distSqr = sp.blockPosition().distSqr(packet.pos());
             if (!onShip && distSqr > 64 * 64) {
-                LOGGER.warn("[UpdatePlayerFilter] ABORT pos={} — player too far, distSqr={} onShip={}",
-                        packet.pos(), distSqr, onShip);
                 return;
             }
 
             if (SaveMachineSoulConfigPacket.isSoulLocked(soul, sp)) {
-                LOGGER.warn("[UpdatePlayerFilter] Block is creativeLocked, player {} denied", sp.getGameProfile().getName());
                 return;
             }
             var filter = soul.getPlayerFilterData();
@@ -121,17 +107,9 @@ public record UpdateMachineSoulPlayerFilterPacket(
                 case SET_MASK    -> filter.setMask(packet.mask());
             }
             int maskAfter = filter.getMask();
-            LOGGER.info("[UpdatePlayerFilter] APPLIED pos={} action={} maskBefore={} maskAfter={} (requested={}) viaSubLevel={}",
-                    packet.pos(), packet.action(), maskBefore, maskAfter, packet.mask(), viaSubLevel);
 
             soul.setChanged();
-            LOGGER.info("[UpdatePlayerFilter] setChanged() called pos={} — chunk marked dirty for disk save", packet.pos());
             sp.serverLevel().sendBlockUpdated(packet.pos(), soul.getBlockState(), soul.getBlockState(), 3);
-            LOGGER.info("[UpdatePlayerFilter] sendBlockUpdated() called pos={} — should trigger getUpdateTag/handleUpdateTag on client", packet.pos());
-
-            LOGGER.info("[UpdatePlayerFilter] SENDING SyncMachineSoulPlayerFilterPacket pos={} whitelistEnabled={} whitelistSize={} modeId={} mask={} to player={}",
-                    packet.pos(), filter.isWhitelistEnabled(), filter.getWhitelist().size(),
-                    soul.getWhitelistMode().id(), filter.getMask(), sp.getGameProfile().getName());
             PacketDistributor.sendToPlayer(sp, new SyncMachineSoulPlayerFilterPacket(
                     packet.pos(),
                     filter.isWhitelistEnabled(),

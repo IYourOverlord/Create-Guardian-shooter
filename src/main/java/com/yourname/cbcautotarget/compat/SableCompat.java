@@ -15,16 +15,15 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public final class SableCompat {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("cbc_autotarget/SableCompat");
 
     private SableCompat() {}
 
-    public static boolean isAvailable() {
+    private static final boolean AVAILABLE = probe();
+
+    private static boolean probe() {
         try {
             Class.forName("dev.ryanhcode.sable.sublevel.plot.LevelPlot");
             return true;
@@ -33,26 +32,25 @@ public final class SableCompat {
         }
     }
 
+    public static boolean isAvailable() {
+        return AVAILABLE;
+    }
+
     @Nullable
     public static ServerSubLevel getSubLevelForBlock(ServerLevel level, BlockPos pos) {
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) {
-            LOGGER.debug("[getSubLevelForBlock] No SubLevelContainer for level {}", level.dimension().location());
             return null;
         }
 
         ChunkPos cp = new ChunkPos(pos);
-        int checked = 0;
         for (ServerSubLevel ssl : container.getAllSubLevels()) {
-            checked++;
             if (ssl.isRemoved()) continue;
             LevelPlot plot = ssl.getPlot();
             if (plot != null && plot.contains(cp)) {
-                LOGGER.debug("[getSubLevelForBlock] Found SubLevel for pos={}", pos);
                 return ssl;
             }
         }
-        LOGGER.debug("[getSubLevelForBlock] No SubLevel found for pos={} (checked {})", pos, checked);
         return null;
     }
 
@@ -155,7 +153,6 @@ public final class SableCompat {
             }
             return rest;
         });
-        LOGGER.info("[destroyLinked] {} blocks queued for destruction in {} linked SubLevel(s)", count, l.sublevels());
         return count;
     }
 
@@ -201,25 +198,19 @@ public final class SableCompat {
     public static BlockEntity findBlockEntityInSubLevels(ServerLevel mainLevel, BlockPos localPos) {
         ServerSubLevelContainer container = SubLevelContainer.getContainer(mainLevel);
         if (container == null) {
-            LOGGER.warn("[findBE] No SubLevelContainer in level {}", mainLevel.dimension().location());
             return null;
         }
 
-        int checked = 0;
         for (ServerSubLevel ssl : container.getAllSubLevels()) {
-            checked++;
             if (ssl.isRemoved()) continue;
             try {
                 BlockEntity be = ssl.getPlot().getEmbeddedLevelAccessor().getBlockEntity(localPos);
                 if (be != null) {
-                    LOGGER.info("[findBE] Found {} at localPos={} in SubLevel #{}", be.getClass().getSimpleName(), localPos, checked);
                     return be;
                 }
             } catch (Exception e) {
-                LOGGER.warn("[findBE] Exception in SubLevel #{}: {}", checked, e.getMessage());
             }
         }
-        LOGGER.warn("[findBE] Not found for localPos={} (checked {} SubLevels)", localPos, checked);
         return null;
     }
 
@@ -242,7 +233,6 @@ public final class SableCompat {
                     if (!ssl.getLevel().getBlockState(p).isAir()) return true;
                 }
             } catch (Exception e) {
-                LOGGER.warn("[isInsideSubLevel] {}", e.getMessage());
             }
         }
         return false;
@@ -295,7 +285,6 @@ public final class SableCompat {
                     }
                 }
             } catch (Exception e) {
-                LOGGER.warn("[findCommandersInAllSubLevels] Exception in SubLevel: {}", e.getMessage());
             }
         }
         return result;
@@ -327,7 +316,6 @@ public final class SableCompat {
                     }
                 }
             } catch (Exception e) {
-                LOGGER.warn("[findLivingEntitiesInAllSubLevels] Exception in SubLevel: {}", e.getMessage());
             }
         }
         return result;
