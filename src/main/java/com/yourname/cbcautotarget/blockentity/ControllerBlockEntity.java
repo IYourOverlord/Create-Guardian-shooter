@@ -367,10 +367,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             int   r      = getScanRadius();
             ServerLevel main = mainLevel(level);
 
-            boolean hardLost = e == null || !e.isAlive() || !filterData.isAllowed(e);
+            boolean hardLost = e == null || !e.isAlive();
             if (!hardLost && ++targetCheckCounter >= TARGET_CHECK_INTERVAL) {
                 targetCheckCounter = 0;
-                hardLost = filterData.isNearAlly(e, e.level());
+                hardLost = !filterData.isAllowed(e) || filterData.isNearAlly(e, e.level());
                 if (!hardLost) currentTargetInside = !currentTargetOnSubLevel && SableCompat.isAvailable()
                         && SableCompat.isInsideSubLevel(sl, e);
             }
@@ -422,12 +422,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
-        for (MountState ms : mounts) {
-            if (level instanceof ServerLevel
-                    && (ms.cannonYaw != ms.prevCannonYaw || ms.cannonPitch != ms.prevCannonPitch)) {
-                level.sendBlockUpdated(pos, state, state, 3);
-            }
-        }
     }
 
     @Nullable

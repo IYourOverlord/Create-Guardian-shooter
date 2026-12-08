@@ -67,23 +67,57 @@ public final class SableCompat {
     }
 
     private record Linked(java.util.List<BlockPos> all, java.util.Set<java.util.UUID> known, int sublevels,
-                          ServerSubLevelContainer container) {}
+                          ServerSubLevelContainer container, java.util.List<ServerSubLevel> reached) {}
+
+    private record Scan(long sig, long time, java.util.List<BlockPos> blocks, java.util.Set<java.util.UUID> ids) {}
+
+    private static final long SCAN_TTL = 200;
+    private static final java.util.Map<ServerSubLevel, Scan> SCANS = new java.util.WeakHashMap<>();
+
+    private static long signature(ServerSubLevel ssl) {
+        var b = ssl.getPlot().getBoundingBox();
+        var m = ssl.getMassTracker();
+        long h = java.util.Objects.hash(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ(),
+                m == null ? 0L : Double.doubleToLongBits(m.getMass()));
+        for (PlotChunkHolder ph : ssl.getPlot().getLoadedChunks()) h = h * 31 + ph.getChunk().getBlockEntities().size() + 1;
+        return h;
+    }
+
+    private static Scan cachedScan(ServerLevel level, ServerSubLevel ssl) {
+        long now = level.getGameTime(), sig = signature(ssl);
+        Scan c = SCANS.get(ssl);
+        // ponytail: signature (bbox, mass, block-entity count) misses same-mass block swaps; TTL bounds staleness, upgrade path is a Sable block-change hook
+        if (c != null && c.sig() == sig && now >= c.time() && now - c.time() < SCAN_TTL) return c;
+        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+        c = new Scan(sig, now, scan(level, ssl, LINK_BLOCKS, LINK_BLOCKS, ids), ids);
+        SCANS.put(ssl, c);
+        return c;
+    }
 
     @Nullable
     private static Linked collectLinked(ServerLevel level, BlockPos soulPos,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> destroy,
-            java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> link) {
+            java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> link, boolean cache) {
         ServerSubLevel start = getSubLevelForBlock(level, soulPos);
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (start == null || container == null) return null;
         java.util.Map<java.util.UUID, java.util.List<BlockPos>> found = new java.util.HashMap<>();
         java.util.Map<java.util.UUID, java.util.Set<java.util.UUID>> refs = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, ServerSubLevel> subs = new java.util.HashMap<>();
         for (ServerSubLevel ssl : container.getAllSubLevels()) {
             if (ssl.isRemoved()) continue;
             java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
-            java.util.List<BlockPos> list = scan(level, ssl, destroy, link, ids);
+            java.util.List<BlockPos> list;
+            if (cache) {
+                Scan c = cachedScan(level, ssl);
+                list = c.blocks();
+                ids = c.ids();
+            } else {
+                list = scan(level, ssl, destroy, link, ids);
+            }
             found.put(ssl.getUniqueId(), list);
             refs.put(ssl.getUniqueId(), ids);
+            subs.put(ssl.getUniqueId(), ssl);
         }
 
         java.util.Map<java.util.UUID, java.util.Set<java.util.UUID>> adj = new java.util.HashMap<>();
@@ -103,15 +137,20 @@ public final class SableCompat {
         }
 
         java.util.List<BlockPos> all = new java.util.ArrayList<>();
-        for (java.util.UUID id : reached) all.addAll(found.getOrDefault(id, java.util.List.of()));
-        return new Linked(all, new java.util.HashSet<>(found.keySet()), reached.size(), container);
+        java.util.List<ServerSubLevel> reachedSubs = new java.util.ArrayList<>();
+        for (java.util.UUID id : reached) {
+            all.addAll(found.getOrDefault(id, java.util.List.of()));
+            ServerSubLevel r = subs.get(id);
+            if (r != null) reachedSubs.add(r);
+        }
+        return new Linked(all, new java.util.HashSet<>(found.keySet()), reached.size(), container, reachedSubs);
     }
 
     private static final java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> LINK_BLOCKS = st ->
             "synaxis".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace());
 
     public static java.util.List<BlockPos> synaxisBlocks(ServerLevel level, BlockPos soulPos) {
-        Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS);
+        Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS, true);
         return l == null ? java.util.List.of() : l.all();
     }
 
@@ -119,21 +158,21 @@ public final class SableCompat {
 
     @Nullable
     public static Extent structureExtent(ServerLevel level, BlockPos soulPos, Vec3 center, Vec3 fwd) {
-        Linked l = collectLinked(level, soulPos, st -> !st.isAir(), LINK_BLOCKS);
+        Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS, true);
         if (l == null) return null;
         double w = 0, f = 0, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
-        for (BlockPos p : l.all()) {
-            ChunkPos cp = new ChunkPos(p);
-            ServerSubLevel owner = null;
-            for (ServerSubLevel ssl : l.container().getAllSubLevels()) {
-                if (!ssl.isRemoved() && ssl.getPlot() != null && ssl.getPlot().contains(cp)) { owner = ssl; break; }
+        for (ServerSubLevel ssl : l.reached()) {
+            var b = ssl.getPlot().getBoundingBox();
+            if (b.minX() > b.maxX()) continue;
+            // ponytail: 8 plot-bbox corners overestimate non-box hulls (safe side); exact hull needs a per-block scan
+            for (int i = 0; i < 8; i++) {
+                Vec3 q = toWorldPos(ssl, new Vec3((i & 1) == 0 ? b.minX() : b.maxX(), (i & 2) == 0 ? b.minY() : b.maxY(),
+                        (i & 4) == 0 ? b.minZ() : b.maxZ()).add(0.5, 0.5, 0.5)).subtract(center);
+                w = Math.max(w, Math.abs(q.x * fwd.z - q.z * fwd.x));
+                f = Math.max(f, q.x * fwd.x + q.z * fwd.z);
+                minY = Math.min(minY, q.y - 0.5);
+                maxY = Math.max(maxY, q.y + 0.5);
             }
-            if (owner == null) continue;
-            Vec3 q = toWorldPos(owner, Vec3.atCenterOf(p)).subtract(center);
-            w = Math.max(w, Math.abs(q.x * fwd.z - q.z * fwd.x));
-            f = Math.max(f, q.x * fwd.x + q.z * fwd.z);
-            minY = Math.min(minY, q.y - 0.5);
-            maxY = Math.max(maxY, q.y + 0.5);
         }
         return maxY < minY ? null : new Extent(w + 0.5, f + 0.5, -minY, maxY);
     }
@@ -141,7 +180,7 @@ public final class SableCompat {
     private static int destroyLinked(ServerLevel level, BlockPos soulPos,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> destroy,
             java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> link) {
-        Linked l = collectLinked(level, soulPos, destroy, link);
+        Linked l = collectLinked(level, soulPos, destroy, link, false);
         if (l == null) return 0;
         int count = l.all().size();
         java.util.Set<java.util.UUID> known = l.known();

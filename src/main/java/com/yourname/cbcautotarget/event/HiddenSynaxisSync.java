@@ -47,8 +47,10 @@ public final class HiddenSynaxisSync {
 
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post e) {
-        if (ACTIVE.isEmpty() || e.getServer().getTickCount() % RESYNC_TICKS != 0) return;
+        if (ACTIVE.isEmpty()) return;
+        int t = e.getServer().getTickCount();
         for (Key k : List.copyOf(ACTIVE.keySet())) {
+            if (Math.floorMod(t + k.pos().hashCode(), RESYNC_TICKS) != 0) continue;
             ServerLevel l = e.getServer().getLevel(k.dim());
             if (l != null) push(l, k, null);
         }

@@ -17,7 +17,7 @@ public abstract class MixinBlockStateBase {
     @Inject(method = "getSignal", at = @At("RETURN"), cancellable = true)
     private void cbc_autotarget$soulDirectSignal(BlockGetter getter, BlockPos pos, Direction direction,
                                                  CallbackInfoReturnable<Integer> cir) {
-        if (!(getter instanceof Level level) || level.isClientSide) return;
+        if (!SoulDirectSignals.hasActive() || !(getter instanceof Level level) || level.isClientSide) return;
         int soul = SoulDirectSignals.getSignal(level, pos.relative(direction.getOpposite()), direction);
         if (soul > cir.getReturnValue()) cir.setReturnValue(soul);
     }

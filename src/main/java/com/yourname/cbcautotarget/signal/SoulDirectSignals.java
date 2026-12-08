@@ -81,6 +81,8 @@ public final class SoulDirectSignals {
         return result;
     }
 
+    public static boolean hasActive() { return ACTIVE_FACES.get() != 0; }
+
     public static int getSignal(Level level, BlockPos consumerPos, Direction face) {
         if (ACTIVE_FACES.get() == 0) return 0;
         LevelState state = STATES.get(level);

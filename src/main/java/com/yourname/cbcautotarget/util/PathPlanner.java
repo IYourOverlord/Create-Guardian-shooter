@@ -1,10 +1,11 @@
 package com.yourname.cbcautotarget.util;
 
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.PriorityQueue;
 
 public final class PathPlanner {
@@ -34,11 +35,15 @@ public final class PathPlanner {
 
     public static List<int[]> plan(int sx, int sz, double startHeading, int gx, int gz,
                                    Grid grid, int maxExpand, double turnWeight) {
-        Map<Long, Node> nodes = new HashMap<>();
-        Map<Long, Boolean> blockedCache = new HashMap<>();
-        java.util.function.BiPredicate<Integer, Integer> blocked = (x, z) ->
-                !(Math.abs(x - sx) <= 1 && Math.abs(z - sz) <= 1)
-                        && blockedCache.computeIfAbsent(key(x, z), k -> grid.blocked(x, z));
+        Long2ObjectOpenHashMap<Node> nodes = new Long2ObjectOpenHashMap<>();
+        Long2ByteOpenHashMap blockedCache = new Long2ByteOpenHashMap();
+        Grid blocked = (x, z) -> {
+            if (Math.abs(x - sx) <= 1 && Math.abs(z - sz) <= 1) return false;
+            long k = key(x, z);
+            byte v = blockedCache.get(k);
+            if (v == 0) blockedCache.put(k, v = (byte) (grid.blocked(x, z) ? 2 : 1));
+            return v == 2;
+        };
 
         Node start = new Node(sx, sz);
         start.g = 0;
@@ -62,8 +67,8 @@ public final class PathPlanner {
 
             for (int[] d : DIRS) {
                 int nx = cur.x + d[0], nz = cur.z + d[1];
-                if (blocked.test(nx, nz)) continue;
-                if (d[0] != 0 && d[1] != 0 && (blocked.test(cur.x + d[0], cur.z) || blocked.test(cur.x, cur.z + d[1]))) continue;
+                if (blocked.blocked(nx, nz)) continue;
+                if (d[0] != 0 && d[1] != 0 && (blocked.blocked(cur.x + d[0], cur.z) || blocked.blocked(cur.x, cur.z + d[1]))) continue;
                 Node nb = nodes.computeIfAbsent(key(nx, nz), k -> new Node(nx, nz));
                 if (nb.closed) continue;
                 Node from = cur;
@@ -82,11 +87,11 @@ public final class PathPlanner {
         return best == start ? List.of() : build(best);
     }
 
-    private static boolean clear(Node a, Node b, java.util.function.BiPredicate<Integer, Integer> blocked) {
+    private static boolean clear(Node a, Node b, Grid blocked) {
         int steps = (int) Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2);
         for (int i = 1; i <= steps; i++) {
             double t = (double) i / steps;
-            if (blocked.test((int) Math.round(a.x + (b.x - a.x) * t), (int) Math.round(a.z + (b.z - a.z) * t))) return false;
+            if (blocked.blocked((int) Math.round(a.x + (b.x - a.x) * t), (int) Math.round(a.z + (b.z - a.z) * t))) return false;
         }
         return true;
     }

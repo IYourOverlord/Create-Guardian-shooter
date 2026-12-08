@@ -208,7 +208,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     private final CommanderFilterData commanderFilterData = new CommanderFilterData();
 
-    private int scanCounter     = 0;
+    private int scanCounter     = (int) (Math.random() * SCAN_INTERVAL);
     private int guiCheckCounter = 0;
 
     private boolean triggerSentThisCycle  = false;
@@ -218,6 +218,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     @Nullable private SableCompat.Extent extent = null;
     private long extentTime = Long.MIN_VALUE / 2;
     private int  dodgeSign  = 1;
+    private double dodgeOff = 0;
     private List<Vec3> path = List.of();
     private Vec3 pathGoal = Vec3.ZERO;
     private long pathTime = Long.MIN_VALUE / 2;
@@ -887,8 +888,9 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             boolean ok = run.applyAsDouble(facingYaw) >= Math.min(need, wpDist);
             return new Steer(wrapDeg(wpYaw - targetYaw), ok, true, false);
         }
-        HeadingPicker.Pick pick = HeadingPicker.pick(run, targetYaw, max, dodgeSign);
-        if (pick.offsetDeg() != 0) dodgeSign = pick.offsetDeg() > 0 ? 1 : -1;
+        HeadingPicker.Pick pick = HeadingPicker.pick(run, targetYaw, max, dodgeSign, dodgeOff);
+        dodgeOff = pick.offsetDeg();
+        if (dodgeOff != 0) dodgeSign = dodgeOff > 0 ? 1 : -1;
         boolean forwardOk = pick.run() >= need && run.applyAsDouble(facingYaw) >= need;
         return new Steer(pick.offsetDeg(), forwardOk, false, false);
     }
@@ -926,13 +928,15 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private List<Vec3> planPath(ServerLevel lv, Vec3 c, Vec3 fwd, SableCompat.Extent e, Vec3 goal) {
         int r = Math.max(0, (int) Math.ceil((e.halfWidth() - CELL / 2) / CELL));
         int y0 = (int) Math.floor(c.y - e.below() + STEP_HEIGHT), y1 = (int) Math.floor(c.y + e.above());
-        Map<Long, Boolean> solid = new HashMap<>();
+        it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap solid = new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
         PathPlanner.Grid grid = (x, z) -> {
             for (int dx = -r; dx <= r; dx++) {
                 for (int dz = -r; dz <= r; dz++) {
-                    final int cx = x + dx, cz = z + dz;
-                    if (solid.computeIfAbsent(((long) cx << 32) ^ (cz & 0xffffffffL),
-                            k -> cellSolid(lv, cx, cz, y0, y1))) return true;
+                    int cx = x + dx, cz = z + dz;
+                    long k = ((long) cx << 32) ^ (cz & 0xffffffffL);
+                    byte v = solid.get(k);
+                    if (v == 0) solid.put(k, v = (byte) (cellSolid(lv, cx, cz, y0, y1) ? 2 : 1));
+                    if (v == 2) return true;
                 }
             }
             return false;
@@ -947,26 +951,32 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private static int cell(double v) { return (int) Math.floor(v / CELL + 0.5); }
 
     private static boolean cellSolid(ServerLevel lv, int cx, int cz, int y0, int y1) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int bx = (int) (cx * CELL - 1); bx <= (int) (cx * CELL); bx++) {
             for (int bz = (int) (cz * CELL - 1); bz <= (int) (cz * CELL); bz++) {
                 for (int y = y0; y <= y1; y++) {
-                    BlockPos p = new BlockPos(bx, y, bz);
-                    if (lv.hasChunkAt(p) && !lv.getBlockState(p).getCollisionShape(lv, p).isEmpty()) return true;
+                    if (solidAt(lv, p.set(bx, y, bz))) return true;
                 }
             }
         }
         return false;
     }
 
+    private static boolean solidAt(ServerLevel lv, BlockPos.MutableBlockPos p) {
+        net.minecraft.world.level.chunk.LevelChunk ch = lv.getChunkSource().getChunkNow(p.getX() >> 4, p.getZ() >> 4);
+        return ch != null && !ch.getBlockState(p).getCollisionShape(lv, p).isEmpty();
+    }
+
     private static double clearRun(ServerLevel lv, Vec3 c, double yawDeg, double max, SableCompat.Extent e) {
         double rad = Math.toRadians(yawDeg);
         double fx = -Math.sin(rad), fz = Math.cos(rad);
         double y0 = c.y - e.below() + STEP_HEIGHT, y1 = c.y + e.above();
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int d = 1; d <= max; d++) {
             for (double w = -e.halfWidth(); w <= e.halfWidth(); w += 2.0) {
                 for (double y = y0; y <= y1; y += 2.0) {
-                    BlockPos p = BlockPos.containing(c.x + fx * d + fz * w, y, c.z + fz * d - fx * w);
-                    if (lv.hasChunkAt(p) && !lv.getBlockState(p).getCollisionShape(lv, p).isEmpty()) return d - 1;
+                    p.set(net.minecraft.util.Mth.floor(c.x + fx * d + fz * w), net.minecraft.util.Mth.floor(y), net.minecraft.util.Mth.floor(c.z + fz * d - fx * w));
+                    if (solidAt(lv, p)) return d - 1;
                 }
             }
         }
