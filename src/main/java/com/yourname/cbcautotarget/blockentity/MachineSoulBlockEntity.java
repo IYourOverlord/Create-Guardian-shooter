@@ -714,8 +714,6 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             }
         }
 
-        if (players.isEmpty() && hostileCommanders.isEmpty()) { deactivateAll(); return; }
-
         List<LivingEntity> allowedMobs = searchLevel.getEntitiesOfClass(LivingEntity.class, box,
                 le -> !(le instanceof Player) && le.isAlive() && !le.isRemoved()
                         && le.position().distanceTo(worldCenter) <= r

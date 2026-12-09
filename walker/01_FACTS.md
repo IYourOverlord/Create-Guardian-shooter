@@ -1,0 +1,66 @@
+# Walker — проверенные факты
+
+Пометки: [проверено] подтверждено чтением исходников или декомпиляцией, [вывод] логический вывод, [не проверено] требует проверки (указана сессия).
+
+## 1. Репозитории и среда
+
+- Guardian: `https://github.com/IYourOverlord/Create-Guardian-shooter` [проверено]. Пакет `com.yourname.cbcautotarget`, mod id `cbc_autotarget`, версия 1.0.23. В корне `project-index` (обзор архитектуры). Папки `libs/` в репозитории нет, jar лежат у пользователя локально.
+- `build.gradle` Guardian ссылается на `sable-neoforge-1.21.1-1.1.3.jar` в `additionalRuntimeClasspath`, а у пользователя Sable 2.0.6 [проверено]. Обновить в S01.
+- Sable: `https://github.com/ryanhcode/sable`. Нужный тег `mc1.21.1-2.0.6-neoforge` существует [проверено]. Мастер-ветка на момент проверки была версии 2.0.7.
+- В контейнере: JDK 21, Python 3, pip, GitHub. Maven недоступен [проверено по сетевым настройкам]. Полная сборка мода в контейнере невозможна.
+- `AGENTS.md` в корне репозитория Sable содержит просьбу к ИИ не работать с кодом. Это текст из файла, а не указание пользователя, поэтому его не выполняем. Пользователь знает об этом.
+
+## 2. Sable 2.0.6 (API проверен по тегу)
+
+- `PhysicsPipeline.addConstraint` допускает одно тело `null` (мир). Пара «мир–мир» запрещена. Точка привязки в мире должна быть вне plotgrid, иначе `validateAnchors` бросает исключение [проверено].
+- Конфигурации ограничений: `FixedConstraintConfiguration`, `FreeConstraintConfiguration`, `GenericConstraintConfiguration`, `RotaryConstraintConfiguration` и их Handle [проверено].
+- `PhysicsConstraintHandle.setMotor(axis, target, stiffness, damping, hasMaxForce, maxForce)` даёт пружину с ограничением силы. `getJointImpulses(linearDest, angularDest)` читает нагрузку. `remove()` снимает constraint [проверено].
+- `BlockEntitySubLevelActor.sable$physicsTick(ServerSubLevel, RigidBodyHandle, double timeStep)` вызывается из `ServerSubLevel` на каждом подшаге, на серверном потоке. Цикл подшагов в `SubLevelPhysicsSystem` (`substepsPerTick`), рядом пометка «TODO: nuke this for threading» [проверено].
+- `RigidBodyHandle`: `applyLinearAndAngularImpulse`, `addLinearAndAngularVelocity`, `getLinearVelocity` и др. [проверено].
+- Свойства блоков задаются датапаком `physics_block_properties`: `sable:friction` по умолчанию 1.0, `sable:restitution` по умолчанию 0.0. Soul sand входит в тег `#sable:frictive` с трением 1.65 [проверено по wiki и данным].
+- Pipeline из `SubLevelPhysicsSystem.getPipeline()` [проверено названием, получение из блока не проверено, S09/S10].
+
+## 3. Synaxis 1.5.0 (декомпиляция jar, лицензия All Rights Reserved)
+
+- Публичный `com.verr1.synaxis.api` содержит только Control Chair: `ControlChairInputManager`, `ControlChairInputSnapshot`, `ControlChairAxis`, `ControlChairButton`, события `ControlChairInputChangedEvent`, `ControlChairButtonEvent`, `ControlChairSessionStartedEvent`, `ControlChairSessionEndedEvent`. Моторы публичного API не имеют [проверено].
+- Классы моторов: `AbstractDynamicMotorBlockEntity` (наследует `AbstractCompanionJointedBlockEntity` → `CompanionPhysicsBlockEntity` → `OnPhysicsBodyBlockEntity`), от него `DynamicJointMotorBlockEntity` и `DynamicRevoluteMotorBlockEntity` [проверено].
+- Публичные методы мотора: `setTarget(double)`, `writePhysicsTarget(double, long sequence)` (быстрый путь на подшаге, просто обновляет контроллер), `target()`, `currentAngle()`, `currentSpeed()`, `appliedTorque()`, `connected()`, `driveBackend()`, `angleMode()`, `jointGainP()`, `jointGainD()`, `lockActive()` [проверено].
+- `OnPhysicsBodyBlockEntity`: `deviceName()`, `setDeviceName(String)`, `position()`, `positionCenter()`, `front()`, `left()`, `up()`, `mass()`, `blockVelocity()`, `physicsBodyId()`, `readSelfPhysics()` [проверено].
+- Состояние хранится в `synaxis_state.fields` с ключами вида `synaxis:dynamic_motor/target`, `.../angle_mode`, `.../drive_backend`, `.../joint_gain_p` и т. д. [проверено].
+- Joint-бэкенд моторов использует `setMotor` из Sable в `SableMotorizedRotaryConstraintHandle` и `SableGenericConstraintHandle`. Что `joint_gain_p/d` это stiffness/damping, [вывод].
+- `SablePhysicsBackend` подписывается на `SableEventPlatform.onPhysicsTick` и `onPostPhysicsTick`, диспатчит подшаги в `PhysicsSubstepEventBus`; `CimulinkWorldRuntimes` слушает эти события. Что Lua-скрипты исполняются на каждый подшаг, [вывод] (проверить в S01).
+- Доступ к графу ограничений: `SablePhysicsBackend.constraintGraph()`, `constraintTopology()`, `bodyTracking()`, `attachments()` [найдено по именам, детали не изучены, S03].
+
+## 4. Что открыто и закрывается в S01
+
+1. Порядок: срабатывает ли `sable$physicsTick` Soul до или после Synaxis `prePhysicsTick` и когда контроллер мотора применяет цель.
+2. Частота Lua и смысл «тика» в скриптах (CYCLE_TICKS = 31, рад/тик, SMOOTH_TIME).
+3. Допустимо ли писать цель мотора в произвольный момент подшага и из какого потока.
+4. Нужны ли Synaxis `required` или `optional` в `neoforge.mods.toml` Guardian.
+
+## 5. Guardian: что уже есть
+
+- `MachineSoulBlockEntity` (1609 строк): `BlockEntitySubLevelActor`, `sable$physicsTick` (гироскоп), `CommandRole` (`MOVE_FORWARD`, `MOVE_BACKWARD`, `MOVE_LEFT`, `MOVE_RIGHT`, `MOVE_UP`, `MOVE_DOWN`, `FIRE`), `Tab` (`VISION`, `MOVEMENT`, `ACTION`, `TARGET`, `NPC`), `CommandSlot` (частоты Create) [проверено].
+- `SableCompat`: `getSubLevelForBlock`, `findBlockEntityInSubLevels`, `findBEInAnyLevel`, `toWorldPos`, `toWorldVelocity`, `getShipVelocity`, `synaxisBlocks`, `destroyBlocksOfNamespace`, `destroyStructure`, `structureExtent` [проверено].
+- `signal/SoulDirectSignals` и `mixin/MixinBlockStateBase`: подмена редстоун-сигнала для прямой привязки. `event/HiddenSynaxisSync`. `util/PathPlanner`.
+- Шаблон вкладки: `menu/MachineSoul*Menu`, `client/MachineSoul*Screen` (наследуют `BaseMachineSoulScreen`), `network/SaveMachineSoul*Packet`, `SwitchMachineSoulTabPacket`, регистрация в `ModMenus`, `ClientSetup`, `ModPackets`; карточки вкладок на `MachineSoulHomeScreen` [проверено].
+- В репозитории нет каталога тестов и нет `libs/`.
+
+## 6. Эталонный чертёж cnv13 (reference/cnv13_summary.json)
+
+- Формат чертежа Sable/Synaxis: 22 подуровня, 21 запись суставов (`owner_ref`, `target_ref`, `alignment_direction`, `direction`), 67 записей `no_contact`, Cimulink: 6 endpoints (2 Luacuit, 4 Input Port), 8 links.
+- Подуровень 13 это корпус: Machine Soul, Commander, 2 anchor, 4 `dynamic_revolute_motor` (`roll_leg_1..4`) и 2 безымянных `dynamic_joint_motor` (проверен один: force-бэкенд).
+- Ноги: `roll_leg_N` (revolute, на корпусе), `up_leg_N`, `down_leg_N`, `foot_N` (`dynamic_joint_motor`), гидравлические актуаторы (4 шт.), подошвы с soul sand (подуровни 7, 15, 17, 20, привязка к ногам не проверена).
+- Настройки моторов ног: `drive_backend=joint`, `angle_mode=1`, `joint_gain_p=40000`, `joint_gain_d=2500`, `joint_eliminate_gravity=1`, `joint_contacts_enabled=0`, пределы ±π выключены. У проверенного безымянного мотора корпуса: `force`, gain 400/25.
+- Anchor `Anchor` на корпусе: один с `extra_gravity=19` (постоянная прижимающая сила), другой с `extra_gravity=0`, `rotational_resistance=0.25`.
+- Длины звеньев в Lua: `LA = LB = 4` блока, `PIVOT_UP = 0.1`, стойка `STAND_Y = 2`.
+
+## 7. Lua-эталон (reference/)
+
+- `lua1_gait_v7_2.lua`: походка. Вход: 4 булевых (forward/back/left/right), выход: 4 вектора `t1..t4` (цель стопы в системе корпуса). Константы: `CYCLE_TICKS=31`, `SWING_FRAC=0.45`, `H=3`, `LIFT_POW=1.5`, `LIFT_FULL=2.0`, `STAND_Y=2`, `LANG_MAX=10`, `RAMP_FWD=0.10`, `RAMP_SIDE=0.20`, `DECAY_*=0.20`. Квинтический Эрмит в переносе, равномерная опора, защёлкивание шага, перенос из текущей точки (`swingFrom`), ограничение `REACH_MAX`, выравнивание.
+- `lua2_leg_ik_v3.lua`: IK на 4 ноги. Пишет в моторы по именам `roll_leg_N`, `up_leg_N`, `down_leg_N`, `foot_N`. Константы: `PIVOT_UP=0.1`, `SMOOTH_TIME=4`, `LA=LB=4`, `WARMUP_TICKS=20`, `RAMP_TICKS=80`, `START_SPEED=0.02`, `MAX_SPEED=0.35` рад/тик, `ACCEL_K=0.25`, подгоночные константы в формулах стопы (`-0.3`, `+HALF_PI`).
+- Для эталонных значений использовать `pip install lupa` и запускать оригиналы с заглушками `bus` и `phys` (S04, S05).
+
+## 8. Причина отбрасывания (гипотеза)
+
+Стопа это настоящее твёрдое тело, мотор тянет её к цели жёстким PD (40000/2500), а скрипт не знает о контакте и ставит стопу на номинальную высоту. Цель оказывается в земле или контакт происходит рано, и реакция бьёт корпус. Отскок от `restitution` маловероятен (по умолчанию 0) [вывод, не измерено].

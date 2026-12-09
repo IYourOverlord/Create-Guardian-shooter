@@ -1,0 +1,2986 @@
+{
+ "format": "sable blueprint (synaxis)",
+ "sub_levels": [
+  {
+   "id": 0,
+   "pose": {
+    "orientation": {
+     "w": -0.7560539841651917,
+     "x": 0.002531942445784807,
+     "y": -0.6545026302337646,
+     "z": 0.001556079601868987
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -0.7546386700964831,
+     "y": -0.6886291503767552,
+     "z": 4.001586917335771
+    }
+   },
+   "blocks": {
+    "minecraft:netherite_block": 1,
+    "synaxis:dynamic_joint_motor": 1
+   },
+   "block_entities": [
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      1,
+      0,
+      0
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": 5.18158246482794,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "up_leg_2",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "pose": {
+    "orientation": {
+     "w": -0.9774573445320129,
+     "x": 0.0017757539171725512,
+     "y": 0.21112419664859772,
+     "z": -0.0007770433439873159
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -3.327148435721483,
+     "y": -0.7087478637556615,
+     "z": -0.7015380826642286
+    }
+   },
+   "blocks": {
+    "copycats:copycat_layer": 1,
+    "minecraft:netherite_block": 1,
+    "synaxis:dynamic_joint_motor": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      2,
+      0,
+      0
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": 5.181591505519386,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "up_leg_4",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "pose": {
+    "orientation": {
+     "w": 0.2462746649980545,
+     "x": -6.341513653751463e-05,
+     "y": -0.9691981673240662,
+     "z": 0.0019365404732525349
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -1.469238279471483,
+     "y": 6.6425399780412135,
+     "z": 0.6827392610857714
+    }
+   },
+   "blocks": {
+    "createbigcannons:steel_autocannon_barrel": 4,
+    "createbigcannons:steel_autocannon_recoil_spring": 2,
+    "createbigcannons:steel_autocannon_breech": 2,
+    "cbc_autotarget:controller_t3": 1
+   },
+   "block_entities": [
+    {
+     "id": "createbigcannons:autocannon",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "createbigcannons:autocannon",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "createbigcannons:autocannon_recoil_spring",
+     "pos": [
+      0,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "createbigcannons:autocannon_breech",
+     "pos": [
+      0,
+      0,
+      3
+     ],
+     "fields": {}
+    },
+    {
+     "id": "cbc_autotarget:controller",
+     "pos": [
+      1,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "createbigcannons:autocannon",
+     "pos": [
+      1,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "createbigcannons:autocannon",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "createbigcannons:autocannon_recoil_spring",
+     "pos": [
+      1,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "createbigcannons:autocannon_breech",
+     "pos": [
+      1,
+      1,
+      3
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "pose": {
+    "orientation": {
+     "w": 0.3754631280899048,
+     "x": 0.6202861070632935,
+     "y": -0.43392691016197205,
+     "z": -0.5347710847854614
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 1.670654298653517,
+     "y": -2.62274169920488,
+     "z": -6.968872067039229
+    }
+   },
+   "blocks": {
+    "mianbaos_modernwarfare:sandcamo": 2,
+    "s_a_b:steelblockhazard": 1,
+    "create:copycat_panel": 1,
+    "copycats:copycat_stacked_half_layer": 2,
+    "synaxis:hydraulic_linear_actuator": 1
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:hydraulic_linear_actuator",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {
+      "physics_body/device_name": "Hydraulic Linear Actuator"
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "pose": {
+    "orientation": {
+     "w": -0.5516576170921326,
+     "x": -0.4067608118057251,
+     "y": 0.6384075880050659,
+     "z": 0.3502219319343567
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 1.037109376778517,
+     "y": -2.0901565551619115,
+     "z": -2.6867675748517286
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 8,
+    "synaxis:dynamic_joint_motor": 1,
+    "create:industrial_iron_block": 1,
+    "rha:hardsteelcamel": 2,
+    "mianbaos_modernwarfare:sandcamo": 6,
+    "copycats:copycat_slab": 3
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -1.664683758636988,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "down_leg_3",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      2,
+      1
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "pose": {
+    "orientation": {
+     "w": -0.4414426386356354,
+     "x": 0.5321239233016968,
+     "y": -0.38114452362060547,
+     "z": 0.6137601137161255
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -1.291015623221483,
+     "y": -1.8949127197126927,
+     "z": 7.723510745460771
+    }
+   },
+   "blocks": {
+    "copycats:copycat_stacked_half_layer": 4,
+    "create:copycat_panel": 3,
+    "rha:hardsteelcamel": 2,
+    "mianbaos_modernwarfare:sandcamo": 3,
+    "synaxis:hydraulic_linear_actuator": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      2,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:hydraulic_linear_actuator",
+     "pos": [
+      2,
+      1,
+      1
+     ],
+     "fields": {
+      "physics_body/device_name": "Hydraulic Linear Actuator"
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "pose": {
+    "orientation": {
+     "w": -0.033909089863300323,
+     "x": 0.9622297883033752,
+     "y": -0.16560733318328857,
+     "z": 0.21339714527130127
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 5.736816408028517,
+     "y": -1.8695678710798802,
+     "z": 2.4925537142107714
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 6,
+    "synaxis:dynamic_joint_motor": 1,
+    "rha:hardsteelcamel": 1
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      0,
+      1,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -5.387694924677355,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "foot_1",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "pose": {
+    "orientation": {
+     "w": 0.37546733021736145,
+     "x": 0.6202937960624695,
+     "y": -0.43374359607696533,
+     "z": -0.5349078178405762
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 1.755859376778517,
+     "y": -4.16253662107988,
+     "z": -7.527221676414229
+    }
+   },
+   "blocks": {
+    "copycats:copycat_board": 1,
+    "copycats:copycat_stacked_half_layer": 2,
+    "rha:hardsteelcamel": 1,
+    "minecraft:soul_sand": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "pose": {
+    "orientation": {
+     "w": -0.6375570893287659,
+     "x": 0.3528248369693756,
+     "y": -0.5512750744819641,
+     "z": 0.4063636362552643
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -0.6945800763464831,
+     "y": -2.066253662095505,
+     "z": 3.6044921907732714
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 8,
+    "synaxis:dynamic_joint_motor": 1,
+    "create:industrial_iron_block": 1,
+    "rha:hardsteelcamel": 2,
+    "mianbaos_modernwarfare:sandcamo": 6,
+    "copycats:copycat_slab": 3
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -1.6646837379716561,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "down_leg_2",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      2,
+      1
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "pose": {
+    "orientation": {
+     "w": 0.6534314751625061,
+     "x": 0.001321626827120781,
+     "y": -0.756984531879425,
+     "z": -0.00011732387793017551
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 1.097167970528517,
+     "y": -0.7138671874861302,
+     "z": -3.1072998014142286
+    }
+   },
+   "blocks": {
+    "copycats:copycat_layer": 1,
+    "minecraft:netherite_block": 1,
+    "synaxis:dynamic_joint_motor": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      2,
+      0,
+      0
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": 5.181583884847766,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "up_leg_3",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "pose": {
+    "orientation": {
+     "w": 0.8229101300239563,
+     "x": 0.1114705502986908,
+     "y": -0.1786726415157318,
+     "z": -0.5277020931243896
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -2.942382810721483,
+     "y": -2.079559326158005,
+     "z": -0.5198974576642286
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 8,
+    "synaxis:dynamic_joint_motor": 1,
+    "create:industrial_iron_block": 1,
+    "rha:hardsteelcamel": 2,
+    "mianbaos_modernwarfare:sandcamo": 5,
+    "copycats:copycat_slab": 3
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -1.6646837438199569,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "down_leg_4",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      2,
+      1
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "pose": {
+    "orientation": {
+     "w": -0.12865358591079712,
+     "x": 0.6451773643493652,
+     "y": -0.1101645976305008,
+     "z": 0.7450222969055176
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -1.068847654471483,
+     "y": -1.7567443847517552,
+     "z": 6.187377932960771
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 10,
+    "synaxis:dynamic_joint_motor": 1,
+    "create:industrial_iron_block": 1,
+    "rha:hardsteelcamel": 1
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -5.387695053651179,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "foot_2",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      2,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      3,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "pose": {
+    "orientation": {
+     "w": -0.12391185015439987,
+     "x": 0.7928639054298401,
+     "y": -0.5695603489875793,
+     "z": 0.17780223488807678
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 7.048583986153517,
+     "y": -1.8952941894392552,
+     "z": 3.2061767610857714
+    }
+   },
+   "blocks": {
+    "copycats:copycat_stacked_half_layer": 4,
+    "create:copycat_panel": 3,
+    "rha:hardsteelcamel": 2,
+    "mianbaos_modernwarfare:sandcamo": 2,
+    "synaxis:hydraulic_linear_actuator": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      2,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:hydraulic_linear_actuator",
+     "pos": [
+      2,
+      1,
+      1
+     ],
+     "fields": {
+      "physics_body/device_name": "Hydraulic Linear Actuator"
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "pose": {
+    "orientation": {
+     "w": 0.24627463519573212,
+     "x": -6.341718835756183e-05,
+     "y": -0.9691981673240662,
+     "z": 0.0019364181207492948
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    }
+   },
+   "blocks": {
+    "copycats:copycat_slab": 20,
+    "mianbaos_modernwarfare:fencearmorshase": 10,
+    "synaxis:dynamic_revolute_motor": 4,
+    "framedblocks:framed_slope_edge": 6,
+    "framedblocks:framed_slope": 3,
+    "minecraft:netherite_block": 8,
+    "rha:hardsteelcamel": 5,
+    "copycats:copycat_layer": 3,
+    "minecraft:lever": 4,
+    "framedblocks:framed_slope_slab": 2,
+    "synaxis:dynamic_joint_motor": 2,
+    "mianbaos_modernwarfare:heavy_era_shase": 3,
+    "minecraft:barrel": 1,
+    "mianbaos_modernwarfare:sandcamo": 5,
+    "minecraft:iron_block": 3,
+    "synaxis:cimulink_luacuit": 2,
+    "cbc_autotarget:commander": 1,
+    "minecraft:crafting_table": 1,
+    "create:andesite_ladder": 2,
+    "synaxis:cimulink_input_port": 4,
+    "cbc_autotarget:machine_soul": 1,
+    "synaxis:anchor": 2
+   },
+   "block_entities": [
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      6
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      2,
+      6
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_revolute_motor",
+     "pos": [
+      1,
+      1,
+      2
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": 0.9273081154045313,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "roll_leg_1",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      1,
+      1,
+      3
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      1,
+      1,
+      4
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      1,
+      1,
+      5
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_revolute_motor",
+     "pos": [
+      1,
+      1,
+      6
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": 5.355869887182143,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "roll_leg_3",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      1,
+      8
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      1,
+      2,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      2,
+      4
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:copycat",
+     "pos": [
+      1,
+      2,
+      7
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      2,
+      8
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      1,
+      3,
+      6
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      1,
+      3,
+      8
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "force",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 0,
+      "dynamic_motor/target": 0.0,
+      "dynamic_motor/joint_gain_d": 25.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "Dynamic Joint Motor",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 400.0
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      3
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      4
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      5
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      1,
+      7
+     ],
+     "fields": {}
+    },
+    {
+     "id": "minecraft:barrel",
+     "pos": [
+      2,
+      1,
+      8
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:cimulink_endpoint",
+     "pos": [
+      2,
+      2,
+      3
+     ],
+     "fields": {
+      "physics_body/device_name": "Luacuit"
+     }
+    },
+    {
+     "id": "synaxis:cimulink_endpoint",
+     "pos": [
+      2,
+      2,
+      4
+     ],
+     "fields": {
+      "physics_body/device_name": "Luacuit"
+     }
+    },
+    {
+     "id": "cbc_autotarget:commander",
+     "pos": [
+      2,
+      2,
+      5
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      2,
+      2,
+      7
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:cimulink_endpoint",
+     "pos": [
+      2,
+      3,
+      2
+     ],
+     "fields": {
+      "physics_body/device_name": "Input Port"
+     }
+    },
+    {
+     "id": "copycats:copycat",
+     "pos": [
+      3,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      3,
+      2,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:cimulink_endpoint",
+     "pos": [
+      3,
+      3,
+      2
+     ],
+     "fields": {
+      "physics_body/device_name": "Input Port"
+     }
+    },
+    {
+     "id": "synaxis:cimulink_endpoint",
+     "pos": [
+      3,
+      3,
+      3
+     ],
+     "fields": {
+      "physics_body/device_name": "Input Port"
+     }
+    },
+    {
+     "id": "cbc_autotarget:machine_soul",
+     "pos": [
+      3,
+      3,
+      5
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:anchor",
+     "pos": [
+      3,
+      3,
+      6
+     ],
+     "fields": {
+      "anchor/extra_gravity": 0.0,
+      "anchor/rotational_resistance": 0.25,
+      "physics_body/device_name": "Anchor"
+     }
+    },
+    {
+     "id": "synaxis:anchor",
+     "pos": [
+      3,
+      4,
+      6
+     ],
+     "fields": {
+      "anchor/extra_gravity": 19.0,
+      "anchor/rotational_resistance": 0.25,
+      "physics_body/device_name": "Anchor"
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      4,
+      1,
+      3
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      4,
+      1,
+      5
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      4,
+      1,
+      7
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      4,
+      2,
+      7
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:cimulink_endpoint",
+     "pos": [
+      4,
+      3,
+      2
+     ],
+     "fields": {
+      "physics_body/device_name": "Input Port"
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      4,
+      3,
+      6
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_revolute_motor",
+     "pos": [
+      5,
+      1,
+      2
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": 2.21429548186163,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "roll_leg_2",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      5,
+      1,
+      3
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      5,
+      1,
+      4
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      5,
+      1,
+      5
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_revolute_motor",
+     "pos": [
+      5,
+      1,
+      6
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -2.214315167399175,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "roll_leg_4",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      5,
+      1,
+      8
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      5,
+      2,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:copycat",
+     "pos": [
+      5,
+      2,
+      7
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      5,
+      2,
+      8
+     ],
+     "fields": {}
+    },
+    {
+     "id": "framedblocks:framed_tile",
+     "pos": [
+      5,
+      3,
+      6
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      5,
+      3,
+      8
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "force",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 0,
+      "dynamic_motor/target": 0.0,
+      "dynamic_motor/joint_gain_d": 25.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "Dynamic Joint Motor",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 400.0
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      6,
+      1,
+      6
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      6,
+      2,
+      6
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "pose": {
+    "orientation": {
+     "w": 0.1636928915977478,
+     "x": 0.2071588933467865,
+     "y": -0.03784140944480896,
+     "z": -0.963772714138031
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -5.319335935721483,
+     "y": -1.762718200669724,
+     "z": -1.5955810514142286
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 10,
+    "synaxis:dynamic_joint_motor": 1,
+    "create:industrial_iron_block": 1,
+    "rha:hardsteelcamel": 1
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -5.387704065576553,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "foot_4",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      2,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      3,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "pose": {
+    "orientation": {
+     "w": -0.12390678375959396,
+     "x": 0.7926480174064636,
+     "y": -0.569840669631958,
+     "z": 0.17787058651447296
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 7.616699220528517,
+     "y": -4.1644668578962865,
+     "z": 3.4874267610857714
+    }
+   },
+   "blocks": {
+    "copycats:copycat_board": 1,
+    "copycats:copycat_stacked_half_layer": 2,
+    "rha:hardsteelcamel": 1,
+    "minecraft:soul_sand": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "pose": {
+    "orientation": {
+     "w": -0.21518421173095703,
+     "x": 0.0008199323201552033,
+     "y": -0.9765715599060059,
+     "z": 0.0017868044087663293
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 3.662109376778517,
+     "y": -0.694145202622849,
+     "z": 1.6206054720232714
+    }
+   },
+   "blocks": {
+    "copycats:copycat_layer": 1,
+    "minecraft:netherite_block": 1,
+    "synaxis:dynamic_joint_motor": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      2,
+      0,
+      0
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": 5.181582582976425,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "up_leg_1",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "pose": {
+    "orientation": {
+     "w": -0.5681609511375427,
+     "x": -0.16973987221717834,
+     "y": 0.12471924722194672,
+     "z": 0.795504093170166
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -7.327636716971483,
+     "y": -4.162490844712693,
+     "z": -2.4875488248517286
+    }
+   },
+   "blocks": {
+    "copycats:copycat_board": 1,
+    "copycats:copycat_stacked_half_layer": 2,
+    "rha:hardsteelcamel": 1,
+    "minecraft:soul_sand": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "pose": {
+    "orientation": {
+     "w": -0.18061962723731995,
+     "x": 0.5252541303634644,
+     "y": -0.8230621814727783,
+     "z": 0.11854669451713562
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 3.085205079903517,
+     "y": -1.8834609985212865,
+     "z": 1.4165039095232714
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 6,
+    "synaxis:dynamic_joint_motor": 1,
+    "rha:hardsteelcamel": 3,
+    "mianbaos_modernwarfare:sandcamo": 7,
+    "copycats:copycat_slab": 1
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -1.66468403390934,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "down_leg_1",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      3,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      2,
+      1
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "pose": {
+    "orientation": {
+     "w": -0.11233948171138763,
+     "x": -0.745921790599823,
+     "y": 0.1289181411266327,
+     "z": 0.6437085866928101
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": 1.389404298653517,
+     "y": -1.803337097154099,
+     "z": -5.268798824851729
+    }
+   },
+   "blocks": {
+    "create:copycat_panel": 9,
+    "simulated:iron_handle": 1,
+    "synaxis:dynamic_joint_motor": 1,
+    "create:industrial_iron_block": 1,
+    "rha:hardsteelcamel": 1
+   },
+   "block_entities": [
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "simulated:handle",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:dynamic_joint_motor",
+     "pos": [
+      1,
+      1,
+      1
+     ],
+     "fields": {
+      "dynamic_motor/drive_backend": "joint",
+      "dynamic_motor/joint_limit_min": -3.141592653589793,
+      "dynamic_motor/angle_mode": 1,
+      "dynamic_motor/joint_eliminate_gravity": 1,
+      "dynamic_motor/target": -5.387696445868568,
+      "dynamic_motor/joint_gain_d": 2500.0,
+      "dynamic_motor/joint_limit_max": 3.141592653589793,
+      "physics_body/device_name": "foot_3",
+      "dynamic_motor/joint_limit_enabled": 0,
+      "dynamic_motor/joint_contacts_enabled": 0,
+      "dynamic_motor/joint_gain_p": 40000.0
+     }
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      1,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      2,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      2,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      3,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      3,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "pose": {
+    "orientation": {
+     "w": -0.44152000546455383,
+     "x": 0.5321018099784851,
+     "y": -0.3812142014503479,
+     "z": 0.6136803030967712
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -1.377197263846483,
+     "y": -4.164627075181443,
+     "z": 8.350708011085771
+    }
+   },
+   "blocks": {
+    "copycats:copycat_board": 1,
+    "copycats:copycat_stacked_half_layer": 2,
+    "rha:hardsteelcamel": 1,
+    "minecraft:soul_sand": 1
+   },
+   "block_entities": [
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      0,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "pose": {
+    "orientation": {
+     "w": -0.5679279565811157,
+     "x": -0.1697079986333847,
+     "y": 0.12446975708007812,
+     "z": 0.7957162857055664
+    },
+    "rotation_point": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "position": {
+     "x": -6.706054685721483,
+     "y": -1.8317947387556615,
+     "z": -2.2210693326642286
+    }
+   },
+   "blocks": {
+    "simulated:iron_handle": 1,
+    "copycats:copycat_stacked_half_layer": 4,
+    "create:copycat_panel": 3,
+    "rha:hardsteelcamel": 2,
+    "mianbaos_modernwarfare:sandcamo": 3,
+    "synaxis:hydraulic_linear_actuator": 1
+   },
+   "block_entities": [
+    {
+     "id": "simulated:handle",
+     "pos": [
+      0,
+      1,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      0,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      1,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      1,
+      0,
+      2
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      2,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "create:copycat",
+     "pos": [
+      3,
+      0,
+      1
+     ],
+     "fields": {}
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      3,
+      1,
+      0
+     ],
+     "fields": {}
+    },
+    {
+     "id": "synaxis:hydraulic_linear_actuator",
+     "pos": [
+      3,
+      1,
+      1
+     ],
+     "fields": {
+      "physics_body/device_name": "Hydraulic Linear Actuator"
+     }
+    },
+    {
+     "id": "copycats:multistate_copycat",
+     "pos": [
+      3,
+      1,
+      2
+     ],
+     "fields": {}
+    }
+   ]
+  }
+ ],
+ "joints": {
+  "entries": [
+   {
+    "target_ref": {
+     "sub_level_id": 8,
+     "local_pos": "[0 3 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 8,
+     "source_uuid": "[ -968470072   965758802 -1919545322   757344678]"
+    },
+    "owner_ref": {
+     "sub_level_id": 0,
+     "local_pos": "[1 0 0]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 10,
+     "local_pos": "[0 3 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 10,
+     "source_uuid": "[  132417001   669729597 -1200743509  -634592786]"
+    },
+    "owner_ref": {
+     "sub_level_id": 1,
+     "local_pos": "[2 0 0]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 7,
+     "local_pos": "[0 1 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 7,
+     "source_uuid": "[-1033802801 -1150138071 -1942915578  -396807872]"
+    },
+    "owner_ref": {
+     "sub_level_id": 3,
+     "local_pos": "[1 1 1]"
+    },
+    "alignment_direction": "north",
+    "direction": "east"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 19,
+     "local_pos": "[1 4 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 19,
+     "source_uuid": "[ 1595846036 -1476639232 -1881697242 -1381133383]"
+    },
+    "owner_ref": {
+     "sub_level_id": 4,
+     "local_pos": "[0 0 1]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 20,
+     "local_pos": "[0 1 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 20,
+     "source_uuid": "[-1929524985 -1704375821 -1977099363   739016637]"
+    },
+    "owner_ref": {
+     "sub_level_id": 5,
+     "local_pos": "[2 1 1]"
+    },
+    "alignment_direction": "north",
+    "direction": "east"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 12,
+     "local_pos": "[-1  1  1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 12,
+     "source_uuid": "[  595386280  1472941664 -1106799937   169875038]"
+    },
+    "owner_ref": {
+     "sub_level_id": 6,
+     "local_pos": "[0 1 1]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 11,
+     "local_pos": "[1 4 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 11,
+     "source_uuid": "[ 1284903316 -1585361872 -1917462881 -1139090896]"
+    },
+    "owner_ref": {
+     "sub_level_id": 8,
+     "local_pos": "[0 0 1]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 4,
+     "local_pos": "[0 3 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 4,
+     "source_uuid": "[  696404281  -667466164 -1334702717  -662372559]"
+    },
+    "owner_ref": {
+     "sub_level_id": 9,
+     "local_pos": "[2 0 0]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 14,
+     "local_pos": "[1 4 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 14,
+     "source_uuid": "[  334042758  2030913616 -1943582670  -290009557]"
+    },
+    "owner_ref": {
+     "sub_level_id": 10,
+     "local_pos": "[0 0 1]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 5,
+     "local_pos": "[-1  1  1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 5,
+     "source_uuid": "[  510907456  -139441751 -1389730846 -1799799157]"
+    },
+    "owner_ref": {
+     "sub_level_id": 11,
+     "local_pos": "[1 1 1]"
+    },
+    "alignment_direction": "up",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 15,
+     "local_pos": "[0 1 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 15,
+     "source_uuid": "[ -241043467   835666941 -1735282879  1647329262]"
+    },
+    "owner_ref": {
+     "sub_level_id": 12,
+     "local_pos": "[2 1 1]"
+    },
+    "alignment_direction": "north",
+    "direction": "east"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 16,
+     "local_pos": "[2 1 0]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 16,
+     "source_uuid": "[ 1754729211 -1949808995 -1862934065   936956057]"
+    },
+    "owner_ref": {
+     "sub_level_id": 13,
+     "local_pos": "[1 1 2]"
+    },
+    "alignment_direction": "north",
+    "direction": "down"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 9,
+     "local_pos": "[2 1 0]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 9,
+     "source_uuid": "[-2000348861  1097222126 -1948335969 -1413037609]"
+    },
+    "owner_ref": {
+     "sub_level_id": 13,
+     "local_pos": "[1 1 6]"
+    },
+    "alignment_direction": "north",
+    "direction": "down"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 0,
+     "local_pos": "[1 1 0]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 0,
+     "source_uuid": "[ 1102507785  -938130358 -1203181839  1456524757]"
+    },
+    "owner_ref": {
+     "sub_level_id": 13,
+     "local_pos": "[5 1 2]"
+    },
+    "alignment_direction": "north",
+    "direction": "down"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 1,
+     "local_pos": "[2 1 0]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 1,
+     "source_uuid": "[ 1316027665  -514113477 -1394599060  -395273155]"
+    },
+    "owner_ref": {
+     "sub_level_id": 13,
+     "local_pos": "[5 1 6]"
+    },
+    "alignment_direction": "north",
+    "direction": "down"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 2,
+     "local_pos": "[1 0 2]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 2,
+     "source_uuid": "[ -204996306 -1612428721 -1768395672   841718294]"
+    },
+    "owner_ref": {
+     "sub_level_id": 13,
+     "local_pos": "[5 3 8]"
+    },
+    "alignment_direction": "south",
+    "direction": "east"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 21,
+     "local_pos": "[0 1 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 21,
+     "source_uuid": "[ -329319151   127289031 -1829329817 -1192286021]"
+    },
+    "owner_ref": {
+     "sub_level_id": 14,
+     "local_pos": "[1 1 1]"
+    },
+    "alignment_direction": "up",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 18,
+     "local_pos": "[0 3 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 18,
+     "source_uuid": "[ 1175901074  -176274749 -1749718936  -966269994]"
+    },
+    "owner_ref": {
+     "sub_level_id": 16,
+     "local_pos": "[2 0 0]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 6,
+     "local_pos": "[0 4 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 6,
+     "source_uuid": "[ 1461807480 -1929427745 -2081365577  -786932759]"
+    },
+    "owner_ref": {
+     "sub_level_id": 18,
+     "local_pos": "[0 0 1]"
+    },
+    "alignment_direction": "down",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 3,
+     "local_pos": "[-2  1  1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 3,
+     "source_uuid": "[ 1910423220  1003701561 -2036893079  1027606848]"
+    },
+    "owner_ref": {
+     "sub_level_id": 19,
+     "local_pos": "[1 1 1]"
+    },
+    "alignment_direction": "up",
+    "direction": "south"
+   },
+   {
+    "target_ref": {
+     "sub_level_id": 17,
+     "local_pos": "[0 1 1]"
+    },
+    "expected_sub_level_ref": {
+     "sub_level_id": 17,
+     "source_uuid": "[  -13941771  1102923781 -1625371566  1816702805]"
+    },
+    "owner_ref": {
+     "sub_level_id": 21,
+     "local_pos": "[3 1 1]"
+    },
+    "alignment_direction": "north",
+    "direction": "east"
+   }
+  ],
+  "version": 1
+ },
+ "no_contact_count": 67,
+ "cimulink": {
+  "endpoints": 6,
+  "links": 8
+ }
+}
