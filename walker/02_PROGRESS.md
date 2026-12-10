@@ -4,7 +4,7 @@
 
 | № | Сессия | Статус | Дата | Примечание |
 |---|--------|--------|------|-----------|
-| S01 | Основа и разведка | [~] | 2026-12-09 | Вопрос 2 (единицы Lua-тика): вероятно 0,025 с, не доказано |
+| S01 | Основа и разведка | [x] | 2026-12-11 | Принято: сборка, запуск с Synaxis и без, Machine Soul работает. Единица Lua-тика (вероятно 0,025 с) замеряется в S05 |
 | S02 | Имена, модель, схема пресета | [ ] | | |
 | S03 | Сканер ног | [ ] | | |
 | S04 | Кинематика | [ ] | | |
@@ -39,4 +39,5 @@
 - Файлы: `build.gradle`, `src/main/templates/META-INF/neoforge.mods.toml`, `CBCAutoTargetConfig.java`, `walker/drive/JointDriver.java`, `walker/drive/SynaxisJointDriver.java`, `walker/core/SelfCheck.java`, `tools/walker-check/run.sh`, `walker/01_FACTS.md`, `walker/02_PROGRESS.md`, `project-index`.
 - Проверить в игре: мод собирается и запускается с Sable 2.0.6 и с Synaxis 1.5.0, и без Synaxis. Синтаксис `AbstractDynamicMotorBlockEntity.deviceName()` (метод родителя `OnPhysicsBodyBlockEntity`) и `isRemoved()` компилируется.
 - Известные проблемы: Minecraft-код не компилировался в контейнере. Имя jar Sable в `libs/` должно быть `sable-neoforge-1.21.1-2.0.6.jar`.
+- Принято пользователем 2026-12-11: игра стартует с Synaxis и без, Machine Soul работает на Sable 2.0.6. Исправлен цикл зависимостей (`ordering="NONE"`).
 - Нужно решить пользователю: имена jar в `libs/` (по умолчанию Synaxis `synaxis-1_5_0.jar` подходит под `synaxis-*.jar`); Guardian без Synaxis запускается (optional).
