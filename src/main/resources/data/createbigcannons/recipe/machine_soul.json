@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ESE",
+    "SCS",
+    "ESE"
+  ],
+  "key": {
+    "E": { "item": "minecraft:echo_shard" },
+    "S": { "item": "minecraft:soul_sand" },
+    "C": { "item": "cbc_autotarget:commander" }
+  },
+  "result": {
+    "id": "cbc_autotarget:machine_soul",
+    "count": 1
+  }
+}
