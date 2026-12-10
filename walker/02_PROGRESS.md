@@ -4,7 +4,7 @@
 
 | № | Сессия | Статус | Дата | Примечание |
 |---|--------|--------|------|-----------|
-| S01 | Основа и разведка | [ ] | | |
+| S01 | Основа и разведка | [~] | 2026-12-09 | Вопрос 2 (единицы Lua-тика): вероятно 0,025 с, не доказано |
 | S02 | Имена, модель, схема пресета | [ ] | | |
 | S03 | Сканер ног | [ ] | | |
 | S04 | Кинематика | [ ] | | |
@@ -30,3 +30,13 @@
 - Проверить в игре:
 - Известные проблемы:
 - Нужно решить пользователю:
+
+### S01 — Основа и разведка
+- Сделано: Sable 1.1.3 → 2.0.6 в `build.gradle`, `compileOnly` для `synaxis-*.jar`; Synaxis optional в `neoforge.mods.toml`; секция `walker` в конфиге (`enabled`, `debug`, `max_legs`); `JointDriver`, `SynaxisJointDriver`; `tools/walker-check/run.sh` (запущен, `walker-check ok`); ответы разведки в `01_FACTS.md` раздел 4; `project-index`.
+- Не сделано / перенесено: единица «тика» в Lua: код склоняется к физическому домену (0,025 с при 2 подшагах), `cnv13.nbt` домен не хранит, подтвердить замером в S05.
+- Отклонения от плана и почему: в контейнере был только JRE, `openjdk-21-jdk-headless` поставлен через apt.
+- Новые факты (перенесены в 01_FACTS.md): да
+- Файлы: `build.gradle`, `src/main/templates/META-INF/neoforge.mods.toml`, `CBCAutoTargetConfig.java`, `walker/drive/JointDriver.java`, `walker/drive/SynaxisJointDriver.java`, `walker/core/SelfCheck.java`, `tools/walker-check/run.sh`, `walker/01_FACTS.md`, `walker/02_PROGRESS.md`, `project-index`.
+- Проверить в игре: мод собирается и запускается с Sable 2.0.6 и с Synaxis 1.5.0, и без Synaxis. Синтаксис `AbstractDynamicMotorBlockEntity.deviceName()` (метод родителя `OnPhysicsBodyBlockEntity`) и `isRemoved()` компилируется.
+- Известные проблемы: Minecraft-код не компилировался в контейнере. Имя jar Sable в `libs/` должно быть `sable-neoforge-1.21.1-2.0.6.jar`.
+- Нужно решить пользователю: имена jar в `libs/` (по умолчанию Synaxis `synaxis-1_5_0.jar` подходит под `synaxis-*.jar`); Guardian без Synaxis запускается (optional).
