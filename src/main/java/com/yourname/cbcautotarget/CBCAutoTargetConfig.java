@@ -16,6 +16,9 @@ public class CBCAutoTargetConfig {
     public static final ModConfigSpec.DoubleValue MAX_PITCH_DEPRESSION;
     public static final ModConfigSpec.DoubleValue MAX_PITCH_ELEVATION;
     public static final ModConfigSpec.DoubleValue MAX_YAW_FROM_MOUNT_FACING;
+    public static final ModConfigSpec.BooleanValue WALKER_ENABLED;
+    public static final ModConfigSpec.BooleanValue WALKER_DEBUG;
+    public static final ModConfigSpec.IntValue WALKER_MAX_LEGS;
 
     static {
         BUILDER.push("targeting");
@@ -29,6 +32,11 @@ public class CBCAutoTargetConfig {
         MAX_PITCH_DEPRESSION    = BUILDER.defineInRange("max_pitch_depression", 45.0, 0.0, 90.0);
         MAX_PITCH_ELEVATION     = BUILDER.defineInRange("max_pitch_elevation", 80.0, 0.0, 90.0);
         MAX_YAW_FROM_MOUNT_FACING = BUILDER.defineInRange("max_yaw_from_mount_facing", 90.0, 0.0, 180.0);
+        BUILDER.pop();
+        BUILDER.push("walker");
+        WALKER_ENABLED  = BUILDER.define("enabled", true);
+        WALKER_DEBUG    = BUILDER.define("debug", false);
+        WALKER_MAX_LEGS = BUILDER.defineInRange("max_legs", 8, 2, 8);
         BUILDER.pop();
         SPEC = BUILDER.build();
     }

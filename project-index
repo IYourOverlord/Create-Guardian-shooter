@@ -310,6 +310,15 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - uses: MachineSoulBlockEntity
   - usedBy: MachineSoulBlockEntity, MixinBlockStateBase, SoulDirectBindHandler
 
+## walker/core
+- **SelfCheck** [walker.core] class, 9L - Placeholder `main` with one assert, run by `tools/walker-check/run.sh` via plain `javac`.
+
+## walker/drive
+- **JointDriver** [walker.drive] interface, 11L - Motor abstraction: `deviceName`, `angle`, `speed`, `write(target)`, `connected`.
+  - usedBy: SynaxisJointDriver
+- **SynaxisJointDriver** [walker.drive] class, 39L - Only class importing `com.verr1.synaxis`; wraps `AbstractDynamicMotorBlockEntity`, writes via `writePhysicsTarget`. `of(BlockEntity)` returns null when Synaxis is absent.
+  - uses: JointDriver
+
 ## util
 - **BallisticSolver** [util] class, 177L - Solves ballistic trajectory yaw/pitch using Brent's method (`solve`, `computeYawPitchDegrees`).
   - uses: CBCAutoTargetConfig
