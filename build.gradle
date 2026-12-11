@@ -74,6 +74,7 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 repositories {
     maven { url = "https://maven.createmod.net" }  // уже есть
     maven { url = "https://maven.realrobotix.me/createbigcannons" } // для CBC
+    mavenCentral()
 }
 
 dependencies {
@@ -86,6 +87,8 @@ dependencies {
 
     compileOnly fileTree(dir: 'libs', include: ['sable-neoforge-1.21.1-*.jar'])
     compileOnly fileTree(dir: 'libs', include: ['synaxis-*.jar'])
+    // MC pins org.joml:joml:1.10.5 which has no org.joml.primitives; Synaxis ships joml-primitives:1.10.0 via JarJar at runtime
+    compileOnly "org.joml:joml-primitives:1.10.0"
     // Ponder — только для компиляции, точная версия из .pom
     compileOnly "net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1"
     compileOnly fileTree(dir: 'libs', include: ['sable-companion-common-*.jar'])

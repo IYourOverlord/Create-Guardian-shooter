@@ -442,6 +442,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (level.isClientSide) return;
         if (!(level instanceof ServerLevel sl)) return;
 
+        com.yourname.cbcautotarget.walker.WalkerDebug.tick(sl, pos, state);
+
         if (SableCompat.isAvailable()) {
             if (++be.subLevelCacheTimer >= SUBLEVEL_CACHE_INTERVAL) {
                 be.subLevelCacheTimer = 0;

@@ -311,7 +311,43 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - usedBy: MachineSoulBlockEntity, MixinBlockStateBase, SoulDirectBindHandler
 
 ## walker/core
-- **SelfCheck** [walker.core] class, 9L - Placeholder `main` with one assert, run by `tools/walker-check/run.sh` via plain `javac`.
+- **V3** [walker.core] record, 3L - Plain double triple (x, y, z) for body-space points and axes; no Minecraft or JOML dependency.
+  - usedBy: JointSpec, LegSpec, Rig
+
+## walker/model
+- **Side** [walker.model] enum, 1L - `LEFT`, `RIGHT`, `UNKNOWN` (legacy names have no side until the scanner decides).
+  - usedBy: LegSlot, LegNames, PresetDef
+- **LegSlot** [walker.model] record, 6L - Leg identity `(side, index)`, index from 1; constructor rejects null side and index below 1.
+  - uses: Side
+  - usedBy: LegSpec, PresetDef, LegNames
+- **JointSpec** [walker.model] record, 3L - One joint: order, axis and point in body space, zero angle, limits, max speed.
+  - uses: V3
+- **LegSpec** [walker.model] record, 8L - One leg: slot, hip, joints, tip, segment lengths (lists copied immutably).
+  - uses: LegSlot, JointSpec, V3
+- **Rig** [walker.model] record, 8L - Scanned walker: legs and body size.
+  - uses: LegSpec, V3
+- **GaitParams** [walker.model] record, 3L - Absolute gait values for one rig: stance height, step length, lift, cycle seconds, duty.
+- **WalkCommand** [walker.model] record, 5L - Continuous command `(vx, vz, omega)`, `ZERO`.
+- **WalkerStatus** [walker.model] record, 5L - Runtime state (`OFF`, `SCANNING`, `READY`, `WALKING`, `FAILED`) plus reason text.
+- **PresetDef** [walker.model] record, 95L - Preset format v1 (leg count, per-slot group and phase, duty, stance/step/lift as fractions of reach R, cycle and ramp seconds, terrain flags). `validate()` returns Russian error texts; `parse(json)` never throws and returns `Result(preset, errors)`; `toJson()` via Gson.
+  - uses: LegSlot, Side
+
+## walker/scan
+- **LegNames** [walker.scan] class, 70L - Pure name parser/formatter: canonical `Left_1_2`, `Right_2_Foot` with synonyms (`L`, `R`, `Leg`, separators `_`, `-`, space, any case) and legacy `roll_leg_N`, `up_leg_N`, `down_leg_N`, `foot_N` (side `UNKNOWN`). Returns `Result(parsed, error)`, no exceptions. `FOOT = 0`.
+  - uses: LegSlot, Side
+  - usedBy: RigBuilder
+- **ScanReport** [walker.scan] record, 26L - Scan result text: per-chain `LegReport(slot, status, message)` with `LegStatus` (`OK`, `NO_MOTOR`, `AMBIGUOUS`, `UNSUPPORTED_DOF`, `NO_FOOT`) plus warnings; `text()` for logs.
+  - usedBy: RigBuilder, LegScanner
+- **RigBuilder** [walker.scan] class, 190L - Pure leg detection. Input is flat records (`JointRec`, `BodyRec`, `Input`) in the rig frame (x forward, y up, z right, origin at the Soul block). Walks rotary-motor chains from the hull along companion bodies, assigns side by hip z and index by hip x (front first), measures segments between joint anchors and to the lowest point below the last motor, warns when names disagree with the graph (graph wins), returns `Output(rig, report, renames)` where `renames` is the canonical-name list for the auto-name action.
+  - uses: LegNames, ScanReport, Rig, LegSpec, JointSpec, LegSlot, V3
+  - usedBy: LegScanner
+- **LegScanner** [walker.scan] class, 120L - Minecraft/Synaxis side: collects motors and actuators through `SableCompat.synaxisBlocks`, reads owner and companion bodies, anchors, axes and angles via public Synaxis methods, builds the rig frame from the Soul facing and calls `RigBuilder`. Returns `Optional<Result(output, complete)>`; `complete=false` while bodies or companions are not loaded yet. Must only be called when `SynaxisJointDriver.available()`.
+  - uses: RigBuilder, SableCompat
+
+## walker
+- **WalkerDebug** [walker] class, 20L - Temporary: every 200 ticks, when `walker.debug` is on and Synaxis is loaded, runs `LegScanner` for the Soul and logs the report and the rename list. Called from `MachineSoulBlockEntity.serverTick`.
+  - uses: LegScanner
+  - usedBy: MachineSoulBlockEntity
 
 ## walker/drive
 - **JointDriver** [walker.drive] interface, 11L - Motor abstraction: `deviceName`, `angle`, `speed`, `write(target)`, `connected`.
