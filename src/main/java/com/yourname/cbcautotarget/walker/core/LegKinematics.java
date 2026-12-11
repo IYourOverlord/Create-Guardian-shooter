@@ -13,6 +13,8 @@ public final class LegKinematics {
 
     public record Solution(double[] angles, boolean reached) {}
 
+    public record Reach(V3 pivot, V3 tipOffset, double radius) {}
+
     private final List<JointSpec> joints;
     private final V3 tip;
     private final V3 sole;
@@ -46,6 +48,19 @@ public final class LegKinematics {
 
     private boolean parallel(int i, int j) {
         return Math.abs(joints.get(i).axis().dot(joints.get(j).axis())) > PARALLEL;
+    }
+
+    public Reach reach() {
+        int n = joints.size();
+        int first = scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
+        double len = 0;
+        V3 prev = joints.get(first).point();
+        for (int i = first + 1; i < n; i++) {
+            len += joints.get(i).point().sub(prev).len();
+            prev = joints.get(i).point();
+        }
+        if (!foot) len += tip.sub(prev).len();
+        return new Reach(joints.get(first).point(), foot ? tip.sub(prev) : new V3(0, 0, 0), len);
     }
 
     public Pose fk(double[] q) {

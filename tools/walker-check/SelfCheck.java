@@ -1,4 +1,5 @@
 import com.google.gson.Gson;
+import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
 import com.yourname.cbcautotarget.walker.core.V3;
@@ -6,7 +7,9 @@ import com.yourname.cbcautotarget.walker.model.JointSpec;
 import com.yourname.cbcautotarget.walker.model.LegSlot;
 import com.yourname.cbcautotarget.walker.model.LegSpec;
 import com.yourname.cbcautotarget.walker.model.PresetDef;
+import com.yourname.cbcautotarget.walker.model.Rig;
 import com.yourname.cbcautotarget.walker.model.Side;
+import com.yourname.cbcautotarget.walker.model.WalkCommand;
 import com.yourname.cbcautotarget.walker.scan.LegNames;
 import com.yourname.cbcautotarget.walker.scan.RigBuilder;
 import com.yourname.cbcautotarget.walker.scan.ScanReport.LegStatus;
@@ -97,6 +100,8 @@ public final class SelfCheck {
         scanChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
         kinematicsChecks(args.length > 0 ? args[0] : "tools/walker-check");
+
+        gaitChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
         System.out.println("walker-check ok");
     }
@@ -266,5 +271,69 @@ public final class SelfCheck {
             check(Math.abs(x - g.series()[i]) < 2e-5, "лимитер расходится с Lua на шаге " + i + ": " + x + " / " + g.series()[i]);
             check(Math.abs(lim.speed()) <= 14 + 1e-9 && Math.abs(lim.speed() - before) <= 140 * g.dt() + 1e-9, "лимит скорости или ускорения");
         }
+    }
+
+    record GaitTick(double[] cmd, double[] out) {}
+
+    record GaitGolden(List<GaitTick> ticks) {}
+
+    static String read(String dir, String file) {
+        try {
+            return Files.readString(Path.of(dir, file));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    static void gaitChecks(String dir) {
+        GaitGolden g = new Gson().fromJson(read(dir, "../../walker/reference/golden_gait.json"), GaitGolden.class);
+        double[][] lua = {{-3, -4}, {3, -4}, {-3, 4}, {3, 4}};
+        double[] shift = {0, 0.5, 0.5, 0};
+        List<GaitEngine.Leg> luaLegs = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++)
+            luaLegs.add(new GaitEngine.Leg(new V3(-lua[i][1], 2, lua[i][0]), new V3(0, 0, 0), 7.2, shift[i]));
+        GaitEngine e = new GaitEngine(new GaitEngine.Config(31, 0.45, 3, 2, 10, new GaitEngine.Axis(10, 0.1, 0.2),
+                new GaitEngine.Axis(10, 0.2, 0.2), new GaitEngine.Axis(6, 0.2, 0.2)), luaLegs);
+        double worst = 0;
+        for (int n = 0; n < g.ticks().size(); n++) {
+            GaitTick t = g.ticks().get(n);
+            GaitEngine.Out[] out = e.step(new WalkCommand(t.cmd()[0], 0, t.cmd()[1]), 1);
+            for (int i = 0; i < 4; i++) {
+                double[] o = t.out();
+                V3 want = new V3(-o[3 * i + 2], o[3 * i + 1], o[3 * i]);
+                worst = Math.max(worst, out[i].tip().sub(want).len());
+            }
+        }
+        check(worst < 1e-3, "походка расходится с lua1: " + worst);
+        for (GaitEngine.Out o : e.step(WalkCommand.ZERO, 1)) check(!o.swing() && o.tip().y() == 2, "нет мгновенной стойки при остановке");
+        check(!e.running(), "ход не остановлен");
+
+        Rig rig = RigBuilder.build(load(dir)).rig();
+        PresetDef pd = PresetDef.parse(read(dir, "../../walker/reference/preset_cnv13.json")).preset();
+        check(pd != null, "пресет cnv13 не разобран");
+        GaitEngine w = GaitEngine.of(rig, pd);
+        double dt = 0.025;
+        WalkCommand[] plan = {new WalkCommand(1, 0, 0), new WalkCommand(-1, 0, 0), new WalkCommand(0, 0, 1), new WalkCommand(0, 0, -1),
+                new WalkCommand(0.5, 0, 0.5), new WalkCommand(0, 1, 0), new WalkCommand(0.3, -0.3, 0), WalkCommand.ZERO, new WalkCommand(1, 0, 0)};
+        double[][] q = new double[4][];
+        for (int i = 0; i < 4; i++) q[i] = zeros(rig.legs().get(i));
+        V3[] last = null;
+        double maxJump = 0, maxStep = 0;
+        for (WalkCommand c : plan)
+            for (int n = 0; n < 320; n++) {
+                GaitEngine.Out[] out = w.step(c, dt);
+                for (int i = 0; i < 4; i++) {
+                    LegSpec l = rig.legs().get(i);
+                    LegKinematics.Solution s = new LegKinematics(l).solve(out[i].tip(), new V3(0, 1, 0), q[i]);
+                    check(s.reached(), "цель вне досягаемости: " + l.slot() + " " + c + " шаг " + n + " " + out[i].tip());
+                    q[i] = s.angles();
+                    if (last != null && n > 0) maxStep = Math.max(maxStep, out[i].tip().sub(last[i]).len());
+                    else if (last != null && c != WalkCommand.ZERO) maxJump = Math.max(maxJump, out[i].tip().sub(last[i]).len());
+                    else if (last != null) check(out[i].tip().sub(w.stand(i)).len() < 1e-12, "стойка при остановке");
+                }
+                last = new V3[]{out[0].tip(), out[1].tip(), out[2].tip(), out[3].tip()};
+            }
+        check(maxJump < maxStep + 0.25, "скачок цели при смене команды " + maxJump + " при обычном шаге " + maxStep);
+        System.out.println("gait: lua " + worst + ", шаг " + maxStep + ", скачок при смене " + maxJump);
     }
 }
