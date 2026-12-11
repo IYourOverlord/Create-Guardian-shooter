@@ -311,7 +311,12 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - usedBy: MachineSoulBlockEntity, MixinBlockStateBase, SoulDirectBindHandler
 
 ## walker/core
-- **V3** [walker.core] record, 3L - Plain double triple (x, y, z) for body-space points and axes; no Minecraft or JOML dependency.
+- **V3** [walker.core] record, 50L - Double triple (x, y, z) for body-space points and axes with `add`, `sub`, `mul`, `dot`, `cross`, `len`, `unit`, `across` (remove axis component), `rotate` (Rodrigues).
+  - usedBy: JointLimiter, LegKinematics
+- **LegKinematics** [walker.core] class, 200L - FK by product of exponentials from the scanned pose (`fk`), IK (`solve(target tip, ground up, current angles)`) with the sole kept parallel to `up` by the foot motor. Closed form for yaw+2 parallel pitch joints and for 2 parallel pitch joints (knee branch fixed by scanned bend, yaw/limits branch nearest to current), damped least squares for everything else (3+ pitch joints, redundant legs) and as polish. Unreachable target returns clamped angles with `reached=false`.
+  - uses: V3, JointSpec, LegSpec
+- **JointLimiter** [walker.core] class, 55L - Per-motor smoothing from the Lua IK in seconds: warmup hold, critically damped filter, speed ramp with smoothstep, speed and acceleration limit. `step(target, dt)` returns the next motor target.
+  - uses: LegKinematics
   - usedBy: JointSpec, LegSpec, Rig
 
 ## walker/model
@@ -338,10 +343,10 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - usedBy: RigBuilder
 - **ScanReport** [walker.scan] record, 26L - Scan result text: per-chain `LegReport(slot, status, message)` with `LegStatus` (`OK`, `NO_MOTOR`, `AMBIGUOUS`, `UNSUPPORTED_DOF`, `NO_FOOT`) plus warnings; `text()` for logs.
   - usedBy: RigBuilder, LegScanner
-- **RigBuilder** [walker.scan] class, 190L - Pure leg detection. Input is flat records (`JointRec`, `BodyRec`, `Input`) in the rig frame (x forward, y up, z right, origin at the Soul block). Walks rotary-motor chains from the hull along companion bodies, assigns side by hip z and index by hip x (front first), measures segments between joint anchors and to the lowest point below the last motor, warns when names disagree with the graph (graph wins), returns `Output(rig, report, renames)` where `renames` is the canonical-name list for the auto-name action.
+- **RigBuilder** [walker.scan] class, 170L - Pure leg detection, names are ignored. Input is flat records (`JointRec`, `BodyRec` with `feet` points, `Input`) in the rig frame (x forward, y up, z right, origin at the Soul block). Walks rotary-motor chains from the hull along companion bodies; a chain is a leg only with a foot block behind the last motor (tip = lowest foot face), 2-7 motors; side by hip z, index by hip x (front first), hips near the symmetry axis are `AMBIGUOUS`. Returns `Output(rig, report, renames)`; `renames` is the canonical-name list for the auto-name action.
   - uses: LegNames, ScanReport, Rig, LegSpec, JointSpec, LegSlot, V3
   - usedBy: LegScanner
-- **LegScanner** [walker.scan] class, 120L - Minecraft/Synaxis side: collects motors and actuators through `SableCompat.synaxisBlocks`, reads owner and companion bodies, anchors, axes and angles via public Synaxis methods, builds the rig frame from the Soul facing and calls `RigBuilder`. Returns `Optional<Result(output, complete)>`; `complete=false` while bodies or companions are not loaded yet. Must only be called when `SynaxisJointDriver.available()`.
+- **LegScanner** [walker.scan] class, 120L - Minecraft/Synaxis side: collects motors and actuators through `SableCompat.synaxisBlocks`, reads owner and companion bodies, anchors, axes and angles via public Synaxis methods, builds the rig frame from the Soul facing and finds `leg_foot` blocks via `SableCompat.footBlocks` and calls `RigBuilder`. Returns `Optional<Result(output, complete)>`; `complete=false` while bodies or companions are not loaded yet. Must only be called when `SynaxisJointDriver.available()`.
   - uses: RigBuilder, SableCompat
 
 ## walker
@@ -376,3 +381,6 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - uses: HeadingPicker
 - **PathPlannerCheck** [test/util] class, 33L - Standalone `main` sanity check for `PathPlanner`.
   - uses: PathPlanner
+
+## block (walker)
+- **LEG_FOOT** [root] block, plain `Block` registered in `ModBlocks` (`leg_foot`, creative tab, loot, `#sable:frictive`). Marks the end of a leg; read only by `SableCompat.footBlocks` and `LegScanner`.

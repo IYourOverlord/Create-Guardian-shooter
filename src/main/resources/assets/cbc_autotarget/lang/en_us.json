@@ -9,6 +9,7 @@
   "block.cbc_autotarget.pitch_block": "Pitch Block",
   "block.cbc_autotarget.fire_block": "Fire Block",
   "block.cbc_autotarget.cartridge_collector": "Cartridge Collector",
+  "block.cbc_autotarget.leg_foot": "Leg Foot",
   "block.cbc_autotarget.machine_soul": "Machine Soul",
   "itemGroup.cbcautotarget": "CBC Auto Target",
   "gui.cbc_autotarget.activate": "Activate",

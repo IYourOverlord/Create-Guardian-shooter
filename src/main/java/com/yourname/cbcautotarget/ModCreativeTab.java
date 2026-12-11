@@ -22,6 +22,7 @@ public class ModCreativeTab {
                         output.accept(ModBlocks.MACHINE_SOUL.get());
                         output.accept(ModBlocks.COMMANDER.get());
                         output.accept(ModBlocks.CARTRIDGE_COLLECTOR.get());
+                        output.accept(ModBlocks.LEG_FOOT.get());
                     })
                     .build()
     );

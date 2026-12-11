@@ -6,6 +6,7 @@ import com.yourname.cbcautotarget.block.CommanderBlock;
 import com.yourname.cbcautotarget.block.ControllerBlock;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -62,6 +63,14 @@ public class ModBlocks {
                     BlockBehaviour.Properties.ofFullCopy(Blocks.BEACON).strength(3.0f)));
     public static final DeferredItem<BlockItem> COMMANDER_ITEM =
             ITEMS.registerSimpleBlockItem("commander", COMMANDER);
+
+    public static final DeferredBlock<Block> LEG_FOOT =
+            BLOCKS.registerSimpleBlock("leg_foot", BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(1.5f)
+                    .sound(SoundType.SOUL_SAND));
+    public static final DeferredItem<BlockItem> LEG_FOOT_ITEM =
+            ITEMS.registerSimpleBlockItem("leg_foot", LEG_FOOT);
 
     public static final DeferredBlock<CartridgeCollectorBlock> CARTRIDGE_COLLECTOR =
             BLOCKS.register("cartridge_collector", () -> new CartridgeCollectorBlock(

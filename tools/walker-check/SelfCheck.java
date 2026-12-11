@@ -1,4 +1,8 @@
 import com.google.gson.Gson;
+import com.yourname.cbcautotarget.walker.core.JointLimiter;
+import com.yourname.cbcautotarget.walker.core.LegKinematics;
+import com.yourname.cbcautotarget.walker.core.V3;
+import com.yourname.cbcautotarget.walker.model.JointSpec;
 import com.yourname.cbcautotarget.walker.model.LegSlot;
 import com.yourname.cbcautotarget.walker.model.LegSpec;
 import com.yourname.cbcautotarget.walker.model.PresetDef;
@@ -92,6 +96,8 @@ public final class SelfCheck {
 
         scanChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
+        kinematicsChecks(args.length > 0 ? args[0] : "tools/walker-check");
+
         System.out.println("walker-check ok");
     }
 
@@ -131,10 +137,10 @@ public final class SelfCheck {
         check(renames.size() == 16, "переименований: " + renames.size());
         check("Left_1_1".equals(renames.get("13:1,1,2")) && "Left_2_1".equals(renames.get("13:1,1,6"))
                 && "Right_1_1".equals(renames.get("13:5,1,2")) && "Right_2_1".equals(renames.get("13:5,1,6")), "порядок ног: " + renames);
-        check("Left_1_Foot".equals(renames.get("6:0,1,1")) && "Left_1_3".equals(renames.get("18:0,0,1")), "суставы: " + renames);
+        check("Left_1_4".equals(renames.get("6:0,1,1")) && "Left_1_3".equals(renames.get("18:0,0,1")), "суставы: " + renames);
 
         for (LegSpec l : o.rig().legs()) {
-            check(l.joints().size() == 4 && l.joints().get(0).order() == 1 && l.joints().get(3).order() == LegNames.FOOT, "порядок суставов " + l.slot());
+            check(l.joints().size() == 4 && l.joints().get(0).order() == 1 && l.joints().get(3).order() == 4, "порядок суставов " + l.slot());
             check(Math.abs(l.segments().get(0) - 2.0) < 0.05 && Math.abs(l.segments().get(1) - 3.0) < 0.05 && Math.abs(l.segments().get(2) - 3.0) < 0.05, "звенья " + l.slot() + l.segments());
             check(l.tip().y() < l.hip().y(), "кончик выше бедра " + l.slot());
             check((l.slot().side() == Side.LEFT) == (l.hip().z() < 0), "сторона " + l.slot());
@@ -142,15 +148,9 @@ public final class SelfCheck {
         }
         check(leg(o, Side.LEFT, 1).hip().x() > leg(o, Side.LEFT, 2).hip().x() && leg(o, Side.RIGHT, 1).hip().x() > leg(o, Side.RIGHT, 2).hip().x(), "перед и зад");
 
-        RigBuilder.Output swapped = RigBuilder.build(mapJoints(in, j -> j.name().equals("up_leg_1") ? named(j, "up_leg_2") : j.name().equals("up_leg_2") ? named(j, "up_leg_1") : j));
-        check(warned(swapped, "смешаны номера"), "перепутанные номера не замечены: " + swapped.report().warnings());
-        check(swapped.rig().legs().size() == 4 && leg(swapped, Side.LEFT, 1) != null, "граф не победил");
-
-        RigBuilder.Output wrongSide = RigBuilder.build(mapJoints(in, j -> j.name().equals("roll_leg_1") ? named(j, "Right_1_1") : j));
-        check(warned(wrongSide, "по геометрии LEFT 1") && leg(wrongSide, Side.LEFT, 1) != null, "имя победило геометрию: " + wrongSide.report().warnings());
-
-        RigBuilder.Output wrongJoint = RigBuilder.build(mapJoints(in, j -> j.name().equals("down_leg_1") ? named(j, "up_leg_1") : j));
-        check(warned(wrongJoint, "по цепочке 3"), "перепутанный сустав не замечен: " + wrongJoint.report().warnings());
+        RigBuilder.Output anon = RigBuilder.build(mapJoints(in, j -> named(j, "m" + j.id())));
+        check(anon.rig().legs().size() == 4 && anon.report().warnings().isEmpty(), "имена влияют: " + anon.report().text());
+        for (LegSpec l : o.rig().legs()) check(leg(anon, l.slot().side(), l.slot().index()).hip().equals(l.hip()), "без имён другая нога " + l.slot());
 
         List<RigBuilder.JointRec> branch = new java.util.ArrayList<>(in.joints());
         branch.add(new RigBuilder.JointRec("16:9,9,9", "extra", "16", "0", true, in.joints().get(0).anchor(), in.joints().get(0).axis(), 0));
@@ -158,10 +158,113 @@ public final class SelfCheck {
         check(branched.report().count(LegStatus.AMBIGUOUS) == 1 && branched.rig().legs().size() == 3, "ветвление: " + branched.report().text());
 
         RigBuilder.Output noFoot = RigBuilder.build(new RigBuilder.Input(in.hull(), in.bodySize(), in.joints(),
-                in.bodies().stream().filter(b -> !List.of("6", "12", "15").contains(b.id())).toList()));
+                in.bodies().stream().map(b -> b.id().equals("15") ? new RigBuilder.BodyRec("15", List.of()) : b).toList()));
         check(noFoot.report().count(LegStatus.NO_FOOT) == 1 && noFoot.rig().legs().size() == 3, "нет стопы: " + noFoot.report().text());
+        check(leg(noFoot, Side.LEFT, 1).hip().equals(leg(o, Side.LEFT, 2).hip()), "нога без стопы заняла номер");
 
         RigBuilder.Output empty = RigBuilder.build(new RigBuilder.Input(in.hull(), in.bodySize(), List.of(), in.bodies()));
         check(empty.rig().legs().isEmpty() && empty.report().legs().isEmpty(), "пустой чертёж");
+    }
+
+    record IkCase(boolean right, double[] target, double[] angles) {}
+
+    record Golden(List<IkCase> ik, double dt, double[] target, double[] series) {}
+
+    static JointSpec joint(int order, V3 axis, V3 point, double zero) {
+        return new JointSpec(order, axis, point, zero, -Math.PI, Math.PI, 0);
+    }
+
+    static LegSpec luaLeg(boolean right) {
+        double r = right ? -Math.PI / 2 : Math.PI / 2, up = -0.8, down = -1.0;
+        V3 u = new V3(Math.cos(r), 0, Math.sin(r)), a = new V3(-Math.sin(r), 0, Math.cos(r)), o = new V3(0, 0, 0);
+        V3 knee = u.mul(4 * Math.sin(up)).add(new V3(0, -4 * Math.cos(up), 0));
+        V3 ankle = knee.add(u.mul(4 * Math.sin(up + down))).add(new V3(0, -4 * Math.cos(up + down), 0));
+        return new LegSpec(new LegSlot(right ? Side.RIGHT : Side.LEFT, 1), o, List.of(
+                joint(1, new V3(0, -1, 0), o, r), joint(2, a, o, up), joint(3, a, knee, down),
+                joint(4, a, ankle, -up - down - Math.PI / 2 - 0.3)), ankle, List.of());
+    }
+
+    static double[] zeros(LegSpec l) {
+        return l.joints().stream().mapToDouble(JointSpec::zeroAngle).toArray();
+    }
+
+    static void near(LegKinematics k, LegKinematics.Solution s, V3 target, String what) {
+        double err = k.fk(s.angles()).tip().sub(target).len();
+        check(s.reached() && err < 1e-6, what + ": ошибка " + err);
+    }
+
+    static void kinematicsChecks(String dir) {
+        Golden g;
+        try {
+            g = new Gson().fromJson(Files.readString(Path.of(dir, "../../walker/reference/golden_ik.json")), Golden.class);
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+        V3 y = new V3(0, 1, 0);
+        for (IkCase c : g.ik()) {
+            LegSpec l = luaLeg(c.right());
+            LegKinematics k = new LegKinematics(l);
+            check(k.scheme() == LegKinematics.Scheme.YAW_PITCH_PITCH, "схема " + k.scheme());
+            V3 t = new V3(c.target()[0], c.target()[1], c.target()[2]);
+            LegKinematics.Solution s = k.solve(t, y, zeros(l));
+            near(k, s, t, "lua " + t);
+            for (int i = 0; i < 4; i++)
+                check(Math.abs(LegKinematics.wrap(s.angles()[i] - c.angles()[i])) < 1e-3, "эталон " + t + " сустав " + i);
+        }
+
+        java.util.Random rnd = new java.util.Random(1);
+        for (LegSpec l : RigBuilder.build(load(dir)).rig().legs()) {
+            LegKinematics k = new LegKinematics(l);
+            check(k.scheme() == LegKinematics.Scheme.YAW_PITCH_PITCH, "схема cnv13 " + k.scheme());
+            for (int n = 0; n < 50; n++) {
+                double[] q = zeros(l);
+                double a = rnd.nextDouble() * 0.6 - 0.3, b = rnd.nextDouble() * 0.6 - 0.3;
+                q[0] += rnd.nextDouble() * 0.8 - 0.4;
+                q[1] += a;
+                q[2] += b;
+                q[3] -= a + b;
+                V3 t = k.fk(q).tip();
+                LegKinematics.Solution s = k.solve(t, y, zeros(l));
+                near(k, s, t, "cnv13 " + l.slot());
+                check(k.fk(s.angles()).sole().sub(y).len() < 0.03, "подошва не горизонтальна " + l.slot());
+            }
+            V3 tilted = y.rotate(l.joints().get(1).axis(), 0.2);
+            LegKinematics.Solution s = k.solve(l.tip(), tilted, zeros(l));
+            near(k, s, l.tip(), "наклон " + l.slot());
+            check(k.fk(s.angles()).sole().sub(tilted).len() < 0.03, "подошва не следует земле " + l.slot());
+            check(!k.solve(l.tip().mul(10), y, zeros(l)).reached(), "недостижимая цель принята");
+        }
+
+        LegSpec base = luaLeg(true);
+        List<JointSpec> limited = new java.util.ArrayList<>(base.joints());
+        JointSpec knee = limited.get(2);
+        limited.set(2, new JointSpec(3, knee.axis(), knee.point(), knee.zeroAngle(), -1.2, -0.8, 0));
+        LegKinematics lk = new LegKinematics(new LegSpec(base.slot(), base.hip(), limited, base.tip(), List.of()));
+        double[] q = lk.solve(new V3(0, -1, 2), y, zeros(base)).angles();
+        check(q[2] >= -1.2 && q[2] <= -0.8, "предел колена " + q[2]);
+
+        V3 z = new V3(0, 0, 1);
+        LegSpec planar = new LegSpec(base.slot(), base.hip(), List.of(joint(1, z, new V3(0, 0, 0), 0), joint(2, z, new V3(2, -2, 0), 0), joint(3, z, new V3(0, -4, 0), 0)), new V3(0, -5, 0), List.of());
+        LegKinematics pk = new LegKinematics(planar);
+        check(pk.scheme() == LegKinematics.Scheme.PITCH_PITCH, "схема " + pk.scheme());
+        V3 pt = pk.fk(new double[]{0.2, 0.3, -0.5}).tip();
+        near(pk, pk.solve(pt, y, zeros(planar)), pt, "2 степени");
+
+        LegSpec spider = new LegSpec(base.slot(), base.hip(), List.of(joint(1, y, new V3(0, 0, 0), 0), joint(2, z, new V3(1, 0, 0), 0),
+                joint(3, z, new V3(3, 1, 0), 0), joint(4, z, new V3(5, 0, 0), 0), joint(5, z, new V3(6, -2, 0), 0)), new V3(6, -3, 0), List.of());
+        LegKinematics sk = new LegKinematics(spider);
+        check(sk.scheme() == LegKinematics.Scheme.GENERAL, "схема " + sk.scheme());
+        V3 st = sk.fk(new double[]{0.4, 0.3, -0.2, 0.25, -0.35}).tip();
+        LegKinematics.Solution ss = sk.solve(st, y, zeros(spider));
+        near(sk, ss, st, "избыточная нога");
+        check(sk.fk(ss.angles()).sole().sub(y).len() < 0.03, "подошва избыточной ноги");
+
+        JointLimiter lim = new JointLimiter(0, -Math.PI, Math.PI, JointLimiter.Limits.DEFAULT);
+        for (int i = 0; i < g.series().length; i++) {
+            double before = lim.speed();
+            double x = lim.step(g.target()[i < g.series().length / 2 ? 0 : 1], g.dt());
+            check(Math.abs(x - g.series()[i]) < 2e-5, "лимитер расходится с Lua на шаге " + i + ": " + x + " / " + g.series()[i]);
+            check(Math.abs(lim.speed()) <= 14 + 1e-9 && Math.abs(lim.speed() - before) <= 140 * g.dt() + 1e-9, "лимит скорости или ускорения");
+        }
     }
 }

@@ -9,6 +9,7 @@
   "block.cbc_autotarget.pitch_block": "Блок тангажа",
   "block.cbc_autotarget.fire_block": "Блок огня",
   "block.cbc_autotarget.cartridge_collector": "Сборщик патронов",
+  "block.cbc_autotarget.leg_foot": "Стопа ноги",
   "block.cbc_autotarget.machine_soul": "Душа машины",
   "itemGroup.cbcautotarget": "CBC Автоприцеливание",
   "gui.cbc_autotarget.activate": "Активировать",

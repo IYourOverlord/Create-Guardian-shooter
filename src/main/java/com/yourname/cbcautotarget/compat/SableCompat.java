@@ -154,6 +154,14 @@ public final class SableCompat {
         return l == null ? java.util.List.of() : l.all();
     }
 
+    private static final java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> FOOT_BLOCK = st ->
+            st.is(com.yourname.cbcautotarget.ModBlocks.LEG_FOOT.get());
+
+    public static java.util.List<BlockPos> footBlocks(ServerLevel level, BlockPos soulPos) {
+        Linked l = collectLinked(level, soulPos, FOOT_BLOCK, LINK_BLOCKS, false);
+        return l == null ? java.util.List.of() : l.all();
+    }
+
     public record Extent(double halfWidth, double front, double below, double above) {}
 
     @Nullable

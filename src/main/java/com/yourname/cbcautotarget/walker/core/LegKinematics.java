@@ -1,0 +1,202 @@
+package com.yourname.cbcautotarget.walker.core;
+
+import com.yourname.cbcautotarget.walker.model.JointSpec;
+import com.yourname.cbcautotarget.walker.model.LegSpec;
+import java.util.List;
+
+public final class LegKinematics {
+    private static final double PARALLEL = 0.99;
+
+    public enum Scheme { YAW_PITCH_PITCH, PITCH_PITCH, GENERAL }
+
+    public record Pose(V3 tip, V3 sole, V3[] axes, V3[] points) {}
+
+    public record Solution(double[] angles, boolean reached) {}
+
+    private final List<JointSpec> joints;
+    private final V3 tip;
+    private final V3 sole;
+    private final boolean foot;
+    private final Scheme scheme;
+
+    public LegKinematics(LegSpec leg) {
+        // ponytail: assumes the sole was level with the hull when scanned; S09 foot block can supply its real normal
+        this(leg, new V3(0, 1, 0));
+    }
+
+    public LegKinematics(LegSpec leg, V3 soleAtScan) {
+        joints = leg.joints();
+        tip = leg.tip();
+        sole = soleAtScan.unit();
+        int n = joints.size();
+        foot = n >= 3 && parallel(n - 1, n - 2) && (n > 3 || parallel(0, 1));
+        scheme = detect();
+    }
+
+    public Scheme scheme() {
+        return scheme;
+    }
+
+    private Scheme detect() {
+        int n = joints.size() - (foot ? 1 : 0);
+        if (n == 3 && !parallel(0, 1) && parallel(1, 2) && (!foot || parallel(1, 3))) return Scheme.YAW_PITCH_PITCH;
+        if (n == 2 && parallel(0, 1) && (!foot || parallel(0, 2))) return Scheme.PITCH_PITCH;
+        return Scheme.GENERAL;
+    }
+
+    private boolean parallel(int i, int j) {
+        return Math.abs(joints.get(i).axis().dot(joints.get(j).axis())) > PARALLEL;
+    }
+
+    public Pose fk(double[] q) {
+        int n = joints.size();
+        V3[] axes = new V3[n], points = new V3[n];
+        V3 end = tip, normal = sole;
+        for (int i = 0; i < n; i++) {
+            axes[i] = joints.get(i).axis();
+            points[i] = joints.get(i).point();
+        }
+        for (int j = n - 1; j >= 0; j--) {
+            V3 a = joints.get(j).axis(), p = joints.get(j).point();
+            double d = q[j] - joints.get(j).zeroAngle();
+            for (int i = j + 1; i < n; i++) {
+                axes[i] = axes[i].rotate(a, d);
+                points[i] = p.add(points[i].sub(p).rotate(a, d));
+            }
+            end = p.add(end.sub(p).rotate(a, d));
+            normal = normal.rotate(a, d);
+        }
+        return new Pose(end, normal, axes, points);
+    }
+
+    public Solution solve(V3 target, V3 up, double[] current) {
+        V3 g = up.unit();
+        if (scheme == Scheme.GENERAL) return refine(clamp(current.clone()), target, g);
+        return closed(target, g, current);
+    }
+
+    private Solution closed(V3 target, V3 up, double[] current) {
+        int first = scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
+        V3 axis = joints.get(first).axis();
+        V3 p1 = joints.get(first).point(), p2 = joints.get(first + 1).point();
+        V3 ankle = foot ? joints.get(first + 2).point() : tip;
+        V3 u = p2.sub(p1).across(axis), v = ankle.sub(p2).across(axis);
+        double l1 = u.len(), l2 = v.len();
+        double refBend = signed(u, v, axis);
+        double bendSign = refBend > 1e-3 ? 1 : -1;
+
+        double[] yaws = {0};
+        boolean yawOk = true;
+        if (first == 1) {
+            V3 a0 = joints.get(0).axis(), p0 = joints.get(0).point();
+            V3 w = target.sub(p0);
+            double alpha = w.dot(axis.across(a0));
+            double beta = w.dot(a0.cross(axis));
+            double c = tip.sub(p0).dot(axis) - w.dot(a0) * a0.dot(axis);
+            double r = Math.hypot(alpha, beta);
+            yawOk = r > 1e-9 && Math.abs(c) <= r + 1e-9;
+            double mid = Math.atan2(beta, alpha);
+            double half = r > 1e-9 ? Math.acos(clip(c / r, -1, 1)) : 0;
+            yaws = new double[]{mid + half, mid - half};
+        }
+
+        double[] best = null;
+        boolean bestReached = false, bestAllowed = false;
+        double bestCost = Double.MAX_VALUE;
+        for (double yaw : yaws) {
+            V3 t = target, g = up;
+            if (first == 1) {
+                V3 a0 = joints.get(0).axis(), p0 = joints.get(0).point();
+                t = p0.add(target.sub(p0).rotate(a0, -yaw));
+                g = up.rotate(a0, -yaw);
+            }
+            double total = foot ? signed(sole, g, axis) : 0;
+            V3 wrist = foot ? t.sub(tip.sub(ankle).rotate(axis, total)) : t;
+            V3 d = wrist.sub(p1).across(axis);
+            double cos = (d.dot(d) - l1 * l1 - l2 * l2) / (2 * l1 * l2);
+            double second = bendSign * Math.acos(clip(cos, -1, 1)) - refBend;
+            double lead = signed(u.add(v.rotate(axis, second)), d, axis);
+
+            double[] q = new double[joints.size()];
+            if (first == 1) q[0] = wrap(joints.get(0).zeroAngle() + yaw);
+            double[] delta = {lead, second, total - lead - second};
+            for (int i = first; i < q.length; i++) {
+                double s = Math.signum(joints.get(i).axis().dot(axis));
+                q[i] = wrap(joints.get(i).zeroAngle() + s * delta[i - first]);
+            }
+            boolean allowed = true;
+            double cost = 0;
+            for (int i = 0; i < q.length; i++) {
+                allowed &= q[i] >= joints.get(i).minAngle() - 1e-9 && q[i] <= joints.get(i).maxAngle() + 1e-9;
+                cost += Math.abs(wrap(q[i] - current[i]));
+            }
+            if (best == null || allowed && !bestAllowed || allowed == bestAllowed && cost < bestCost) {
+                best = q;
+                bestAllowed = allowed;
+                bestCost = cost;
+                bestReached = yawOk && Math.abs(cos) <= 1 + 1e-9;
+            }
+        }
+        if (!bestAllowed) return refine(clamp(best), target, up);
+        return bestReached ? refine(best, target, up) : new Solution(best, false);
+    }
+
+    private Solution refine(double[] q, V3 target, V3 up) {
+        int n = q.length;
+        for (int iter = 0; iter < 200; iter++) {
+            double weight = foot && iter < 60 ? 0.3 : 0;
+            Pose pose = fk(q);
+            V3 e = target.sub(pose.tip()), o = up.sub(pose.sole()).mul(weight);
+            if (e.len() < 1e-9 && (weight == 0 || o.len() < 1e-9)) break;
+            V3[] jp = new V3[n], jo = new V3[n];
+            for (int i = 0; i < n; i++) {
+                jp[i] = pose.axes()[i].cross(pose.tip().sub(pose.points()[i]));
+                jo[i] = pose.axes()[i].cross(pose.sole()).mul(weight);
+            }
+            double[][] m = new double[n][n + 1];
+            for (int i = 0; i < n; i++) {
+                for (int k = 0; k < n; k++) m[i][k] = jp[i].dot(jp[k]) + jo[i].dot(jo[k]);
+                m[i][i] += 0.0025;
+                m[i][n] = jp[i].dot(e) + jo[i].dot(o);
+            }
+            double[] step = gauss(m);
+            for (int i = 0; i < n; i++) q[i] += clip(step[i], -0.3, 0.3);
+            clamp(q);
+        }
+        return new Solution(q, fk(q).tip().sub(target).len() < 1e-4);
+    }
+
+    private static double[] gauss(double[][] m) {
+        int n = m.length;
+        for (int c = 0; c < n; c++)
+            for (int r = c + 1; r < n; r++) {
+                double k = m[r][c] / m[c][c];
+                for (int j = c; j <= n; j++) m[r][j] -= k * m[c][j];
+            }
+        double[] x = new double[n];
+        for (int r = n - 1; r >= 0; r--) {
+            double s = m[r][n];
+            for (int j = r + 1; j < n; j++) s -= m[r][j] * x[j];
+            x[r] = s / m[r][r];
+        }
+        return x;
+    }
+
+    private double[] clamp(double[] q) {
+        for (int i = 0; i < q.length; i++) q[i] = clip(wrap(q[i]), joints.get(i).minAngle(), joints.get(i).maxAngle());
+        return q;
+    }
+
+    private static double signed(V3 from, V3 to, V3 axis) {
+        V3 a = from.across(axis), b = to.across(axis);
+        return Math.atan2(axis.dot(a.cross(b)), a.dot(b));
+    }
+
+    public static double wrap(double a) {
+        return Math.IEEEremainder(a, 2 * Math.PI);
+    }
+
+    static double clip(double v, double lo, double hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+}
