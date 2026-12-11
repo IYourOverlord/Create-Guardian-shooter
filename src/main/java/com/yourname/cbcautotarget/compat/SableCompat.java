@@ -235,6 +235,8 @@ public final class SableCompat {
 
     @Nullable
     public static BlockEntity findBlockEntityInSubLevels(ServerLevel mainLevel, BlockPos localPos) {
+        BlockEntity direct = mainLevel.getBlockEntity(localPos);
+        if (direct != null) return direct;
         ServerSubLevelContainer container = SubLevelContainer.getContainer(mainLevel);
         if (container == null) {
             return null;

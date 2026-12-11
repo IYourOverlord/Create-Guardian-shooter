@@ -6,7 +6,7 @@
 |---|--------|--------|------|-----------|
 | S01 | Основа и разведка | [x] | 2026-12-11 | Принято: сборка, запуск с Synaxis и без, Machine Soul работает. Единица Lua-тика (вероятно 0,025 с) замеряется в S05 |
 | S02 | Имена, модель, схема пресета | [x] | 2026-12-11 | Принято: `gradlew clean build` успешен, грамматика имён подтверждена |
-| S03 | Сканер ног | [~] | 2026-12-11 | Чистая часть проверена на cnv13, `LegScanner` ждёт сборки и скана в игре |
+| S03 | Сканер ног | [x] | 2026-12-11 | Принято: в игре 4 ноги OK, звенья 2,0 / 3,0 / 3,0 / ~5,65, 16 переименований |
 | S04 | Кинематика | [ ] | | |
 | S05 | Ядро походки | [ ] | | |
 | S06 | Рантайм в Soul | [ ] | | |
@@ -61,4 +61,5 @@
 - Файлы: `walker/scan/RigBuilder.java`, `walker/scan/ScanReport.java`, `walker/scan/LegScanner.java`, `walker/WalkerDebug.java`, `blockentity/MachineSoulBlockEntity.java` (одна строка в `serverTick`), `tools/walker-check/SelfCheck.java`, `tools/walker-check/run.sh`, `tools/walker-check/cnv13_fixture.json`, `walker/01_FACTS.md`, `walker/02_PROGRESS.md`, `project-index`.
 - Проверить в игре: `./gradlew build` собирает `LegScanner` и `WalkerDebug` (в контейнере не компилировались). В серверном конфиге мира поставить `[walker] debug = true`, поставить `cnv13` с Machine Soul, подождать 10 секунд и прислать из `latest.log` блок `[walker] scan`: 4 ноги OK, Left_1 = `roll_leg_1`, Right_1 = `roll_leg_2`, Left_2 = `roll_leg_3`, Right_2 = `roll_leg_4`, звенья 2,0 / 3,0 / 3,0. Если кончик стопы на блок ниже ожидаемого, у `AABBic` максимум не включительный (комментарий `ponytail` в `LegScanner.corners`).
 - Известные проблемы: `SableCompat.synaxisBlocks` кеширует список на 200 тиков. Единственный вызов `LegScanner.scan` это временная отладка `WalkerDebug.tick` (раз в 200 тиков, только при `walker.debug = true` и загруженном Synaxis), она уйдёт в S06/S11.
-- Нужно решить пользователю: (1) какой мотор считать стопой, если ниже ноги несколько моторов: сейчас цепь без ветвления, ветвление даёт `AMBIGUOUS`. (2) Длины 3 + 3 против 4 + 4 из Lua: считать, что чертёж в игре такой же, как `cnv13.nbt`?
+- Проверка в игре 2026-12-11 (повторная, `latest.log`): `[walker] scan` `complete=true`, `ног OK: 4 из 4`: `LEFT 1` (`roll_leg_1`), `LEFT 2` (`roll_leg_3`), `RIGHT 1` (`roll_leg_2`), `RIGHT 2` (`roll_leg_4`), звенья `[2.00, 3.00, 3.00, 5.64..5.65]`, `renames` из 16 записей (`Left_1_1`..`Right_2_Foot`).
+- Нужно решить пользователю: какой мотор считать стопой, если ниже ноги несколько моторов: сейчас цепь без ветвления, ветвление даёт `AMBIGUOUS`. (Вопрос по длинам закрыт: в игре подтверждено `3.0 + 3.0`, как в `cnv13.nbt`.)
