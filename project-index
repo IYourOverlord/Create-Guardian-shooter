@@ -365,7 +365,7 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 ## walker/drive
 - **JointDriver** [walker.drive] interface, 11L - Motor abstraction: `deviceName`, `angle`, `speed`, `write(target)`, `connected`.
   - usedBy: SynaxisJointDriver
-- **SynaxisJointDriver** [walker.drive] class, 39L - Only class importing `com.verr1.synaxis`; wraps `AbstractDynamicMotorBlockEntity`, writes via `writePhysicsTarget`. `of(BlockEntity)` returns null when Synaxis is absent.
+- **SynaxisJointDriver** [walker.drive] class, 39L - Only class importing `com.verr1.synaxis`; wraps `AbstractDynamicMotorBlockEntity`, writes via `writePhysicsTarget`. `of(BlockEntity)` returns null when Synaxis is absent. `chairInput(level, onBody)` returns `{thrust, roll, yaw}` (dead zone 0.05, clamped to [-1, 1]) of the seated player whose Control Chair satisfies `onBody`, zeros when the session does not accept input, null when no session; Soul maps it to `vx`, `vz`, `omega` and it overrides the Soul roles.
   - uses: JointDriver
 
 ## util

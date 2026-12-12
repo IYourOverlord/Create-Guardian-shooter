@@ -383,7 +383,11 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         return st.state() + (st.reason().isEmpty() ? "" : ": " + st.reason());
     }
 
-    private com.yourname.cbcautotarget.walker.model.WalkCommand walkCommand() {
+    private com.yourname.cbcautotarget.walker.model.WalkCommand walkCommand(ServerLevel sl) {
+        if (cachedSubLevel != null && com.yourname.cbcautotarget.walker.drive.SynaxisJointDriver.available()) {
+            double[] c = com.yourname.cbcautotarget.walker.drive.SynaxisJointDriver.chairInput(sl, p -> SableCompat.getSubLevelForBlock(sl, p) == cachedSubLevel);
+            if (c != null) return new com.yourname.cbcautotarget.walker.model.WalkCommand(c[0], c[1], c[2]);
+        }
         double vx = (wanted.contains(CommandRole.MOVE_FORWARD) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_BACKWARD) ? 1 : 0);
         double omega = (wanted.contains(CommandRole.MOVE_RIGHT) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_LEFT) ? 1 : 0);
         return new com.yourname.cbcautotarget.walker.model.WalkCommand(omega != 0 ? 0 : vx, 0, omega);
@@ -470,7 +474,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (!(level instanceof ServerLevel sl)) return;
 
         com.yourname.cbcautotarget.walker.WalkerDebug.tick(sl, pos, state);
-        be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, be.walkCommand());
+        be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, be.walkerNative ? be.walkCommand(sl) : com.yourname.cbcautotarget.walker.model.WalkCommand.ZERO);
 
         if (SableCompat.isAvailable()) {
             if (++be.subLevelCacheTimer >= SUBLEVEL_CACHE_INTERVAL) {
