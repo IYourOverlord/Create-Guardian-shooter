@@ -10,7 +10,7 @@ import java.util.Set;
 public record PresetDef(int version, String name, int legCount, List<SlotPhase> slots,
                         double duty, double stance, double stepLength, double lift, double cycleSeconds,
                         double rampUpSeconds, double rampDownSeconds, double alignSeconds,
-                        boolean adaptTerrain, boolean stickFoot) {
+                        boolean adaptTerrain, boolean stickFoot, double speed) {
     public static final int VERSION = 1;
     private static final Gson GSON = new Gson();
 
@@ -26,6 +26,7 @@ public record PresetDef(int version, String name, int legCount, List<SlotPhase> 
 
     public PresetDef {
         slots = slots == null ? List.of() : List.copyOf(slots);
+        if (speed == 0) speed = 1;
     }
 
     public List<String> validate() {
@@ -43,6 +44,7 @@ public record PresetDef(int version, String name, int legCount, List<SlotPhase> 
             range(e, "group", s.group(), 0, 7);
             range(e, "phase", s.phase(), 0, 1);
         }
+        range(e, "speed", speed, 0.2, 2);
         range(e, "duty", duty, 0.4, 0.95);
         range(e, "stance", stance, 0.05, 0.95);
         range(e, "stepLength", stepLength, 0.05, 1);

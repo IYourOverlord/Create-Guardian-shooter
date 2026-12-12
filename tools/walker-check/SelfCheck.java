@@ -50,7 +50,7 @@ public final class SelfCheck {
                 new PresetDef.SlotPhase(new LegSlot(Side.RIGHT, 1), 1, 0.5),
                 new PresetDef.SlotPhase(new LegSlot(Side.LEFT, 2), 1, 0.5),
                 new PresetDef.SlotPhase(new LegSlot(Side.RIGHT, 2), 0, 0.0)),
-                0.55, 0.25, 0.5, 0.375, 1.0, 0.5, 0.5, 0.5, true, true);
+                0.55, 0.25, 0.5, 0.375, 1.0, 0.5, 0.5, 0.5, true, true, 1);
     }
 
     public static void main(String[] args) {
@@ -104,6 +104,8 @@ public final class SelfCheck {
         kinematicsChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
         gaitChecks(args.length > 0 ? args[0] : "tools/walker-check");
+
+        presetChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
         fsmChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
@@ -345,6 +347,56 @@ public final class SelfCheck {
             }
         check(maxJump < maxStep + 0.25, "скачок цели при смене команды " + maxJump + " при обычном шаге " + maxStep);
         System.out.println("gait: lua " + worst + ", шаг " + maxStep + ", скачок при смене " + maxJump);
+    }
+
+    static LegSpec synth(Side side, int index, double x, double len) {
+        double s = side == Side.RIGHT ? 1 : -1, up = -0.8, down = -1.0;
+        V3 u = new V3(0, 0, -s), a = new V3(s, 0, 0), o = new V3(x, 0, 2 * s);
+        V3 knee = o.add(u.mul(len * Math.sin(up))).add(new V3(0, -len * Math.cos(up), 0));
+        V3 ankle = knee.add(u.mul(len * Math.sin(up + down))).add(new V3(0, -len * Math.cos(up + down), 0));
+        return new LegSpec(new LegSlot(side, index), o, List.of(joint(1, new V3(0, -1, 0), o, 0), joint(2, a, o, up),
+                joint(3, a, knee, down), joint(4, a, ankle, -up - down - Math.PI / 2 - 0.3)), ankle, List.of());
+    }
+
+    static void presetChecks(String dir) {
+        String[] names = {"biped_walk", "quad_trot", "quad_crawl", "hex_tripod", "octo_tetrapod"};
+        int[] counts = {2, 4, 4, 6, 8}, grounded = {1, 2, 3, 3, 4};
+        for (int k = 0; k < names.length; k++)
+            for (double len : new double[]{2, 3, 5}) {
+                PresetDef.Result r = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/" + names[k] + ".json"));
+                check(r.ok() && r.preset().legCount() == counts[k], names[k] + " " + r.errors());
+                int n = counts[k];
+                List<LegSpec> legs = new java.util.ArrayList<>();
+                for (int i = 0; i < n / 2; i++)
+                    for (Side side : new Side[]{Side.LEFT, Side.RIGHT}) legs.add(synth(side, i + 1, (n / 4.0 - 0.5 - i) * 2.5 * len, len));
+                GaitEngine g = GaitEngine.of(new Rig(legs, new V3(1, 1, 1)), r.preset(), 1);
+                if (k >= 2) check(g.margin() > -1e-6, names[k] + " неустойчив: " + g.margin());
+                double[][] q = new double[n][];
+                for (int i = 0; i < n; i++) q[i] = zeros(legs.get(i));
+                V3[] last = new V3[n];
+                WalkCommand[] plan = {new WalkCommand(1, 0, 0), new WalkCommand(0, 0, 1), new WalkCommand(-1, 0, 0)};
+                for (WalkCommand c : plan)
+                    for (int t = 0; t < 240; t++) {
+                        GaitEngine.Out[] out = g.step(c, 0.025);
+                        int down = 0;
+                        for (int i = 0; i < n; i++) {
+                            if (!out[i].swing()) down++;
+                            LegKinematics.Solution s = new LegKinematics(legs.get(i)).solve(out[i].tip(), new V3(0, 1, 0), q[i]);
+                            check(s.reached(), names[k] + " досягаемость " + len);
+                            q[i] = s.angles();
+                            check(last[i] == null || out[i].tip().sub(last[i]).len() < len * 0.5, names[k] + " скачок " + len);
+                            last[i] = out[i].tip();
+                        }
+                        check(down >= grounded[k], names[k] + " опорных " + down);
+                    }
+            }
+        PresetDef t = trot4();
+        List<LegSpec> uneven = List.of(synth(Side.LEFT, 1, 3, 3), synth(Side.RIGHT, 1, 3, 3.15), synth(Side.LEFT, 2, -3, 3), synth(Side.RIGHT, 2, -3, 3));
+        GaitEngine u = GaitEngine.of(new Rig(uneven, new V3(1, 1, 1)), PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset(), 1);
+        for (int i = 1; i < 4; i++)
+            check(Math.abs(u.stand(i).y() - u.stand(0).y()) < 1e-9 && Math.abs(Math.abs(u.stand(i).z()) - Math.abs(u.stand(0).z())) < 1e-9, "стойка не выровнена " + i);
+        check(PresetDef.parse(t.toJson().replace(",\"speed\":1.0", "")).preset().speed() == 1, "speed по умолчанию");
+        check(Math.abs(com.yourname.cbcautotarget.walker.core.PresetFitter.cycle(t, 6, 2) - 0.5) < 1e-9, "множитель скорости");
     }
 
     static void fsmChecks(String dir) {

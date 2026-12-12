@@ -318,6 +318,15 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - usedBy: GaitEngine
 - **GaitEngine** [walker.core] class, 260L - Port of `lua1` v7.2 for N legs in the rig frame (x forward, y up, z right), seconds and blocks. `step(WalkCommand, dt)` returns per leg `Out(tip, swing, phase)`. Uniform stance, quintic Hermite swing from the current point (swingFrom), step length latched at swing start, `sin^1.5` lift scaled by swing length, ramp up/decay per axis (forward, side, turn; reversal decays through zero), reach clamp on both stride ends, turn tangent around the stand centroid, instant stand when the command is zero. Constant cadence, stride length grows with the command. `omega > 0` is a right turn (clockwise from above). `of(Rig, PresetDef)` builds legs: reach from `LegKinematics.reach()`, stand = hip pushed outward by `SPREAD` and dropped by `stance * R`, throws `IllegalArgumentException` for a missing preset slot or a stand outside reach. Output is the foot tip; the sole direction is not its concern.
   - uses: V3, LegKinematics, Rig, LegSpec, PresetDef, WalkCommand
+- **PresetFitter** [walker.core] class, 65L - Default preset name per leg count, fallback phase for slots absent in the preset, cycle scaled by sqrt(reach/6) and speed multiplier, static stability margin (NaN when fewer than 3 feet are grounded).
+  - uses: PresetDef, LegSlot, V3
+  - usedBy: GaitEngine, Presets
+- **FootProbe** [walker.terrain] class, 45L - Raycast down from a foot tip given in the rig frame; returns `Probe(distance, normal, contact)`. Currently logged every second in debug mode, consumer is S10.
+  - uses: SableCompat, V3
+  - usedBy: WalkerController
+- **Presets** [walker.preset] class, 55L - Datapack reload listener for `data/*/walker/presets/*.json`, server-side registry; `pick(legs, wanted)` falls back to the default for the leg count.
+  - uses: PresetDef, PresetFitter
+  - usedBy: WalkerController
 - **JointLimiter** [walker.core] class, 55L - Per-motor smoothing from the Lua IK in seconds: warmup hold, critically damped filter, speed ramp with smoothstep, speed and acceleration limit. `step(target, dt)` returns the next motor target.
   - uses: LegKinematics
   - usedBy: JointSpec, LegSpec, Rig

@@ -16,11 +16,11 @@ import com.yourname.cbcautotarget.walker.model.PresetDef;
 import com.yourname.cbcautotarget.walker.model.Rig;
 import com.yourname.cbcautotarget.walker.model.WalkCommand;
 import com.yourname.cbcautotarget.walker.model.WalkerStatus;
+import com.yourname.cbcautotarget.walker.preset.Presets;
 import com.yourname.cbcautotarget.walker.scan.LegScanner;
 import com.yourname.cbcautotarget.walker.scan.RigBuilder;
 import com.yourname.cbcautotarget.walker.scan.ScanReport.LegStatus;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import com.yourname.cbcautotarget.walker.terrain.FootProbe;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -41,7 +41,9 @@ public final class WalkerController {
     private static final double ANGLE_TOL = 0.05;
     private static final double POS_TOL = 0.1;
     private static final double REST_SPEED = 0.3;
-    private static final double STAND_SPREAD = 0.3;
+    private static final V3 BODY_UP = new V3(0, 1, 0);
+    private static final double TILT_STOP = 15;
+    private static final double TILT_RESUME = 7;
 
     private static final class Leg {
         final LegKinematics kin;
@@ -63,7 +65,8 @@ public final class WalkerController {
     private Rig last;
     private int stable, scans, timer, logTimer;
     private double lastYaw;
-    private volatile double yaw;
+    private volatile double yaw, tilt;
+    private boolean tilted;
     private String problem = "";
     private WalkerStatus logged = fsm.status();
     private volatile Run run;
@@ -77,6 +80,7 @@ public final class WalkerController {
 
     public void stop() {
         run = null;
+        tilted = false;
         fault = null;
         last = null;
         stable = 0;
@@ -104,13 +108,25 @@ public final class WalkerController {
             if (CBCAutoTargetConfig.WALKER_DEBUG.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING) && ++logTimer >= 20) {
                 logTimer = 0;
                 double y = yaw;
-                LOG.info("[walker] {} cmd vx={} omega={} yaw={} dyaw/s={}", pos, cmd.vx(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180);
+                LOG.info("[walker] {} cmd vx={} omega={} yaw={} dyaw/s={} tilt={}", pos, cmd.vx(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180, tilt);
                 lastYaw = y;
+                probeFeet(level, pos, facing);
             }
         }
         if (!fsm.status().equals(logged)) {
             logged = fsm.status();
             LOG.info("[walker] {} {} {}", pos, logged.state(), logged.reason());
+        }
+    }
+
+    private void probeFeet(ServerLevel level, BlockPos pos, Direction facing) {
+        Run r = run;
+        if (r == null) return;
+        for (int i = 0; i < r.legs().length; i++) {
+            Leg l = r.legs()[i];
+            double[] q = new double[l.drivers.length];
+            for (int j = 0; j < q.length; j++) q[j] = l.drivers[j].angle();
+            LOG.info("[walker] {} foot {} {}", pos, i, FootProbe.probe(level, pos, facing, l.kin.fk(q).tip()));
         }
     }
 
@@ -146,12 +162,6 @@ public final class WalkerController {
         RigBuilder.Output o = r.output();
         if (!r.complete()) return "скан неполный";
         if (o.report().count(LegStatus.OK) != o.report().legs().size() || o.rig().legs().isEmpty()) return o.report().text();
-        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
-        for (LegSpec l : o.rig().legs()) {
-            lo = Math.min(lo, l.tip().y());
-            hi = Math.max(hi, l.tip().y());
-        }
-        if (hi - lo > STAND_SPREAD) return String.format("ноги в разной позе (разброс высоты стоп %.2f), поставьте чертёж заново", hi - lo);
         for (RigBuilder.Bind b : o.binds()) {
             JointDriver d = driver(level, b);
             if (d == null) return "нет мотора " + b.id();
@@ -166,17 +176,9 @@ public final class WalkerController {
         return be == null ? null : SynaxisJointDriver.of(be);
     }
 
-    private static PresetDef preset(int legs) {
-        try (var in = WalkerController.class.getResourceAsStream("/data/cbc_autotarget/walker/presets/trot" + legs + ".json")) {
-            return in == null ? null : PresetDef.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8)).preset();
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
     private void build(ServerLevel level, RigBuilder.Output o) {
         Rig rig = o.rig();
-        PresetDef preset = preset(rig.legs().size());
+        PresetDef preset = Presets.pick(rig.legs().size(), CBCAutoTargetConfig.WALKER_PRESET.get());
         if (preset == null) {
             problem = "нет пресета для ног: " + rig.legs().size();
             fsm.note("сканирование: " + problem);
@@ -184,7 +186,7 @@ public final class WalkerController {
             return;
         }
         try {
-            GaitEngine engine = GaitEngine.of(rig, preset);
+            GaitEngine engine = GaitEngine.of(rig, preset, CBCAutoTargetConfig.WALKER_SPEED.get());
             Leg[] legs = new Leg[rig.legs().size()];
             for (int i = 0; i < legs.length; i++) {
                 LegSpec spec = rig.legs().get(i);
@@ -231,20 +233,19 @@ public final class WalkerController {
         Vector3d fw = orientation.transform(new Vector3d(f.getStepX(), 0, f.getStepZ()));
         yaw = Math.toDegrees(Math.atan2(-fw.x, fw.z));
         V3 up = new V3(u.x * f.getStepX() + u.z * f.getStepZ(), u.y, -u.x * f.getStepZ() + u.z * f.getStepX());
-        GaitEngine.Out[] out = r.engine().step(command, dt);
+        tilt = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, u.y))));
+        tilted = tilt > (tilted ? TILT_RESUME : TILT_STOP);
+        GaitEngine.Out[] out = r.engine().step(tilted ? WalkCommand.ZERO : command, dt);
         double[][] next = new double[r.legs().length][];
         for (int i = 0; i < next.length; i++) {
             LegKinematics.Solution s = r.legs()[i].kin.solve(out[i].tip(), up, r.legs()[i].q);
+            if (!s.reached()) s = r.legs()[i].kin.solve(out[i].tip(), BODY_UP, r.legs()[i].q);
             for (double a : s.angles())
                 if (!Double.isFinite(a)) {
                     fault = "угол не число, нога " + i;
                     return;
                 }
-            if (!s.reached()) {
-                fault = "цель вне досягаемости, нога " + i;
-                return;
-            }
-            next[i] = s.angles();
+            next[i] = s.reached() ? s.angles() : r.legs()[i].q;
         }
         for (int i = 0; i < next.length; i++) {
             Leg l = r.legs()[i];

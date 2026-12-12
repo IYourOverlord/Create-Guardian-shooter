@@ -1,0 +1,8 @@
+{
+  "priority": 1001,
+  "selector": "cbc_autotarget:leg_foot",
+  "properties": {
+    "sable:friction": 1.65,
+    "sable:restitution": 0.0
+  }
+}
