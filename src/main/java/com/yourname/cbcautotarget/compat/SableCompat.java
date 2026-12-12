@@ -63,7 +63,7 @@ public final class SableCompat {
     public static int destroyStructure(ServerLevel level, BlockPos soulPos) {
         return destroyLinked(level, soulPos,
                 st -> !st.isAir() && !st.is(com.yourname.cbcautotarget.CBCAutoTargetTags.STRUCTURE_DESTROY_WHITELIST),
-                st -> "synaxis".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace()));
+                LINK_BLOCKS);
     }
 
     private record Linked(java.util.List<BlockPos> all, java.util.Set<java.util.UUID> known, int sublevels,
@@ -147,7 +147,8 @@ public final class SableCompat {
     }
 
     private static final java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> LINK_BLOCKS = st ->
-            "synaxis".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace());
+            "synaxis".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getNamespace())
+                    || st.is(com.yourname.cbcautotarget.ModBlocks.LEG_FOOT.get());
 
     public static java.util.List<BlockPos> synaxisBlocks(ServerLevel level, BlockPos soulPos) {
         Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS, true);

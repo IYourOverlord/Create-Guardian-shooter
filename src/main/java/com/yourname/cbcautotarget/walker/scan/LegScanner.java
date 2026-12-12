@@ -5,6 +5,7 @@ import com.verr1.synaxis.content.blocks.motor.AbstractDynamicMotorBlockEntity;
 import com.verr1.synaxis.foundation.physics.BodyId;
 import com.verr1.synaxis.foundation.physics.PhysicsBodyView;
 import com.verr1.synaxis.foundation.physics.SynaxisPhysics;
+import com.yourname.cbcautotarget.blockentity.LegFootBlockEntity;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.V3;
 import java.util.ArrayList;
@@ -75,8 +76,13 @@ public final class LegScanner {
         }
 
         java.util.Map<BodyId, List<V3>> feet = new java.util.HashMap<>();
-        for (BlockPos p : SableCompat.footBlocks(level, soulPos)) {
-            Optional<BodyId> id = SynaxisPhysics.bodyAt(level, p);
+        for (BlockPos foot : SableCompat.footBlocks(level, soulPos)) {
+            BlockPos p = foot, via = foot;
+            if (SableCompat.findBlockEntityInSubLevels(level, foot) instanceof LegFootBlockEntity f && f.parent() != null) {
+                p = f.home();
+                via = p.relative(f.toParent());
+            }
+            Optional<BodyId> id = SynaxisPhysics.bodyAt(level, via);
             Optional<PhysicsBodyView> v = id.flatMap(i -> SynaxisPhysics.runtime().read(i));
             if (v.isEmpty()) {
                 complete = false;

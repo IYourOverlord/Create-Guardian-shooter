@@ -51,4 +51,13 @@ public class ModBlockEntities {
                                     ModBlockEntities.CARTRIDGE_COLLECTOR.get(), pos, state),
                             ModBlocks.CARTRIDGE_COLLECTOR.get()
                     ).build(null));
+
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.yourname.cbcautotarget.blockentity.LegFootBlockEntity>> LEG_FOOT =
+            BLOCK_ENTITY_TYPES.register("leg_foot", () ->
+                    BlockEntityType.Builder.<com.yourname.cbcautotarget.blockentity.LegFootBlockEntity>of(
+                            (pos, state) -> new com.yourname.cbcautotarget.blockentity.LegFootBlockEntity(
+                                    ModBlockEntities.LEG_FOOT.get(), pos, state),
+                            ModBlocks.LEG_FOOT.get()
+                    ).build(null));
 }

@@ -64,11 +64,11 @@ public class ModBlocks {
     public static final DeferredItem<BlockItem> COMMANDER_ITEM =
             ITEMS.registerSimpleBlockItem("commander", COMMANDER);
 
-    public static final DeferredBlock<Block> LEG_FOOT =
-            BLOCKS.registerSimpleBlock("leg_foot", BlockBehaviour.Properties.of()
+    public static final DeferredBlock<com.yourname.cbcautotarget.block.LegFootBlock> LEG_FOOT =
+            BLOCKS.register("leg_foot", () -> new com.yourname.cbcautotarget.block.LegFootBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_BLACK)
                     .strength(1.5f)
-                    .sound(SoundType.SOUL_SAND));
+                    .sound(SoundType.SOUL_SAND)));
     public static final DeferredItem<BlockItem> LEG_FOOT_ITEM =
             ITEMS.registerSimpleBlockItem("leg_foot", LEG_FOOT);
 
