@@ -13,12 +13,16 @@ import net.minecraft.world.item.ItemStack;
 
 public class MachineSoulNpcMenu extends AbstractContainerMenu {
 
+    private static final ThreadLocal<String> WALKER_STATUS = ThreadLocal.withInitial(() -> "");
+
     public final MachineSoulBlockEntity blockEntity;
     public final BlockPos blockPos;
     private boolean gyroStabilizationActive;
     private boolean creativeLocked;
     private boolean destroySynaxis;
     private boolean destroyStructure;
+    private boolean walkerNative;
+    private String walkerStatus = "";
 
     public MachineSoulNpcMenu(int id, Inventory inv, RegistryFriendlyByteBuf buf) {
         this(id, inv, readDummy(buf));
@@ -30,6 +34,8 @@ public class MachineSoulNpcMenu extends AbstractContainerMenu {
         boolean locked = buf.isReadable() && buf.readBoolean();
         boolean destroySynaxis = buf.isReadable() && buf.readBoolean();
         boolean destroyStructure = buf.isReadable() && buf.readBoolean();
+        boolean walker = buf.isReadable() && buf.readBoolean();
+        String status = buf.isReadable() ? buf.readUtf() : "";
         MachineSoulBlockEntity dummy = new MachineSoulBlockEntity(
                 ModBlockEntities.MACHINE_SOUL.get(), pos,
                 ModBlocks.MACHINE_SOUL.get().defaultBlockState());
@@ -37,6 +43,8 @@ public class MachineSoulNpcMenu extends AbstractContainerMenu {
         dummy.setCreativeLocked(locked);
         dummy.setDestroySynaxis(destroySynaxis);
         dummy.setDestroyStructure(destroyStructure);
+        dummy.setWalkerNative(walker);
+        WALKER_STATUS.set(status);
         return dummy;
     }
 
@@ -48,7 +56,13 @@ public class MachineSoulNpcMenu extends AbstractContainerMenu {
         this.creativeLocked = be.isCreativeLocked();
         this.destroySynaxis = be.isDestroySynaxis();
         this.destroyStructure = be.isDestroyStructure();
+        this.walkerNative = be.isWalkerNative();
+        this.walkerStatus = be.getLevel() != null && !be.getLevel().isClientSide ? be.walkerStatusText() : WALKER_STATUS.get();
     }
+
+    public boolean isWalkerNative() { return walkerNative; }
+    public void setWalkerNative(boolean on) { this.walkerNative = on; }
+    public String getWalkerStatus() { return walkerStatus; }
 
     public boolean isGyroStabilizationActive() { return gyroStabilizationActive; }
     public void setGyroStabilizationActive(boolean active) { this.gyroStabilizationActive = active; }

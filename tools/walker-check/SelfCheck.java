@@ -1,6 +1,8 @@
 import com.google.gson.Gson;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
+import com.yourname.cbcautotarget.walker.core.WalkerFsm;
+import com.yourname.cbcautotarget.walker.model.WalkerStatus.State;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
 import com.yourname.cbcautotarget.walker.core.V3;
 import com.yourname.cbcautotarget.walker.model.JointSpec;
@@ -102,6 +104,8 @@ public final class SelfCheck {
         kinematicsChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
         gaitChecks(args.length > 0 ? args[0] : "tools/walker-check");
+
+        fsmChecks(args.length > 0 ? args[0] : "tools/walker-check");
 
         System.out.println("walker-check ok");
     }
@@ -311,7 +315,9 @@ public final class SelfCheck {
         Rig rig = RigBuilder.build(load(dir)).rig();
         PresetDef pd = PresetDef.parse(read(dir, "../../walker/reference/preset_cnv13.json")).preset();
         check(pd != null, "пресет cnv13 не разобран");
+        long t0 = System.nanoTime();
         GaitEngine w = GaitEngine.of(rig, pd);
+        System.out.println("gait build ms " + (System.nanoTime() - t0) / 1e6 + " " + w.info());
         double dt = 0.025;
         WalkCommand[] plan = {new WalkCommand(1, 0, 0), new WalkCommand(-1, 0, 0), new WalkCommand(0, 0, 1), new WalkCommand(0, 0, -1),
                 new WalkCommand(0.5, 0, 0.5), new WalkCommand(0, 1, 0), new WalkCommand(0.3, -0.3, 0), WalkCommand.ZERO, new WalkCommand(1, 0, 0)};
@@ -335,5 +341,46 @@ public final class SelfCheck {
             }
         check(maxJump < maxStep + 0.25, "скачок цели при смене команды " + maxJump + " при обычном шаге " + maxStep);
         System.out.println("gait: lua " + worst + ", шаг " + maxStep + ", скачок при смене " + maxJump);
+    }
+
+    static void fsmChecks(String dir) {
+        WalkerFsm f = new WalkerFsm();
+        check(f.state() == State.OFF, "старт не OFF");
+        f.ready();
+        f.moving(true);
+        f.fail("x");
+        check(f.state() == State.OFF, "OFF не должен менять состояние без включения");
+        f.enable(true);
+        check(f.state() == State.SCANNING, "включение не ведёт к сканированию");
+        f.moving(true);
+        check(f.state() == State.SCANNING, "ход без готовности");
+        f.ready();
+        check(f.state() == State.READY, "READY после скана");
+        f.moving(true);
+        check(f.state() == State.WALKING, "WALKING по команде");
+        f.moving(false);
+        check(f.state() == State.READY, "возврат в READY");
+        f.moving(true);
+        f.fail("мотор отключён");
+        check(f.state() == State.FAILED && f.status().reason().equals("мотор отключён"), "отказ без причины");
+        f.fail("другая");
+        f.ready();
+        f.moving(true);
+        f.enable(true);
+        check(f.state() == State.FAILED && f.status().reason().equals("мотор отключён"), "автовосстановление после отказа");
+        f.enable(false);
+        check(f.state() == State.OFF, "выключение из FAILED");
+        f.enable(true);
+        check(f.state() == State.SCANNING, "повторное включение не сканирует");
+        f.ready();
+        f.rescan();
+        check(f.state() == State.SCANNING, "повторный скан из READY");
+
+        Rig rig = RigBuilder.build(load(dir)).rig();
+        check(rig.similar(rig, 0.02, 0.05), "риг не похож на себя");
+        Rig other = RigBuilder.build(mapJoints(load(dir), j -> new RigBuilder.JointRec(j.id(), j.name(), j.owner(), j.companion(), j.rotary(), j.anchor(), j.axis(), j.angle() + 0.1))).rig();
+        check(!rig.similar(other, 0.02, 0.05), "риг с другими углами признан похожим");
+        RigBuilder.Output o = RigBuilder.build(load(dir));
+        check(o.binds().size() == o.rig().legs().stream().mapToInt(l -> l.joints().size()).sum(), "не для каждого сустава есть привязка");
     }
 }

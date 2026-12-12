@@ -3,7 +3,6 @@ package com.yourname.cbcautotarget.walker.core;
 import com.yourname.cbcautotarget.walker.model.LegSpec;
 import com.yourname.cbcautotarget.walker.model.PresetDef;
 import com.yourname.cbcautotarget.walker.model.Rig;
-import com.yourname.cbcautotarget.walker.model.Side;
 import com.yourname.cbcautotarget.walker.model.WalkCommand;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,8 +17,14 @@ public final class GaitEngine {
     public record Out(V3 tip, boolean swing, double phase) {}
 
     // ponytail: fixed ratios because PresetDef v1 has no fields for them; upgrade path is PresetDef v2 and the GUI
-    private static final double REACH_FRAC = 0.9;
-    private static final double SPREAD = 0.25;
+    private static final V3 UP = new V3(0, 1, 0);
+    private static final double MARGIN = 0.9;
+    private static final double MIN_RADIUS = 0.3;
+    private static final double LIFT_KEEP = 0.6;
+    private static final double LIFT_STEP = 0.25;
+    private static final double RADIUS_STEP = 0.1;
+    private static final double RADIUS_CAP = 4;
+    private static final int DIRS = 8;
     private static final double TURN_RATIO = 0.6;
     private static final double LIFT_FULL_RATIO = 2.0 / 3;
     private static final double ACTIVE_LIFT_DIV = 1.4;
@@ -66,37 +71,54 @@ public final class GaitEngine {
 
     public static GaitEngine of(Rig rig, PresetDef p) {
         List<Leg> legs = new ArrayList<>();
-        double cx = 0, cz = 0, r = Double.MAX_VALUE;
-        for (LegSpec l : rig.legs()) {
-            cx += l.hip().x() / rig.legs().size();
-            cz += l.hip().z() / rig.legs().size();
-            r = Math.min(r, new LegKinematics(l).reach().radius());
-        }
+        double r = Double.MAX_VALUE;
+        for (LegSpec l : rig.legs()) r = Math.min(r, new LegKinematics(l).reach());
+        double lift = p.lift() * r;
         for (LegSpec l : rig.legs()) {
             PresetDef.SlotPhase sp = p.slots().stream().filter(s -> s.slot().equals(l.slot())).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("в пресете нет слота " + l.slot().side() + " " + l.slot().index()));
-            LegKinematics.Reach rc = new LegKinematics(l).reach();
-            double hx = rc.tipOffset().x(), hz = rc.tipOffset().z(), h = Math.hypot(hx, hz);
-            // ponytail: the ankle-to-tip horizontal part turns with the leg yaw, so it is subtracted whole; ceiling is a shorter stride, upgrade is an exact per-yaw reach
-            double allowed = Math.max(0.1 * rc.radius(), REACH_FRAC * rc.radius() - h);
-            V3 center = rc.pivot().add(new V3(0, rc.tipOffset().y(), 0));
-            double dx = l.hip().x() - cx, dz = l.hip().z() - cz, d = Math.hypot(dx, dz);
-            if (d < 0.05) {
-                dx = 0;
-                dz = l.slot().side() == Side.LEFT ? -1 : 1;
-                d = 1;
-            }
-            V3 stand = new V3(l.hip().x() + dx / d * SPREAD * rc.radius(), l.hip().y() - p.stance() * rc.radius(), l.hip().z() + dz / d * SPREAD * rc.radius());
-            if (stand.sub(center).len() > allowed)
-                throw new IllegalArgumentException("стойка ноги " + l.slot().side() + " " + l.slot().index() + " вне досягаемости");
-            legs.add(new Leg(stand, center, allowed, sp.phase()));
+            LegKinematics kin = new LegKinematics(l);
+            double[] q0 = new double[l.joints().size()];
+            for (int i = 0; i < q0.length; i++) q0[i] = l.joints().get(i).zeroAngle();
+            String name = l.slot().side() + " " + l.slot().index();
+            if (!kin.solve(l.tip(), UP, q0).reached()) throw new IllegalArgumentException("поза скана недостижима для IK, нога " + name);
+            double base = radius(kin, l.tip(), q0, 0);
+            if (base < MIN_RADIUS) throw new IllegalArgumentException("в позе скана нога " + name + " не может шагнуть: запас " + base);
+            double lifted = lift;
+            while (lifted > 0 && !ring(kin, l.tip(), q0, lifted, LIFT_KEEP * base)) lifted -= LIFT_STEP;
+            lift = Math.max(0, Math.min(lift, lifted));
+            legs.add(new Leg(l.tip(), l.tip(), MARGIN * radius(kin, l.tip(), q0, lift), sp.phase()));
         }
         double step = p.stepLength() * r;
         Axis f = new Axis(step, step / p.rampUpSeconds(), step / p.rampDownSeconds());
         double t = step * TURN_RATIO;
         Axis turn = new Axis(t, t / p.rampUpSeconds(), t / p.rampDownSeconds());
-        double lift = p.lift() * r;
         return new GaitEngine(new Config(p.cycleSeconds(), 1 - p.duty(), lift, lift * LIFT_FULL_RATIO, step, f, f, turn), legs);
+    }
+
+    private static boolean ring(LegKinematics kin, V3 stand, double[] q0, double lift, double r) {
+        if (!kin.solve(new V3(stand.x(), stand.y() + lift, stand.z()), UP, q0).reached()) return false;
+        for (int d = 0; d < DIRS; d++) {
+            double a = 2 * Math.PI * d / DIRS;
+            if (!kin.solve(new V3(stand.x() + r * Math.cos(a), stand.y() + lift, stand.z() + r * Math.sin(a)), UP, q0).reached()) return false;
+        }
+        return true;
+    }
+
+    private static double radius(LegKinematics kin, V3 stand, double[] q0, double lift) {
+        double best = Double.MAX_VALUE;
+        for (int d = 0; d < DIRS; d++) {
+            double a = 2 * Math.PI * d / DIRS, r = 0;
+            while (r < RADIUS_CAP && kin.solve(new V3(stand.x() + (r + RADIUS_STEP) * Math.cos(a), stand.y() + lift, stand.z() + (r + RADIUS_STEP) * Math.sin(a)), UP, q0).reached()) r += RADIUS_STEP;
+            best = Math.min(best, r);
+        }
+        return kin.solve(new V3(stand.x(), stand.y() + lift, stand.z()), UP, q0).reached() ? best : 0;
+    }
+
+    public String info() {
+        StringBuilder sb = new StringBuilder("lift=" + c.lift());
+        for (Leg l : legs) sb.append(" [stand=").append(l.stand()).append(" reach=").append(l.reach()).append(']');
+        return sb.toString();
     }
 
     public V3 stand(int i) {

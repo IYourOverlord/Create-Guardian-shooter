@@ -36,6 +36,7 @@ public class ModPackets {
         r.playToServer(ToggleMachineSoulSubLevelOnlyPacket.TYPE, ToggleMachineSoulSubLevelOnlyPacket.CODEC, ToggleMachineSoulSubLevelOnlyPacket::handle);
 
         r.playToServer(ToggleMachineSoulGyroStabilizationPacket.TYPE, ToggleMachineSoulGyroStabilizationPacket.CODEC, ToggleMachineSoulGyroStabilizationPacket::handle);
+        r.playToServer(ToggleMachineSoulWalkerPacket.TYPE, ToggleMachineSoulWalkerPacket.CODEC, ToggleMachineSoulWalkerPacket::handle);
         r.playToServer(ToggleMachineSoulSynaxisDestroyPacket.TYPE, ToggleMachineSoulSynaxisDestroyPacket.CODEC, ToggleMachineSoulSynaxisDestroyPacket::handle);
         r.playToServer(ToggleMachineSoulStructureDestroyPacket.TYPE, ToggleMachineSoulStructureDestroyPacket.CODEC, ToggleMachineSoulStructureDestroyPacket::handle);
 

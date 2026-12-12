@@ -353,6 +353,11 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - uses: RigBuilder, SableCompat
 
 ## walker
+- **WalkerController** [walker.runtime] class, 230L - Per-Soul native leg control. `serverTick` (main thread) scans every 10 ticks, requires 3 equal scans, builds `GaitEngine` and drivers, publishes a `Run` through a volatile field, tracks `WalkerFsm`, logs state changes. `physicsTick(orientation, dt)` (physics thread) runs gait, IK, limiters and writes motors; any NaN, unreachable target or disconnected motor stops writes and sets a fault. `stop()` releases everything.
+  - uses: GaitEngine, LegKinematics, JointLimiter, JointDriver, SynaxisJointDriver, LegScanner, RigBuilder, WalkerFsm, PresetDef, SableCompat
+  - usedBy: MachineSoulBlockEntity
+- **WalkerFsm** [walker.core] class, 45L - States OFF, SCANNING, READY, WALKING, FAILED; FAILED leaves only through `enable(false)` then `enable(true)`.
+- **ToggleMachineSoulWalkerPacket** [network] record, 66L - C2S packet toggling native walker mode on `MachineSoulBlockEntity`.
 - **WalkerDebug** [walker] class, 20L - Temporary: every 200 ticks, when `walker.debug` is on and Synaxis is loaded, runs `LegScanner` for the Soul and logs the report and the rename list. Called from `MachineSoulBlockEntity.serverTick`.
   - uses: LegScanner
   - usedBy: MachineSoulBlockEntity

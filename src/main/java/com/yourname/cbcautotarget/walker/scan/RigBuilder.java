@@ -29,7 +29,9 @@ public final class RigBuilder {
 
     public record Rename(String id, String name) {}
 
-    public record Output(Rig rig, ScanReport report, List<Rename> renames) {}
+    public record Bind(String id, LegSlot slot, int joint) {}
+
+    public record Output(Rig rig, ScanReport report, List<Rename> renames, List<Bind> binds) {}
 
     private record Chain(List<JointRec> joints, LegStatus status, String message, V3 tip) {}
 
@@ -59,6 +61,7 @@ public final class RigBuilder {
         List<LegSpec> legs = new ArrayList<>();
         List<LegReport> reports = new ArrayList<>();
         List<Rename> renames = new ArrayList<>();
+        List<Bind> binds = new ArrayList<>();
         Map<Chain, LegSlot> slots = slotsFor(chains, warnings);
 
         for (Chain c : chains) {
@@ -76,6 +79,7 @@ public final class RigBuilder {
                 JointRec j = c.joints().get(i);
                 specs.add(new JointSpec(i + 1, unit(j.axis()), j.anchor(), j.angle(), -Math.PI, Math.PI, 0));
                 segments.add(dist(j.anchor(), i + 1 < n ? c.joints().get(i + 1).anchor() : c.tip()));
+                binds.add(new Bind(j.id(), slot, i + 1));
                 String canonical = LegNames.format(slot.side(), slot.index(), i + 1);
                 if (!canonical.equals(j.name())) renames.add(new Rename(j.id(), canonical));
             }
@@ -83,7 +87,7 @@ public final class RigBuilder {
             reports.add(new LegReport(slot, LegStatus.OK, c.joints().get(0).name() + ": моторов " + n + ", звенья " + segments));
         }
         legs.sort(Comparator.comparing((LegSpec l) -> l.slot().side()).thenComparingInt(l -> l.slot().index()));
-        return new Output(new Rig(legs, in.bodySize()), new ScanReport(reports, warnings), renames);
+        return new Output(new Rig(legs, in.bodySize()), new ScanReport(reports, warnings), renames, binds);
     }
 
     private static Chain walk(String hull, JointRec root, Map<String, List<JointRec>> byOwner, List<String> warnings) {

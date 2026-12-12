@@ -109,6 +109,8 @@ public record SwitchMachineSoulTabPacket(BlockPos pos, Tab targetTab) implements
             buf.writeBoolean(soul.isCreativeLocked());
             buf.writeBoolean(soul.isDestroySynaxis());
             buf.writeBoolean(soul.isDestroyStructure());
+            buf.writeBoolean(soul.isWalkerNative());
+            buf.writeUtf(soul.walkerStatusText());
         });
     }
 

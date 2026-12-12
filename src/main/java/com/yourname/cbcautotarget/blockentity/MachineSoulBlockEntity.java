@@ -176,6 +176,12 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     private boolean gyroStabilizationActive = false;
 
+    private boolean walkerNative = false;
+
+    private final com.yourname.cbcautotarget.walker.runtime.WalkerController walker = new com.yourname.cbcautotarget.walker.runtime.WalkerController();
+
+    private final Set<CommandRole> wanted = EnumSet.noneOf(CommandRole.class);
+
     private boolean creativeLocked = false;
 
     private boolean destroySynaxis = false;
@@ -362,6 +368,27 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     public boolean isGyroStabilizationActive() { return gyroStabilizationActive; }
 
+    public boolean isWalkerNative() { return walkerNative; }
+
+    public void setWalkerNative(boolean on) {
+        this.walkerNative = on;
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
+    }
+
+    public String walkerStatusText() {
+        var st = walker.status();
+        return st.state() + (st.reason().isEmpty() ? "" : ": " + st.reason());
+    }
+
+    private com.yourname.cbcautotarget.walker.model.WalkCommand walkCommand() {
+        double vx = (wanted.contains(CommandRole.MOVE_FORWARD) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_BACKWARD) ? 1 : 0);
+        double omega = (wanted.contains(CommandRole.MOVE_RIGHT) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_LEFT) ? 1 : 0);
+        return new com.yourname.cbcautotarget.walker.model.WalkCommand(vx, 0, omega);
+    }
+
     public void setGyroStabilizationActive(boolean active) {
         this.gyroStabilizationActive = active;
         setChanged();
@@ -443,6 +470,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (!(level instanceof ServerLevel sl)) return;
 
         com.yourname.cbcautotarget.walker.WalkerDebug.tick(sl, pos, state);
+        be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, be.walkCommand());
 
         if (SableCompat.isAvailable()) {
             if (++be.subLevelCacheTimer >= SUBLEVEL_CACHE_INTERVAL) {
@@ -517,6 +545,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
+        walker.physicsTick(new Quaterniond(subLevel.logicalPose().orientation()), timeStep);
         if (!gyroStabilizationActive) return;
         if (!handle.isValid()) return;
 
@@ -1016,6 +1045,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     private void activateSignal(CommandRole role, ServerLevel sl) {
+        wanted.add(role);
         activateDirectTargets(role, sl);
         CommandSlot slot = slots.get(role);
         if (!slot.isAssigned()) return;
@@ -1039,6 +1069,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     private void deactivateSignal(CommandRole role) {
+        wanted.remove(role);
         if (level != null) SoulDirectSignals.deactivate(level, worldPosition, role);
         ActiveSignal signal = activeSignals.remove(role);
         if (signal == null) return;
@@ -1054,6 +1085,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void setRemoved() {
+        walker.stop();
         deactivateAll();
         if (creativeLocked && level instanceof ServerLevel sl) HiddenSynaxisSync.set(sl, worldPosition, false);
         if ((destroyStructure || destroySynaxis) && level instanceof ServerLevel sl && SableCompat.isAvailable()
@@ -1178,6 +1210,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         tag.putBoolean("SearchActive", true);
         tag.putBoolean("RequireSubLevel", requireSubLevel);
         tag.putBoolean("GyroStabilization", gyroStabilizationActive);
+        tag.putBoolean("WalkerNative", walkerNative);
         tag.putBoolean("CreativeLocked", creativeLocked);
         tag.putBoolean("DestroySynaxis", destroySynaxis);
         tag.putBoolean("DestroyStructure", destroyStructure);
@@ -1266,6 +1299,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         tag.putBoolean("SearchActive", targetSearchActive);
         tag.putBoolean("RequireSubLevel", requireSubLevel);
         tag.putBoolean("GyroStabilization", gyroStabilizationActive);
+        tag.putBoolean("WalkerNative", walkerNative);
         tag.putBoolean("CreativeLocked", creativeLocked);
         tag.putBoolean("DestroySynaxis", destroySynaxis);
         tag.putBoolean("DestroyStructure", destroyStructure);
@@ -1307,6 +1341,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             targetSearchActive = !tag.contains("SearchActive") || tag.getBoolean("SearchActive");
             requireSubLevel = tag.contains("RequireSubLevel") && tag.getBoolean("RequireSubLevel");
             gyroStabilizationActive = tag.contains("GyroStabilization") && tag.getBoolean("GyroStabilization");
+            walkerNative = tag.contains("WalkerNative") && tag.getBoolean("WalkerNative");
             creativeLocked = tag.contains("CreativeLocked") && tag.getBoolean("CreativeLocked");
             destroySynaxis = tag.contains("DestroySynaxis") && tag.getBoolean("DestroySynaxis");
             destroyStructure = tag.contains("DestroyStructure") && tag.getBoolean("DestroyStructure");
@@ -1343,6 +1378,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             targetSearchActive = !schematicBackup.contains("SearchActive") || schematicBackup.getBoolean("SearchActive");
             requireSubLevel = schematicBackup.contains("RequireSubLevel") && schematicBackup.getBoolean("RequireSubLevel");
             gyroStabilizationActive = schematicBackup.contains("GyroStabilization") && schematicBackup.getBoolean("GyroStabilization");
+            walkerNative = schematicBackup.contains("WalkerNative") && schematicBackup.getBoolean("WalkerNative");
             creativeLocked = schematicBackup.contains("CreativeLocked") && schematicBackup.getBoolean("CreativeLocked");
             destroySynaxis = schematicBackup.contains("DestroySynaxis") && schematicBackup.getBoolean("DestroySynaxis");
             destroyStructure = schematicBackup.contains("DestroyStructure") && schematicBackup.getBoolean("DestroyStructure");
@@ -1428,6 +1464,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             targetSearchActive = !tag.contains("SearchActive") || tag.getBoolean("SearchActive");
             requireSubLevel = tag.contains("RequireSubLevel") && tag.getBoolean("RequireSubLevel");
             gyroStabilizationActive = tag.contains("GyroStabilization") && tag.getBoolean("GyroStabilization");
+            walkerNative = tag.contains("WalkerNative") && tag.getBoolean("WalkerNative");
             creativeLocked = tag.contains("CreativeLocked") && tag.getBoolean("CreativeLocked");
             destroySynaxis = tag.contains("DestroySynaxis") && tag.getBoolean("DestroySynaxis");
             destroyStructure = tag.contains("DestroyStructure") && tag.getBoolean("DestroyStructure");

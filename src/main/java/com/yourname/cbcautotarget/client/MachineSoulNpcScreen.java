@@ -6,6 +6,7 @@ import com.yourname.cbcautotarget.network.ToggleMachineSoulCreativeLockPacket;
 import com.yourname.cbcautotarget.network.ToggleMachineSoulGyroStabilizationPacket;
 import com.yourname.cbcautotarget.network.ToggleMachineSoulStructureDestroyPacket;
 import com.yourname.cbcautotarget.network.ToggleMachineSoulSynaxisDestroyPacket;
+import com.yourname.cbcautotarget.network.ToggleMachineSoulWalkerPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -20,11 +21,13 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
     private static final int RIGHT_X = LEFT_X + TOGGLE_W + COL_GAP;
     private static final int TOP_ROW_Y = 46;
     private static final int BOT_ROW_Y = 2 * 88 - TOP_ROW_Y - TOGGLE_H;
+    private static final int MID_ROW_Y = (TOP_ROW_Y + BOT_ROW_Y) / 2;
 
     private boolean gyroStabilizationActive;
     private boolean creativeLocked;
     private boolean destroySynaxis;
     private boolean destroyStructure;
+    private boolean walkerNative;
 
     public MachineSoulNpcScreen(MachineSoulNpcMenu m, Inventory i, Component t) {
         super(m, i, t, Tab.NPC, m.blockPos, GUI_H);
@@ -32,6 +35,7 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
         this.creativeLocked = m.isCreativeLocked();
         this.destroySynaxis = m.isDestroySynaxis();
         this.destroyStructure = m.isDestroyStructure();
+        this.walkerNative = m.isWalkerNative();
     }
 
     @Override protected int getInvYBase() { return 0; }
@@ -58,6 +62,13 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
                 gyroDisabled
                         ? "Block is locked. Only Creative players can edit."
                         : "Sable roll stabilization for physical structures");
+
+        drawToggle(g, lx + LEFT_X, ty + MID_ROW_Y, walkerNative, "WALKER", mx, my,
+                gyroDisabled,
+                gyroDisabled
+                        ? "Block is locked. Only Creative players can edit."
+                        : "Native leg control. Status: " + menu.getWalkerStatus());
+        g.drawString(font, menu.getWalkerStatus(), lx + RIGHT_X, ty + MID_ROW_Y + (TOGGLE_H - font.lineHeight) / 2, 0xFFB8C9CE, false);
 
         drawToggle(g, lx + LEFT_X, ty + BOT_ROW_Y, destroySynaxis, "SYNAXIS DESTROY", mx, my,
                 gyroDisabled,
@@ -120,6 +131,15 @@ public class MachineSoulNpcScreen extends BaseMachineSoulScreen<MachineSoulNpcMe
                 destroyStructure = !destroyStructure;
                 menu.setDestroyStructure(destroyStructure);
                 PacketDistributor.sendToServer(new ToggleMachineSoulStructureDestroyPacket(blockPos));
+                return true;
+            }
+
+            int wx = leftPos + LEFT_X, wy = topPos + MID_ROW_Y;
+            if (mx >= wx && mx < wx + TOGGLE_W && my >= wy && my < wy + TOGGLE_H) {
+                if (creativeLocked && !creative) return true;
+                walkerNative = !walkerNative;
+                menu.setWalkerNative(walkerNative);
+                PacketDistributor.sendToServer(new ToggleMachineSoulWalkerPacket(blockPos));
                 return true;
             }
 
