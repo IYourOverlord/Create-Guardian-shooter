@@ -549,7 +549,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        walker.physicsTick(new Quaterniond(subLevel.logicalPose().orientation()), timeStep);
+        walker.physicsTick(subLevel, handle, worldPosition, timeStep);
         if (!gyroStabilizationActive) return;
         if (!handle.isValid()) return;
 
@@ -1108,6 +1108,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void onChunkUnloaded() {
+        walker.stop();
         deactivateAll();
         if (level != null) SoulDirectSignals.clearBindings(level, worldPosition);
         super.onChunkUnloaded();

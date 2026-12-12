@@ -21,6 +21,10 @@ public class CBCAutoTargetConfig {
     public static final ModConfigSpec.IntValue WALKER_MAX_LEGS;
     public static final ModConfigSpec.ConfigValue<String> WALKER_PRESET;
     public static final ModConfigSpec.DoubleValue WALKER_SPEED;
+    public static final ModConfigSpec.BooleanValue WALKER_TERRAIN;
+    public static final ModConfigSpec.BooleanValue WALKER_STICK;
+    public static final ModConfigSpec.DoubleValue WALKER_MAX_STEP;
+    public static final ModConfigSpec.DoubleValue WALKER_STICK_FORCE;
 
     static {
         BUILDER.push("targeting");
@@ -41,6 +45,10 @@ public class CBCAutoTargetConfig {
         WALKER_MAX_LEGS = BUILDER.defineInRange("max_legs", 8, 2, 8);
         WALKER_PRESET   = BUILDER.define("preset", "");
         WALKER_SPEED    = BUILDER.defineInRange("speed", 1.0, 0.2, 2.0);
+        WALKER_TERRAIN  = BUILDER.define("terrain", true);
+        WALKER_STICK    = BUILDER.define("stick", true);
+        WALKER_MAX_STEP = BUILDER.defineInRange("max_step", 1.0, 0.0, 2.0);
+        WALKER_STICK_FORCE = BUILDER.defineInRange("stick_force", 0.5, 0.05, 4.0);
         BUILDER.pop();
         SPEC = BUILDER.build();
     }

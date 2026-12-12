@@ -162,6 +162,15 @@ public final class SableCompat {
         return l == null ? java.util.List.of() : l.all();
     }
 
+    public static double structureMass(ServerLevel level, BlockPos soulPos) {
+        Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS, true);
+        if (l == null) return 0;
+        double mass = 0;
+        for (ServerSubLevel ssl : l.reached())
+            if (ssl.getMassTracker() != null) mass += ssl.getMassTracker().getMass();
+        return mass;
+    }
+
     public record Extent(double halfWidth, double front, double below, double above) {}
 
     @Nullable

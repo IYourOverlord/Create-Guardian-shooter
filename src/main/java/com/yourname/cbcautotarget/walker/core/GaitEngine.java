@@ -14,7 +14,7 @@ public final class GaitEngine {
 
     public record Leg(V3 stand, V3 center, double reach, double phase) {}
 
-    public record Out(V3 tip, boolean swing, double phase) {}
+    public record Out(V3 tip, boolean swing, double phase, V3 land) {}
 
     // ponytail: fixed ratios because PresetDef v1 has no fields for them; upgrade path is PresetDef v2 and the GUI
     private static final V3 UP = new V3(0, 1, 0);
@@ -202,7 +202,7 @@ public final class GaitEngine {
         Out[] out = new Out[legs.length];
         if (want[0] == 0 && want[1] == 0 && want[2] == 0) {
             if (running || lang[0] != 0 || lang[1] != 0 || lang[2] != 0) reset();
-            for (int i = 0; i < legs.length; i++) out[i] = new Out(legs[i].stand(), false, 0);
+            for (int i = 0; i < legs.length; i++) out[i] = new Out(legs[i].stand(), false, 0, legs[i].stand());
             return out;
         }
         int active = 0;
@@ -217,7 +217,7 @@ public final class GaitEngine {
             double p = leg(i, phase, h);
             State s = st[i];
             V3 t = legs[i].stand().add(new V3(s.px, s.lift, s.pz));
-            out[i] = new Out(t, p < c.swing(), p);
+            out[i] = new Out(t, p < c.swing(), p, legs[i].stand().add(new V3(-0.5 * s.ulx, 0, -0.5 * s.ulz)));
         }
         phase = (phase + dt / c.cycle()) % 1;
         return out;

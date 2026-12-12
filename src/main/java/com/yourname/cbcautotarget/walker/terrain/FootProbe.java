@@ -1,8 +1,8 @@
 package com.yourname.cbcautotarget.walker.terrain;
 
-import com.yourname.cbcautotarget.ModBlocks;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.V3;
+import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,33 +14,35 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 public final class FootProbe {
-    private static final double SKIN = 0.05;
-    private static final double RANGE = 2;
-    private static final double CONTACT = 0.15;
-    private static final double SELF_STEP = 0.1;
-    private static final int SELF_TRIES = 5;
-
-    public record Probe(double distance, Direction normal, boolean contact) {}
-
-    private static final Probe NONE = new Probe(Double.POSITIVE_INFINITY, Direction.UP, false);
+    public record Sole(ServerSubLevel body, Vec3 plot, Vec3 world) {}
 
     private FootProbe() {}
 
-    // ponytail: one ray under the lowest sole point; upgrade path is several probes over the convex hull of a multi-block sole (S10)
-    public static Probe probe(ServerLevel level, BlockPos soulPos, Direction facing, V3 tip) {
-        ServerSubLevel hull = SableCompat.getSubLevelForBlock(level, soulPos);
-        if (hull == null) return NONE;
+    public static Vec3 toWorld(ServerSubLevel hull, BlockPos soulPos, Direction facing, V3 p) {
         int fx = facing.getStepX(), fz = facing.getStepZ();
-        Vec3 local = soulPos.getCenter().add(tip.x() * fx - tip.z() * fz, tip.y(), tip.x() * fz + tip.z() * fx);
-        Vec3 from = SableCompat.toWorldPos(hull, local).add(0, -SKIN, 0);
-        for (int i = 0; i < SELF_TRIES; i++) {
-            Vec3 start = from.add(0, -i * SELF_STEP, 0);
-            BlockHitResult hit = level.clip(new ClipContext(start, from.add(0, -RANGE, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
-            if (hit.getType() == HitResult.Type.MISS) return NONE;
-            if (level.getBlockState(hit.getBlockPos()).is(ModBlocks.LEG_FOOT.get())) continue;
-            double d = SKIN + i * SELF_STEP + (hit.isInside() ? 0 : start.y - hit.getLocation().y);
-            return new Probe(d, hit.getDirection(), d <= CONTACT);
+        return SableCompat.toWorldPos(hull, soulPos.getCenter().add(p.x() * fx - p.z() * fz, p.y(), p.x() * fz + p.z() * fx));
+    }
+
+    // ponytail: centre of the lowest face of one foot block; upgrade path is several probes over the convex hull of a multi-block sole
+    public static Sole sole(ServerLevel level, BlockPos foot) {
+        ServerSubLevel body = SableCompat.getSubLevelForBlock(level, foot);
+        if (body == null) return null;
+        Sole low = null;
+        for (Direction d : Direction.values()) {
+            Vec3 plot = foot.getCenter().add(d.getStepX() * 0.5, d.getStepY() * 0.5, d.getStepZ() * 0.5);
+            Vec3 world = SableCompat.toWorldPos(body, plot);
+            if (low == null || world.y < low.world().y) low = new Sole(body, plot, world);
         }
-        return NONE;
+        return low;
+    }
+
+    // ponytail: sees only main-level terrain, so ships and other sub-levels are not ground; upgrade path is ignoring just the walker's own sub-levels
+    public static double ground(ServerLevel level, Vec3 at, double above, double below) {
+        Vec3 from = at.add(0, above, 0);
+        ClipContext ctx = new ClipContext(from, at.add(0, -below, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty());
+        ((ClipContextExtension) (Object) ctx).sable$setSubLevelIgnoring(s -> true);
+        BlockHitResult hit = level.clip(ctx);
+        if (hit.getType() == HitResult.Type.MISS) return Double.NaN;
+        return hit.isInside() ? from.y : hit.getLocation().y;
     }
 }

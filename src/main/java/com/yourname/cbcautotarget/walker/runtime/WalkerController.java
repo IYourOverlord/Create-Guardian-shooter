@@ -6,6 +6,7 @@ import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
+import com.yourname.cbcautotarget.walker.core.StancePlanner;
 import com.yourname.cbcautotarget.walker.core.V3;
 import com.yourname.cbcautotarget.walker.core.WalkerFsm;
 import com.yourname.cbcautotarget.walker.drive.JointDriver;
@@ -21,6 +22,11 @@ import com.yourname.cbcautotarget.walker.scan.LegScanner;
 import com.yourname.cbcautotarget.walker.scan.RigBuilder;
 import com.yourname.cbcautotarget.walker.scan.ScanReport.LegStatus;
 import com.yourname.cbcautotarget.walker.terrain.FootProbe;
+import com.yourname.cbcautotarget.walker.terrain.PlantManager;
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
+import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -29,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.slf4j.Logger;
@@ -44,12 +51,18 @@ public final class WalkerController {
     private static final V3 BODY_UP = new V3(0, 1, 0);
     private static final double TILT_STOP = 15;
     private static final double TILT_RESUME = 7;
+    private static final double PROBE_MARGIN = 0.5;
+    private static final double CONTACT_ABOVE = 0.25;
+    private static final double CONTACT_BELOW = 0.3;
+    private static final double BRAKE_RATE = 4;
+    private static final double FOOT_MATCH = 2;
 
     private static final class Leg {
         final LegKinematics kin;
         final JointDriver[] drivers;
         final JointLimiter[] limiters;
         double[] q;
+        BlockPos foot;
 
         Leg(LegKinematics kin, JointDriver[] drivers, JointLimiter[] limiters, double[] q) {
             this.kin = kin;
@@ -59,7 +72,7 @@ public final class WalkerController {
         }
     }
 
-    private record Run(GaitEngine engine, Leg[] legs) {}
+    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force) {}
 
     private final WalkerFsm fsm = new WalkerFsm();
     private Rig last;
@@ -73,12 +86,15 @@ public final class WalkerController {
     private volatile WalkCommand command = WalkCommand.ZERO;
     private volatile Direction facing = Direction.SOUTH;
     private volatile String fault;
+    private double[] offsets = new double[0];
 
     public WalkerStatus status() {
         return fsm.status();
     }
 
     public void stop() {
+        Run r = run;
+        if (r != null) r.plants().releaseAll();
         run = null;
         tilted = false;
         fault = null;
@@ -110,7 +126,7 @@ public final class WalkerController {
                 double y = yaw;
                 LOG.info("[walker] {} cmd vx={} omega={} yaw={} dyaw/s={} tilt={}", pos, cmd.vx(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180, tilt);
                 lastYaw = y;
-                probeFeet(level, pos, facing);
+                logFeet(pos);
             }
         }
         if (!fsm.status().equals(logged)) {
@@ -119,15 +135,16 @@ public final class WalkerController {
         }
     }
 
-    private void probeFeet(ServerLevel level, BlockPos pos, Direction facing) {
+    private void logFeet(BlockPos pos) {
         Run r = run;
         if (r == null) return;
-        for (int i = 0; i < r.legs().length; i++) {
-            Leg l = r.legs()[i];
-            double[] q = new double[l.drivers.length];
-            for (int j = 0; j < q.length; j++) q[j] = l.drivers[j].angle();
-            LOG.info("[walker] {} foot {} {}", pos, i, FootProbe.probe(level, pos, facing, l.kin.fk(q).tip()));
-        }
+        LOG.info("[walker] {} terrain off={} planted={}", pos, Arrays.toString(offsets), planted(r));
+    }
+
+    private static String planted(Run r) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < r.legs().length; i++) sb.append(r.plants().state(i));
+        return sb.toString();
     }
 
     private void scanStep(ServerLevel level, BlockPos pos, Direction facing) {
@@ -155,7 +172,7 @@ public final class WalkerController {
         if (!same && last != null) problem = "поза меняется между сканами";
         last = rig;
         fsm.note(stable >= STABLE_SCANS ? "сканирование" : "сканирование: " + (problem.isEmpty() ? "ожидание стабильности " + stable + "/" + STABLE_SCANS : problem));
-        if (stable >= STABLE_SCANS) build(level, r.get().output());
+        if (stable >= STABLE_SCANS) build(level, pos, facing, r.get().output());
     }
 
     private String check(ServerLevel level, LegScanner.Result r) {
@@ -176,7 +193,7 @@ public final class WalkerController {
         return be == null ? null : SynaxisJointDriver.of(be);
     }
 
-    private void build(ServerLevel level, RigBuilder.Output o) {
+    private void build(ServerLevel level, BlockPos pos, Direction facing, RigBuilder.Output o) {
         Rig rig = o.rig();
         PresetDef preset = Presets.pick(rig.legs().size(), CBCAutoTargetConfig.WALKER_PRESET.get());
         if (preset == null) {
@@ -206,10 +223,31 @@ public final class WalkerController {
             }
             fault = null;
             LOG.info("[walker] {}", engine.info());
-            run = new Run(engine, legs);
+            double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
+            boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();
+            double force = SableCompat.structureMass(level, pos) * DimensionPhysicsData.getGravity(level).length() * CBCAutoTargetConfig.WALKER_STICK_FORCE.get();
+            matchFeet(level, pos, facing, legs);
+            offsets = new double[legs.length];
+            run = new Run(engine, legs, new StancePlanner(legs.length, maxStep), new PlantManager(legs.length), maxStep, stick, force);
             fsm.ready();
         } catch (RuntimeException e) {
             fsm.fail(String.valueOf(e.getMessage()));
+        }
+    }
+
+    private static void matchFeet(ServerLevel level, BlockPos pos, Direction facing, Leg[] legs) {
+        ServerSubLevel hull = SableCompat.getSubLevelForBlock(level, pos);
+        if (hull == null) return;
+        List<BlockPos> feet = SableCompat.footBlocks(level, pos);
+        for (Leg l : legs) {
+            Vec3 tip = FootProbe.toWorld(hull, pos, facing, l.kin.fk(l.q).tip());
+            double best = FOOT_MATCH;
+            for (BlockPos p : feet) {
+                FootProbe.Sole s = FootProbe.sole(level, p);
+                if (s == null || s.body() == hull || s.world().distanceTo(tip) >= best) continue;
+                best = s.world().distanceTo(tip);
+                l.foot = p;
+            }
         }
     }
 
@@ -225,9 +263,14 @@ public final class WalkerController {
                 }
     }
 
-    public void physicsTick(Quaterniond orientation, double dt) {
+    public void physicsTick(ServerSubLevel hull, RigidBodyHandle handle, BlockPos pos, double dt) {
         Run r = run;
-        if (r == null || fault != null || !(dt > 0)) return;
+        if (r == null || !(dt > 0)) return;
+        if (fault != null) {
+            r.plants().releaseAll();
+            return;
+        }
+        Quaterniond orientation = new Quaterniond(hull.logicalPose().orientation());
         Vector3d u = orientation.transformInverse(new Vector3d(0, 1, 0));
         Direction f = facing;
         Vector3d fw = orientation.transform(new Vector3d(f.getStepX(), 0, f.getStepZ()));
@@ -235,22 +278,58 @@ public final class WalkerController {
         V3 up = new V3(u.x * f.getStepX() + u.z * f.getStepZ(), u.y, -u.x * f.getStepZ() + u.z * f.getStepX());
         tilt = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, u.y))));
         tilted = tilt > (tilted ? TILT_RESUME : TILT_STOP);
-        GaitEngine.Out[] out = r.engine().step(tilted ? WalkCommand.ZERO : command, dt);
+        WalkCommand cmd = tilted ? WalkCommand.ZERO : command;
+        GaitEngine.Out[] out = r.engine().step(cmd, dt);
+        double[] off = terrain(r, hull, handle, pos, f, up, out, !cmd.equals(WalkCommand.ZERO), dt);
+        offsets = off;
         double[][] next = new double[r.legs().length][];
         for (int i = 0; i < next.length; i++) {
-            LegKinematics.Solution s = r.legs()[i].kin.solve(out[i].tip(), up, r.legs()[i].q);
-            if (!s.reached()) s = r.legs()[i].kin.solve(out[i].tip(), BODY_UP, r.legs()[i].q);
+            Leg l = r.legs()[i];
+            LegKinematics.Solution s = l.kin.solve(out[i].tip().add(up.mul(off[i])), up, l.q);
+            if (!s.reached()) s = l.kin.solve(out[i].tip(), up, l.q);
+            if (!s.reached()) s = l.kin.solve(out[i].tip(), BODY_UP, l.q);
             for (double a : s.angles())
                 if (!Double.isFinite(a)) {
                     fault = "угол не число, нога " + i;
                     return;
                 }
-            next[i] = s.reached() ? s.angles() : r.legs()[i].q;
+            next[i] = s.reached() ? s.angles() : l.q;
         }
         for (int i = 0; i < next.length; i++) {
             Leg l = r.legs()[i];
             l.q = next[i];
             for (int j = 0; j < l.drivers.length; j++) l.drivers[j].write(l.limiters[j].step(next[i][j], dt));
         }
+    }
+
+    private static double[] terrain(Run r, ServerSubLevel hull, RigidBodyHandle handle, BlockPos pos, Direction facing, V3 up, GaitEngine.Out[] out, boolean running, double dt) {
+        int n = r.legs().length;
+        if (r.maxStep() <= 0 && !r.stick()) return new double[n];
+        ServerLevel level = hull.getLevel();
+        double reach = r.maxStep() + PROBE_MARGIN;
+        boolean[] swinging = new boolean[n], contact = new boolean[n];
+        double[] ground = new double[n];
+        FootProbe.Sole[] soles = new FootProbe.Sole[n];
+        boolean grounded = false;
+        for (int i = 0; i < n; i++) {
+            Leg l = r.legs()[i];
+            swinging[i] = out[i].swing();
+            ground[i] = Double.NaN;
+            soles[i] = l.foot == null ? null : FootProbe.sole(level, l.foot);
+            if (soles[i] == null) continue;
+            contact[i] = !Double.isNaN(FootProbe.ground(level, soles[i].world(), CONTACT_ABOVE, CONTACT_BELOW));
+            grounded |= contact[i];
+            Vec3 at = swinging[i] ? FootProbe.toWorld(hull, pos, facing, out[i].land()) : soles[i].world();
+            ground[i] = FootProbe.ground(level, at, reach, reach);
+        }
+        double[] off = r.planner().step(running, swinging, ground, dt);
+        if (r.stick())
+            for (int i = 0; i < n; i++) r.plants().update(level, i, r.planner().stance(i), contact[i], soles[i], r.force());
+        if (grounded && !running && (!r.stick() || r.plants().failed()) && handle.isValid()) {
+            Vector3d v = handle.getLinearVelocity(new Vector3d());
+            double k = Math.min(1, BRAKE_RATE * dt);
+            handle.addLinearAndAngularVelocity(new Vector3d(-v.x * k, 0, -v.z * k), new Vector3d());
+        }
+        return r.maxStep() > 0 ? off : new double[n];
     }
 }

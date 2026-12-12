@@ -316,13 +316,18 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 - **LegKinematics** [walker.core] class, 212L - FK by product of exponentials from the scanned pose (`fk`), IK (`solve(target tip, ground up, current angles)`) with the sole kept parallel to `up` by the foot motor. Closed form for yaw+2 parallel pitch joints and for 2 parallel pitch joints (knee branch fixed by scanned bend, yaw/limits branch nearest to current), damped least squares for everything else (3+ pitch joints, redundant legs) and as polish. Unreachable target returns clamped angles with `reached=false`. `reach()` gives `Reach(pivot, tipOffset, radius)`: first pitch joint, ankle-to-tip vector and shoulder-to-ankle chain length.
   - uses: V3, JointSpec, LegSpec
   - usedBy: GaitEngine
-- **GaitEngine** [walker.core] class, 260L - Port of `lua1` v7.2 for N legs in the rig frame (x forward, y up, z right), seconds and blocks. `step(WalkCommand, dt)` returns per leg `Out(tip, swing, phase)`. Uniform stance, quintic Hermite swing from the current point (swingFrom), step length latched at swing start, `sin^1.5` lift scaled by swing length, ramp up/decay per axis (forward, side, turn; reversal decays through zero), reach clamp on both stride ends, turn tangent around the stand centroid, instant stand when the command is zero. Constant cadence, stride length grows with the command. `omega > 0` is a right turn (clockwise from above). `of(Rig, PresetDef)` builds legs: reach from `LegKinematics.reach()`, stand = hip pushed outward by `SPREAD` and dropped by `stance * R`, throws `IllegalArgumentException` for a missing preset slot or a stand outside reach. Output is the foot tip; the sole direction is not its concern.
+- **GaitEngine** [walker.core] class, 260L - Port of `lua1` v7.2 for N legs in the rig frame (x forward, y up, z right), seconds and blocks. `step(WalkCommand, dt)` returns per leg `Out(tip, swing, phase, land)`. Uniform stance, quintic Hermite swing from the current point (swingFrom), step length latched at swing start, `sin^1.5` lift scaled by swing length, ramp up/decay per axis (forward, side, turn; reversal decays through zero), reach clamp on both stride ends, turn tangent around the stand centroid, instant stand when the command is zero. Constant cadence, stride length grows with the command. `omega > 0` is a right turn (clockwise from above). `of(Rig, PresetDef)` builds legs: reach from `LegKinematics.reach()`, stand = hip pushed outward by `SPREAD` and dropped by `stance * R`, throws `IllegalArgumentException` for a missing preset slot or a stand outside reach. Output is the foot tip; the sole direction is not its concern.
   - uses: V3, LegKinematics, Rig, LegSpec, PresetDef, WalkCommand
 - **PresetFitter** [walker.core] class, 65L - Default preset name per leg count, fallback phase for slots absent in the preset, cycle scaled by sqrt(reach/6) and speed multiplier, static stability margin (NaN when fewer than 3 feet are grounded).
   - uses: PresetDef, LegSlot, V3
   - usedBy: GaitEngine, Presets
-- **FootProbe** [walker.terrain] class, 45L - Raycast down from a foot tip given in the rig frame; returns `Probe(distance, normal, contact)`. Currently logged every second in debug mode, consumer is S10.
+- **FootProbe** [walker.terrain] class, 55L - `toWorld` (rig point to world), `sole` (lowest face of a foot block: sub-level, plot and world point), `ground` (main-level raycast ignoring all sub-levels, NaN on miss).
   - uses: SableCompat, V3
+  - usedBy: WalkerController, PlantManager
+- **PlantManager** [walker.terrain] class, 90L - One world-anchored Sable generic constraint per stance foot with force-capped linear springs; released on swing, anchor slip, stop; `failed()` enables the velocity brake fallback.
+  - uses: FootProbe, SableCompat
+  - usedBy: WalkerController
+- **StancePlanner** [walker.core] class, 95L - Vertical foot offsets from terrain heights (hull kept level over the mean of landed feet), stance/swing state with settle pause.
   - usedBy: WalkerController
 - **Presets** [walker.preset] class, 55L - Datapack reload listener for `data/*/walker/presets/*.json`, server-side registry; `pick(legs, wanted)` falls back to the default for the leg count.
   - uses: PresetDef, PresetFitter
@@ -362,8 +367,8 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
   - uses: RigBuilder, SableCompat
 
 ## walker
-- **WalkerController** [walker.runtime] class, 230L - Per-Soul native leg control. `serverTick` (main thread) scans every 10 ticks, requires 3 equal scans, builds `GaitEngine` and drivers, publishes a `Run` through a volatile field, tracks `WalkerFsm`, logs state changes. `physicsTick(orientation, dt)` (physics thread) runs gait, IK, limiters and writes motors; any NaN, unreachable target or disconnected motor stops writes and sets a fault. `stop()` releases everything.
-  - uses: GaitEngine, LegKinematics, JointLimiter, JointDriver, SynaxisJointDriver, LegScanner, RigBuilder, WalkerFsm, PresetDef, SableCompat
+- **WalkerController** [walker.runtime] class, 230L - Per-Soul native leg control. `serverTick` (main thread) scans every 10 ticks, requires 3 equal scans, builds `GaitEngine` and drivers, publishes a `Run` through a volatile field, tracks `WalkerFsm`, logs state changes. `physicsTick(hull, handle, pos, dt)` runs gait, terrain offsets, foot planting, brake fallback, IK, limiters and writes motors; any NaN, unreachable target or disconnected motor stops writes and sets a fault. `stop()` releases everything.
+  - uses: StancePlanner, FootProbe, PlantManager, GaitEngine, LegKinematics, JointLimiter, JointDriver, SynaxisJointDriver, LegScanner, RigBuilder, WalkerFsm, PresetDef, SableCompat
   - usedBy: MachineSoulBlockEntity
 - **WalkerFsm** [walker.core] class, 45L - States OFF, SCANNING, READY, WALKING, FAILED; FAILED leaves only through `enable(false)` then `enable(true)`.
 - **ToggleMachineSoulWalkerPacket** [network] record, 66L - C2S packet toggling native walker mode on `MachineSoulBlockEntity`.

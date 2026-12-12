@@ -438,5 +438,24 @@ public final class SelfCheck {
         check(!rig.similar(other, 0.02, 0.05), "риг с другими углами признан похожим");
         RigBuilder.Output o = RigBuilder.build(load(dir));
         check(o.binds().size() == o.rig().legs().stream().mapToInt(l -> l.joints().size()).sum(), "не для каждого сустава есть привязка");
+        terrain();
+    }
+
+    static void terrain() {
+        com.yourname.cbcautotarget.walker.core.StancePlanner p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 1);
+        boolean[] none = new boolean[4], first = {true, false, false, false};
+        double[] flat = {64, 64, 64, 64}, step = {65, 64, 64, 64};
+        double[] off = null;
+        for (int i = 0; i < 80; i++) off = p.step(true, none, flat, 0.05);
+        for (double o : off) check(o == 0, "ровная земля даёт поправку");
+        for (int i = 0; i < 40; i++) off = p.step(true, first, step, 0.05);
+        check(off[0] == 1 && off[1] == 0, "перенос на ступеньку: " + off[0]);
+        check(!p.stance(0) && p.stance(1), "фазы опоры");
+        for (int i = 0; i < 40; i++) off = p.step(true, none, step, 0.05);
+        check(Math.abs(off[0] - 0.75) < 1e-9 && Math.abs(off[1] + 0.25) < 1e-9, "выравнивание корпуса: " + off[0] + " " + off[1]);
+        p.step(false, none, step, 0.05);
+        check(!p.stance(1), "нет паузы после остановки");
+        for (int i = 0; i < 20; i++) p.step(false, none, step, 0.05);
+        check(p.stance(1), "опора не вернулась после паузы");
     }
 }
