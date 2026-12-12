@@ -735,6 +735,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
                 hostileCommanders = new ArrayList<>();
                 for (CommanderBlockEntity.CommanderHit hit : nearbyCommanders) {
                     if (commanderFilterData.isFriendly(hit.commander.getAllianceKey())) continue;
+                    if (cachedSubLevel != null && SableCompat.getSubLevelForBlock(sl, hit.commander.getBlockPos()) == cachedSubLevel) continue;
                     double dist = hit.worldPos.distanceTo(worldCenter);
                     if (dist <= r) hostileCommanders.add(hit);
                 }

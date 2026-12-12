@@ -41,6 +41,7 @@ public final class WalkerController {
     private static final double ANGLE_TOL = 0.05;
     private static final double POS_TOL = 0.1;
     private static final double REST_SPEED = 0.3;
+    private static final double STAND_SPREAD = 0.3;
 
     private static final class Leg {
         final LegKinematics kin;
@@ -60,7 +61,9 @@ public final class WalkerController {
 
     private final WalkerFsm fsm = new WalkerFsm();
     private Rig last;
-    private int stable, scans, timer;
+    private int stable, scans, timer, logTimer;
+    private double lastYaw;
+    private volatile double yaw;
     private String problem = "";
     private WalkerStatus logged = fsm.status();
     private volatile Run run;
@@ -98,6 +101,12 @@ public final class WalkerController {
                 }
             }
             fsm.moving(!cmd.equals(WalkCommand.ZERO));
+            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING) && ++logTimer >= 20) {
+                logTimer = 0;
+                double y = yaw;
+                LOG.info("[walker] {} cmd vx={} omega={} yaw={} dyaw/s={}", pos, cmd.vx(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180);
+                lastYaw = y;
+            }
         }
         if (!fsm.status().equals(logged)) {
             logged = fsm.status();
@@ -137,6 +146,12 @@ public final class WalkerController {
         RigBuilder.Output o = r.output();
         if (!r.complete()) return "скан неполный";
         if (o.report().count(LegStatus.OK) != o.report().legs().size() || o.rig().legs().isEmpty()) return o.report().text();
+        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+        for (LegSpec l : o.rig().legs()) {
+            lo = Math.min(lo, l.tip().y());
+            hi = Math.max(hi, l.tip().y());
+        }
+        if (hi - lo > STAND_SPREAD) return String.format("ноги в разной позе (разброс высоты стоп %.2f), поставьте чертёж заново", hi - lo);
         for (RigBuilder.Bind b : o.binds()) {
             JointDriver d = driver(level, b);
             if (d == null) return "нет мотора " + b.id();
@@ -213,6 +228,8 @@ public final class WalkerController {
         if (r == null || fault != null || !(dt > 0)) return;
         Vector3d u = orientation.transformInverse(new Vector3d(0, 1, 0));
         Direction f = facing;
+        Vector3d fw = orientation.transform(new Vector3d(f.getStepX(), 0, f.getStepZ()));
+        yaw = Math.toDegrees(Math.atan2(-fw.x, fw.z));
         V3 up = new V3(u.x * f.getStepX() + u.z * f.getStepZ(), u.y, -u.x * f.getStepZ() + u.z * f.getStepX());
         GaitEngine.Out[] out = r.engine().step(command, dt);
         double[][] next = new double[r.legs().length][];
