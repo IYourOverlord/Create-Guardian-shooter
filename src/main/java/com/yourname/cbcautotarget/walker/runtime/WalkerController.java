@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
+import com.yourname.cbcautotarget.walker.core.HullAssist;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
 import com.yourname.cbcautotarget.walker.core.StancePlanner;
@@ -49,13 +50,12 @@ public final class WalkerController {
     private static final double POS_TOL = 0.1;
     private static final double REST_SPEED = 0.3;
     private static final V3 BODY_UP = new V3(0, 1, 0);
-    private static final double TILT_STOP = 15;
-    private static final double TILT_RESUME = 7;
     private static final double PROBE_MARGIN = 0.5;
     private static final double CONTACT_ABOVE = 0.25;
     private static final double CONTACT_BELOW = 0.3;
     private static final double BRAKE_RATE = 4;
     private static final double FOOT_MATCH = 2;
+    private static final double AIR_GRACE = 0.5;
 
     private static final class Leg {
         final LegKinematics kin;
@@ -63,6 +63,7 @@ public final class WalkerController {
         final JointLimiter[] limiters;
         double[] q;
         BlockPos foot;
+        char ik = '0';
 
         Leg(LegKinematics kin, JointDriver[] drivers, JointLimiter[] limiters, double[] q) {
             this.kin = kin;
@@ -72,14 +73,13 @@ public final class WalkerController {
         }
     }
 
-    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force) {}
+    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist) {}
 
     private final WalkerFsm fsm = new WalkerFsm();
     private Rig last;
     private int stable, scans, timer, logTimer;
     private double lastYaw;
     private volatile double yaw, tilt;
-    private boolean tilted;
     private String problem = "";
     private WalkerStatus logged = fsm.status();
     private volatile Run run;
@@ -87,6 +87,8 @@ public final class WalkerController {
     private volatile Direction facing = Direction.SOUTH;
     private volatile String fault;
     private double[] offsets = new double[0];
+    private double airtime = AIR_GRACE;
+    private volatile double assisted;
 
     public WalkerStatus status() {
         return fsm.status();
@@ -96,7 +98,8 @@ public final class WalkerController {
         Run r = run;
         if (r != null) r.plants().releaseAll();
         run = null;
-        tilted = false;
+        airtime = AIR_GRACE;
+        assisted = 0;
         fault = null;
         last = null;
         stable = 0;
@@ -138,7 +141,9 @@ public final class WalkerController {
     private void logFeet(BlockPos pos) {
         Run r = run;
         if (r == null) return;
-        LOG.info("[walker] {} terrain off={} planted={}", pos, Arrays.toString(offsets), planted(r));
+        StringBuilder ik = new StringBuilder();
+        for (Leg l : r.legs()) ik.append(l.ik);
+        LOG.info("[walker] {} terrain off={} planted={} ik={} assist={}", pos, Arrays.toString(offsets), planted(r), ik, assisted);
     }
 
     private static String planted(Run r) {
@@ -226,9 +231,10 @@ public final class WalkerController {
             double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();
             double force = SableCompat.structureMass(level, pos) * DimensionPhysicsData.getGravity(level).length() * CBCAutoTargetConfig.WALKER_STICK_FORCE.get();
+            LOG.info("[walker] stick={} force={}", stick, force);
             matchFeet(level, pos, facing, legs);
             offsets = new double[legs.length];
-            run = new Run(engine, legs, new StancePlanner(legs.length, maxStep), new PlantManager(legs.length), maxStep, stick, force);
+            run = new Run(engine, legs, new StancePlanner(legs.length, maxStep), new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get());
             fsm.ready();
         } catch (RuntimeException e) {
             fsm.fail(String.valueOf(e.getMessage()));
@@ -277,8 +283,7 @@ public final class WalkerController {
         yaw = Math.toDegrees(Math.atan2(-fw.x, fw.z));
         V3 up = new V3(u.x * f.getStepX() + u.z * f.getStepZ(), u.y, -u.x * f.getStepZ() + u.z * f.getStepX());
         tilt = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, u.y))));
-        tilted = tilt > (tilted ? TILT_RESUME : TILT_STOP);
-        WalkCommand cmd = tilted ? WalkCommand.ZERO : command;
+        WalkCommand cmd = command;
         GaitEngine.Out[] out = r.engine().step(cmd, dt);
         double[] off = terrain(r, hull, handle, pos, f, up, out, !cmd.equals(WalkCommand.ZERO), dt);
         offsets = off;
@@ -286,8 +291,15 @@ public final class WalkerController {
         for (int i = 0; i < next.length; i++) {
             Leg l = r.legs()[i];
             LegKinematics.Solution s = l.kin.solve(out[i].tip().add(up.mul(off[i])), up, l.q);
-            if (!s.reached()) s = l.kin.solve(out[i].tip(), up, l.q);
-            if (!s.reached()) s = l.kin.solve(out[i].tip(), BODY_UP, l.q);
+            l.ik = '0';
+            if (!s.reached()) {
+                s = l.kin.solve(out[i].tip(), up, l.q);
+                l.ik = '1';
+            }
+            if (!s.reached()) {
+                s = l.kin.solve(out[i].tip(), BODY_UP, l.q);
+                l.ik = s.reached() ? '2' : 'x';
+            }
             for (double a : s.angles())
                 if (!Double.isFinite(a)) {
                     fault = "угол не число, нога " + i;
@@ -302,9 +314,9 @@ public final class WalkerController {
         }
     }
 
-    private static double[] terrain(Run r, ServerSubLevel hull, RigidBodyHandle handle, BlockPos pos, Direction facing, V3 up, GaitEngine.Out[] out, boolean running, double dt) {
+    private double[] terrain(Run r, ServerSubLevel hull, RigidBodyHandle handle, BlockPos pos, Direction facing, V3 up, GaitEngine.Out[] out, boolean running, double dt) {
         int n = r.legs().length;
-        if (r.maxStep() <= 0 && !r.stick()) return new double[n];
+        if (r.maxStep() <= 0 && !r.stick() && r.assist() <= 0) return new double[n];
         ServerLevel level = hull.getLevel();
         double reach = r.maxStep() + PROBE_MARGIN;
         boolean[] swinging = new boolean[n], contact = new boolean[n];
@@ -325,6 +337,15 @@ public final class WalkerController {
         double[] off = r.planner().step(running, swinging, ground, dt);
         if (r.stick())
             for (int i = 0; i < n; i++) r.plants().update(level, i, r.planner().stance(i), contact[i], soles[i], r.force());
+        airtime = grounded ? 0 : airtime + dt;
+        assisted = 0;
+        if (r.assist() > 0 && airtime < AIR_GRACE && handle.isValid()) {
+            Vector3d u = hull.logicalPose().orientation().transform(new Vector3d(0, 1, 0));
+            Vector3d o = handle.getAngularVelocity(new Vector3d());
+            V3 d = HullAssist.spin(new V3(u.x, u.y, u.z), new V3(o.x, o.y, o.z), r.assist(), dt);
+            assisted = d.len() / dt;
+            if (assisted > 0) handle.addLinearAndAngularVelocity(new Vector3d(), new Vector3d(d.x(), d.y(), d.z()));
+        }
         if (grounded && !running && (!r.stick() || r.plants().failed()) && handle.isValid()) {
             Vector3d v = handle.getLinearVelocity(new Vector3d());
             double k = Math.min(1, BRAKE_RATE * dt);

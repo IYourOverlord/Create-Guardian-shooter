@@ -439,6 +439,20 @@ public final class SelfCheck {
         RigBuilder.Output o = RigBuilder.build(load(dir));
         check(o.binds().size() == o.rig().legs().stream().mapToInt(l -> l.joints().size()).sum(), "не для каждого сустава есть привязка");
         terrain();
+        assist();
+    }
+
+    static void assist() {
+        V3 up = new V3(0, 1, 0), still = new V3(0, 0, 0);
+        for (V3 axis : new V3[]{new V3(1, 0, 0), new V3(0, 0, -1)}) {
+            V3 tilted = up.rotate(axis, Math.toRadians(20));
+            V3 d = com.yourname.cbcautotarget.walker.core.HullAssist.spin(tilted, still, 100, 0.05);
+            check(tilted.rotate(d.unit(), 0.05).y() > tilted.y(), "помощь наклоняет корпус не туда");
+            check(Math.abs(d.y()) < 1e-9, "помощь крутит по курсу");
+            check(Math.abs(com.yourname.cbcautotarget.walker.core.HullAssist.spin(tilted, still, 1, 0.05).len() - 0.05) < 1e-9, "нет ограничения помощи");
+        }
+        check(com.yourname.cbcautotarget.walker.core.HullAssist.spin(up.rotate(new V3(1, 0, 0), Math.toRadians(4)), still, 4, 0.05).len() == 0, "помощь в мёртвой зоне");
+        check(com.yourname.cbcautotarget.walker.core.HullAssist.spin(up.rotate(new V3(1, 0, 0), Math.toRadians(90)), still, 4, 0.05).len() == 0, "помощь перевёрнутому корпусу");
     }
 
     static void terrain() {
@@ -453,6 +467,12 @@ public final class SelfCheck {
         check(!p.stance(0) && p.stance(1), "фазы опоры");
         for (int i = 0; i < 40; i++) off = p.step(true, none, step, 0.05);
         check(Math.abs(off[0] - 0.75) < 1e-9 && Math.abs(off[1] + 0.25) < 1e-9, "выравнивание корпуса: " + off[0] + " " + off[1]);
+        double before = off[1];
+        off = p.step(true, none, new double[]{64, 66, 64, 64}, 0.05);
+        off = p.step(false, none, new double[]{64, 66, 64, 64}, 0.05);
+        check(Math.abs(off[1] - before) <= 0.151, "опорная нога дёргается: " + (off[1] - before));
+        for (int i = 0; i < 80; i++) p.step(false, none, step, 0.05);
+        p.step(true, none, step, 0.05);
         p.step(false, none, step, 0.05);
         check(!p.stance(1), "нет паузы после остановки");
         for (int i = 0; i < 20; i++) p.step(false, none, step, 0.05);

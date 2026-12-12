@@ -5,6 +5,7 @@ import java.util.Arrays;
 public final class StancePlanner {
     private static final double UP_RATE = 8;
     private static final double DOWN_RATE = 4;
+    private static final double STANCE_RATE = 1.5;
     private static final double SETTLE = 0.5;
     private static final double START_SETTLE = 3;
 
@@ -44,7 +45,8 @@ public final class StancePlanner {
         for (int i = 0; i < off.length; i++) {
             double h = swing[i] ? next[i] : held[i];
             double goal = Double.isNaN(h - mean) ? 0 : Math.max(-maxStep, Math.min(maxStep, h - mean));
-            off[i] += Math.max(-DOWN_RATE * dt, Math.min(UP_RATE * dt, goal - off[i]));
+            double up = swing[i] ? UP_RATE : STANCE_RATE, down = swing[i] ? DOWN_RATE : STANCE_RATE;
+            off[i] += Math.max(-down * dt, Math.min(up * dt, goal - off[i]));
             out[i] = off[i];
         }
         return out;

@@ -12,35 +12,32 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 public final class PlantManager {
-    private static final double STIFFNESS = 400;
-    private static final double DAMPING = 40;
+    private static final double STIFFNESS = 1600;
+    private static final double DAMPING = 80;
     private static final double SLIP = 0.4;
 
     private record Plant(GenericConstraintHandle handle, FootProbe.Sole sole) {}
 
     private final Plant[] plants;
-    private final boolean[] slipped, touching;
+    private final boolean[] touching;
     private boolean failed;
 
     public PlantManager(int legs) {
         plants = new Plant[legs];
-        slipped = new boolean[legs];
         touching = new boolean[legs];
     }
 
     // ponytail: overload is detected as anchor slip of a force-capped spring instead of reading joint impulses
     public void update(ServerLevel level, int i, boolean stance, boolean contact, FootProbe.Sole sole, double maxForce) {
         touching[i] = contact;
-        if (!stance) slipped[i] = false;
         Plant p = plants[i];
         if (p != null) {
             boolean alive = p.handle().isValid() && !p.sole().body().isRemoved();
             if (alive && stance && SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP) return;
-            if (alive && stance) slipped[i] = true;
             release(i);
             return;
         }
-        if (failed || slipped[i] || !stance || !contact || sole == null) return;
+        if (failed || !stance || !contact || sole == null) return;
         try {
             Vec3 w = sole.world(), l = sole.plot();
             Quaterniond q = new Quaterniond();
@@ -63,7 +60,7 @@ public final class PlantManager {
     }
 
     public char state(int i) {
-        return plants[i] != null ? '1' : slipped[i] ? 's' : touching[i] ? 'c' : '0';
+        return plants[i] != null ? '1' : touching[i] ? 'c' : '0';
     }
 
     public void releaseAll() {

@@ -406,3 +406,7 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 
 ## block (walker)
 - **LEG_FOOT** [root] block, plain `Block` registered in `ModBlocks` (`leg_foot`, creative tab, loot, `#sable:frictive`). Marks the end of a leg; read only by `SableCompat.footBlocks` and `LegScanner`.
+
+**HullAssist** [walker.core] class, 20L - Capped angular-velocity correction that levels a tilted hull (dead zone 5°, off above 60°).
+  uses: V3
+  usedBy: WalkerController
