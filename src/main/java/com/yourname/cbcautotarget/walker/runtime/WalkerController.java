@@ -3,6 +3,7 @@ package com.yourname.cbcautotarget.walker.runtime;
 import com.google.gson.GsonBuilder;
 import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
+import com.yourname.cbcautotarget.blockentity.LegFootBlockEntity;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.FootSpot;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
@@ -126,7 +127,7 @@ public final class WalkerController {
                 timer = 0;
                 switch (fsm.state()) {
                     case SCANNING -> scanStep(level, pos, facing);
-                    case READY, WALKING -> health();
+                    case READY, WALKING -> health(level);
                     default -> {}
                 }
             }
@@ -269,16 +270,19 @@ public final class WalkerController {
         }
     }
 
-    private void health() {
+    private void health(ServerLevel level) {
         Run r = run;
         if (r == null) return;
-        for (Leg l : r.legs())
+        long now = level.getGameTime();
+        for (Leg l : r.legs()) {
+            if (l.foot != null && SableCompat.findBlockEntityInSubLevels(level, l.foot) instanceof LegFootBlockEntity f) f.hold(now);
             for (JointDriver d : l.drivers)
                 if (!d.connected()) {
                     fault = "мотор " + d.deviceName() + " отключён";
                     fsm.fail(fault);
                     return;
                 }
+        }
     }
 
     public void physicsTick(ServerSubLevel hull, RigidBodyHandle handle, BlockPos pos, double dt) {
