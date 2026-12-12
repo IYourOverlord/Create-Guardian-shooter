@@ -29,7 +29,7 @@ public final class SynaxisJointDriver implements JointDriver {
         for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
             var s = ControlChairInputManager.snapshot(p.getUUID()).orElse(null);
             if (s == null || !s.chairPos().dimension().equals(level.dimension()) || !onBody.test(s.chairPos().pos())) continue;
-            return s.acceptingInput() ? new double[]{axis(s.axis(ControlChairAxis.THRUST)), axis(s.axis(ControlChairAxis.ROLL)), axis(s.axis(ControlChairAxis.YAW))} : new double[3];
+            return s.acceptingInput() ? new double[]{axis(s.axis(ControlChairAxis.THRUST)), 0, axis(s.axis(ControlChairAxis.YAW) + s.axis(ControlChairAxis.ROLL))} : new double[3];
         }
         return null;
     }

@@ -28,6 +28,9 @@ public final class GaitEngine {
     private static final double TURN_RATIO = 0.6;
     private static final double LIFT_FULL_RATIO = 2.0 / 3;
     private static final double ACTIVE_LIFT_DIV = 1.4;
+    private static final double WANT_RADIUS = 1.8;
+    private static final double DROP_STEP = 0.25;
+    private static final int DROP_STEPS = 12;
 
     private static final class State {
         boolean started;
@@ -41,6 +44,7 @@ public final class GaitEngine {
     private final Axis[] axes;
     private final double[] sign = new double[3], lang = new double[3];
     private final double stanceSec, swingSec;
+    private double drop;
     private boolean running;
     private double phase;
 
@@ -74,26 +78,60 @@ public final class GaitEngine {
         double r = Double.MAX_VALUE;
         for (LegSpec l : rig.legs()) r = Math.min(r, new LegKinematics(l).reach());
         double lift = p.lift() * r;
+        V3 down = new V3(0, drop(rig), 0);
         for (LegSpec l : rig.legs()) {
             PresetDef.SlotPhase sp = p.slots().stream().filter(s -> s.slot().equals(l.slot())).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("в пресете нет слота " + l.slot().side() + " " + l.slot().index()));
             LegKinematics kin = new LegKinematics(l);
-            double[] q0 = new double[l.joints().size()];
-            for (int i = 0; i < q0.length; i++) q0[i] = l.joints().get(i).zeroAngle();
+            double[] q0 = zero(l);
+            V3 st = l.tip().add(down);
             String name = l.slot().side() + " " + l.slot().index();
-            if (!kin.solve(l.tip(), UP, q0).reached()) throw new IllegalArgumentException("поза скана недостижима для IK, нога " + name);
-            double base = radius(kin, l.tip(), q0, 0);
+            if (!kin.solve(st, UP, q0).reached()) throw new IllegalArgumentException("поза скана недостижима для IK, нога " + name);
+            double base = radius(kin, st, q0, 0);
             if (base < MIN_RADIUS) throw new IllegalArgumentException("в позе скана нога " + name + " не может шагнуть: запас " + base);
             double lifted = lift;
-            while (lifted > 0 && !ring(kin, l.tip(), q0, lifted, LIFT_KEEP * base)) lifted -= LIFT_STEP;
+            while (lifted > 0 && !ring(kin, st, q0, lifted, LIFT_KEEP * base)) lifted -= LIFT_STEP;
             lift = Math.max(0, Math.min(lift, lifted));
-            legs.add(new Leg(l.tip(), l.tip(), MARGIN * radius(kin, l.tip(), q0, lift), sp.phase()));
+            legs.add(new Leg(st, st, MARGIN * radius(kin, st, q0, lift), sp.phase()));
         }
         double step = p.stepLength() * r;
         Axis f = new Axis(step, step / p.rampUpSeconds(), step / p.rampDownSeconds());
         double t = step * TURN_RATIO;
         Axis turn = new Axis(t, t / p.rampUpSeconds(), t / p.rampDownSeconds());
-        return new GaitEngine(new Config(p.cycleSeconds(), 1 - p.duty(), lift, lift * LIFT_FULL_RATIO, step, f, f, turn), legs);
+        GaitEngine g = new GaitEngine(new Config(p.cycleSeconds(), 1 - p.duty(), lift, lift * LIFT_FULL_RATIO, step, f, f, turn), legs);
+        g.drop = down.y();
+        return g;
+    }
+
+    private static double[] zero(LegSpec l) {
+        double[] q0 = new double[l.joints().size()];
+        for (int i = 0; i < q0.length; i++) q0[i] = l.joints().get(i).zeroAngle();
+        return q0;
+    }
+
+    public static double drop(Rig rig) {
+        return drop(rig, WANT_RADIUS);
+    }
+
+    // ponytail: linear scan over fixed steps with best-effort fallback when the wanted radius is unreachable; upgrade path is a per-leg search
+    public static double drop(Rig rig, double want) {
+        double best = -1;
+        int pick = 0;
+        for (int n = 0; n <= DROP_STEPS; n++) {
+            double r = stepRadius(rig, n);
+            if (r >= want) return -n * DROP_STEP;
+            if (r > best) {
+                best = r;
+                pick = n;
+            }
+        }
+        return -pick * DROP_STEP;
+    }
+
+    private static double stepRadius(Rig rig, int steps) {
+        double m = Double.MAX_VALUE;
+        for (LegSpec l : rig.legs()) m = Math.min(m, radius(new LegKinematics(l), l.tip().add(new V3(0, -steps * DROP_STEP, 0)), zero(l), 0));
+        return m;
     }
 
     private static boolean ring(LegKinematics kin, V3 stand, double[] q0, double lift, double r) {
@@ -116,7 +154,7 @@ public final class GaitEngine {
     }
 
     public String info() {
-        StringBuilder sb = new StringBuilder("lift=" + c.lift());
+        StringBuilder sb = new StringBuilder("lift=" + c.lift() + " drop=" + drop);
         for (Leg l : legs) sb.append(" [stand=").append(l.stand()).append(" reach=").append(l.reach()).append(']');
         return sb.toString();
     }

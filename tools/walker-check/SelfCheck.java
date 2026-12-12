@@ -315,6 +315,10 @@ public final class SelfCheck {
         Rig rig = RigBuilder.build(load(dir)).rig();
         PresetDef pd = PresetDef.parse(read(dir, "../../walker/reference/preset_cnv13.json")).preset();
         check(pd != null, "пресет cnv13 не разобран");
+        check(GaitEngine.drop(rig) == 0, "стойка с хорошим запасом не должна опускаться: " + GaitEngine.drop(rig));
+        double drop = GaitEngine.drop(rig, 2.1);
+        check(drop < 0 && drop >= -3, "стойка не опускается ради запаса: " + drop);
+        check(GaitEngine.drop(rig, 99) < 0, "недостижимый запас должен давать лучшую стойку");
         long t0 = System.nanoTime();
         GaitEngine w = GaitEngine.of(rig, pd);
         System.out.println("gait build ms " + (System.nanoTime() - t0) / 1e6 + " " + w.info());
