@@ -1,5 +1,6 @@
 package com.yourname.cbcautotarget.walker.runtime;
 
+import com.google.gson.GsonBuilder;
 import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
 import com.yourname.cbcautotarget.compat.SableCompat;
@@ -60,7 +61,6 @@ public final class WalkerController {
     private static final double NORMAL_RATE = 6;
     private static final double CLEAR_MARGIN = 0.3;
     private static final double CLEAR_UNTIL = 0.75;
-    private static final double[][] LADDER = {{1, 1, 0}, {1, 1, 1}, {0.5, 1, 1}, {0, 1, 1}, {0, 0.5, 1}, {0, 0, 1}};
 
     private static final class Leg {
         final LegKinematics kin;
@@ -239,6 +239,7 @@ public final class WalkerController {
             }
             fault = null;
             LOG.info("[walker] {}", engine.info());
+            if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[walker] rig {}", new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(rig));
             double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();
             double force = SableCompat.structureMass(level, pos) * DimensionPhysicsData.getGravity(level).length() * CBCAutoTargetConfig.WALKER_STICK_FORCE.get();
@@ -303,23 +304,15 @@ public final class WalkerController {
             Leg l = r.legs()[i];
             l.normal = l.normal.add(up.add(l.slope).unit().sub(l.normal).mul(Math.min(1, NORMAL_RATE * dt))).unit();
             double hump = out[i].tip().y() - r.engine().stand(i).y();
-            LegKinematics.Solution s = null;
-            l.ik = 'x';
-            for (int k = 0; k < LADDER.length && (s == null || !s.reached()); k++) {
-                double[] c = LADDER[k];
-                s = l.kin.solve(out[i].tip().sub(new V3(0, hump * (1 - c[0]), 0)).add(up.mul(off[i] * c[1])), c[2] == 0 ? l.normal : up, l.q);
-                l.ik = (char) ('0' + k);
-            }
-            if (!s.reached()) {
-                s = l.kin.solve(out[i].tip(), BODY_UP, l.q);
-                l.ik = s.reached() ? '6' : 'x';
-            }
-            for (double a : s.angles())
+            LegKinematics.Fit fit = l.kin.fit(out[i].tip(), hump, off[i], up, l.normal, l.q);
+            l.ik = fit == null ? 'x' : (char) ('0' + fit.step());
+            double[] angles = fit == null ? l.q : fit.solution().angles();
+            for (double a : angles)
                 if (!Double.isFinite(a)) {
                     fault = "угол не число, нога " + i;
                     return;
                 }
-            next[i] = s.reached() ? s.angles() : l.q;
+            next[i] = angles;
         }
         for (int i = 0; i < next.length; i++) {
             Leg l = r.legs()[i];

@@ -6,12 +6,18 @@ import java.util.List;
 
 public final class LegKinematics {
     private static final double PARALLEL = 0.99;
+    private static final double MAX_SHANK_TILT = Math.toRadians(45);
+    private static final double KNEE_MARGIN = 0.98;
 
     public enum Scheme { YAW_PITCH_PITCH, PITCH_PITCH, GENERAL }
 
     public record Pose(V3 tip, V3 sole, V3[] axes, V3[] points) {}
 
     public record Solution(double[] angles, boolean reached) {}
+
+    public record Fit(Solution solution, int step) {}
+
+    private static final double[][] STEPS = {{1, 1}, {0.5, 1}, {0, 1}, {0, 0.5}, {0, 0}};
 
     private final List<JointSpec> joints;
     private final V3 tip;
@@ -82,12 +88,27 @@ public final class LegKinematics {
     }
 
     public Solution solve(V3 target, V3 up, double[] current) {
-        V3 g = up.unit();
-        if (scheme == Scheme.GENERAL) return refine(clamp(current.clone()), target, g);
-        return closed(target, g, current);
+        return solve(target, up, current, false);
     }
 
-    private Solution closed(V3 target, V3 up, double[] current) {
+    private Solution solve(V3 target, V3 up, double[] current, boolean bend) {
+        V3 g = up.unit();
+        if (scheme == Scheme.GENERAL) return refine(clamp(current.clone()), target, g);
+        return closed(target, g, current, bend);
+    }
+
+    public Fit fit(V3 target, double hump, double off, V3 up, V3 normal, double[] current) {
+        for (int k = 0; k < STEPS.length; k++) {
+            V3 t = target.sub(new V3(0, hump * (1 - STEPS[k][0]), 0)).add(up.mul(off * STEPS[k][1]));
+            V3 g = k == 0 ? normal : up;
+            Solution s = solve(t, g, current);
+            if (!s.reached()) s = solve(t, g, current, true);
+            if (s.reached()) return new Fit(s, k);
+        }
+        return null;
+    }
+
+    private Solution closed(V3 target, V3 up, double[] current, boolean bend) {
         int first = scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
         V3 axis = joints.get(first).axis();
         V3 p1 = joints.get(first).point(), p2 = joints.get(first + 1).point();
@@ -123,6 +144,7 @@ public final class LegKinematics {
                 g = up.rotate(a0, -yaw);
             }
             double total = foot ? signed(sole, g, axis) : 0;
+            if (foot && bend) total = shank(total, t.sub(p1), tip.sub(ankle), axis, l1 + l2);
             V3 wrist = foot ? t.sub(tip.sub(ankle).rotate(axis, total)) : t;
             V3 d = wrist.sub(p1).across(axis);
             double cos = (d.dot(d) - l1 * l1 - l2 * l2) / (2 * l1 * l2);
@@ -151,6 +173,17 @@ public final class LegKinematics {
         }
         if (!bestAllowed) return refine(clamp(best), target, up);
         return bestReached ? refine(best, target, up) : new Solution(best, false);
+    }
+
+    // ponytail: the last link leaves its scanned ground angle only when the two knee links cannot reach, at most 45 degrees, so a rigid sole may stand on its edge; upgrade path is a real ankle motor under the foot
+    private static double shank(double preferred, V3 to, V3 link, V3 axis, double reach) {
+        V3 d = to.across(axis), s = link.across(axis);
+        double m = d.len() * s.len(), max = reach * KNEE_MARGIN;
+        if (m < 1e-9) return preferred;
+        double limit = Math.acos(clip((d.dot(d) + s.dot(s) - max * max) / (2 * m), -1, 1));
+        double best = signed(s, d, axis), off = wrap(preferred - best);
+        double total = best + clip(off, -limit, limit);
+        return preferred + clip(wrap(total - preferred), -MAX_SHANK_TILT, MAX_SHANK_TILT);
     }
 
     private Solution refine(double[] q, V3 target, V3 up) {

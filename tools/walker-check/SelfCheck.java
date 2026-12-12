@@ -441,6 +441,7 @@ public final class SelfCheck {
         terrain();
         footSpot(dir);
         assist();
+        fit(dir);
     }
 
     static void footSpot(String dir) {
@@ -496,6 +497,23 @@ public final class SelfCheck {
         }
         check(apart > 0.3, "сдвиг не применился: " + apart);
         check(jump < 0.2, "рывок цели при сдвиге: " + jump);
+    }
+
+    static void fit(String dir) {
+        Rig rig = new Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class);
+        GaitEngine g = GaitEngine.of(rig, PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset());
+        for (int i = 0; i < rig.legs().size(); i++) {
+            LegKinematics k = new LegKinematics(rig.legs().get(i));
+            double[] q = zeros(rig.legs().get(i));
+            for (int deg = -20; deg <= 20; deg += 5)
+                for (double off : new double[]{-2, 0, 2}) {
+                    V3 up = new V3(Math.sin(Math.toRadians(deg)), Math.cos(Math.toRadians(deg)), 0), t = g.stand(i).add(up.mul(off));
+                    LegKinematics.Fit f = k.fit(g.stand(i), 0, off, up, up, q);
+                    check(f != null && f.step() == 0 && k.fk(f.solution().angles()).tip().sub(t).len() < 1e-3, "cnv16: цель потеряна, нога " + i + " наклон " + deg + " поправка " + off);
+                    LegKinematics.Solution strict = k.solve(t, up, q);
+                    if (strict.reached()) check(java.util.Arrays.equals(strict.angles(), f.solution().angles()), "cnv16: достижимая поза изменена");
+                }
+        }
     }
 
     static void assist() {
