@@ -439,7 +439,63 @@ public final class SelfCheck {
         RigBuilder.Output o = RigBuilder.build(load(dir));
         check(o.binds().size() == o.rig().legs().stream().mapToInt(l -> l.joints().size()).sum(), "не для каждого сустава есть привязка");
         terrain();
+        footSpot(dir);
         assist();
+    }
+
+    static void footSpot(String dir) {
+        com.yourname.cbcautotarget.walker.core.FootSpot.Pick p;
+        double[] h = new double[9];
+        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+        check(p.index() == 0 && p.height() == 0 && p.sx() == 0 && p.sz() == 0, "ровное место сдвинуто");
+        for (int k = 1; k < 9; k++) h[k] = Math.cos(Math.PI * (k - 1) / 4) > 0.1 ? 1 : 0;
+        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+        check(p.index() > 0 && com.yourname.cbcautotarget.walker.core.FootSpot.dx(p.index(), 1) < -0.5 && p.height() == 0, "край ступеньки не обойдён: " + p.index());
+        h = new double[9];
+        h[3] = 0.2;
+        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5).index() == 0, "мелкая неровность сдвигает стопу");
+        h = new double[9];
+        h[0] = Double.NaN;
+        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+        check(p.index() == 0 && Double.isNaN(p.height()), "яма без земли");
+        for (double slope : new double[]{0.3, -0.3}) {
+            h = new double[9];
+            for (int k = 0; k < 9; k++) h[k] = slope * com.yourname.cbcautotarget.walker.core.FootSpot.dx(k, 0.5) + 0.1 * com.yourname.cbcautotarget.walker.core.FootSpot.dz(k, 0.5);
+            p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+            check(p.index() == 0 && Math.abs(p.sx() - slope) < 1e-9 && Math.abs(p.sz() - 0.1) < 1e-9 && p.rough() < 1e-9, "склон: " + p);
+        }
+        h = new double[9];
+        for (int k = 0; k < 9; k++) h[k] = 2 * com.yourname.cbcautotarget.walker.core.FootSpot.dx(k, 0.5);
+        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+        check(Math.hypot(p.sx(), p.sz()) <= 0.6 + 1e-9, "наклон подошвы не ограничен: " + p);
+
+        com.yourname.cbcautotarget.walker.core.StancePlanner sp = new com.yourname.cbcautotarget.walker.core.StancePlanner(2, 3);
+        boolean[] none = new boolean[2], first = {true, false};
+        double[] flat = {64, 64}, nan = {Double.NaN, Double.NaN};
+        double[] off = null;
+        for (int i = 0; i < 80; i++) off = sp.step(true, none, flat, 0.05);
+        for (int i = 0; i < 40; i++) off = sp.step(true, first, flat, new double[]{66, Double.NaN}, 0.05);
+        check(off[0] > 1.9 && off[1] < 0.01, "подъём над препятствием на пути: " + off[0]);
+        for (int i = 0; i < 40; i++) off = sp.step(true, first, flat, nan, 0.05);
+        check(Math.abs(off[0]) < 1e-9, "нога не вернулась после препятствия: " + off[0]);
+
+        PresetDef pr = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset();
+        List<LegSpec> legs = List.of(synth(Side.LEFT, 1, 3, 3), synth(Side.RIGHT, 1, 3, 3), synth(Side.LEFT, 2, -3, 3), synth(Side.RIGHT, 2, -3, 3));
+        GaitEngine base = GaitEngine.of(new Rig(legs, new V3(1, 1, 1)), pr, 1), moved = GaitEngine.of(new Rig(legs, new V3(1, 1, 1)), pr, 1);
+        V3 prev = null;
+        double apart = 0, jump = 0, dt = 0.025;
+        for (int t = 0; t < 400; t++) {
+            moved.aim(0, -0.4, 0.3);
+            GaitEngine.Out[] a = base.step(new WalkCommand(1, 0, 0), dt), b = moved.step(new WalkCommand(1, 0, 0), dt);
+            for (int i = 1; i < 4; i++) check(a[i].tip().sub(b[i].tip()).len() < 1e-12, "чужая нога сдвинута");
+            V3 e = a[0].tip().sub(b[0].tip()).across(new V3(0, 1, 0));
+            apart = Math.max(apart, e.len());
+            check(e.len() < 0.5 + 1e-9, "сдвиг больше заданного: " + e.len());
+            if (prev != null) jump = Math.max(jump, e.sub(prev).len());
+            prev = e;
+        }
+        check(apart > 0.3, "сдвиг не применился: " + apart);
+        check(jump < 0.2, "рывок цели при сдвиге: " + jump);
     }
 
     static void assist() {

@@ -4,8 +4,8 @@ import java.util.Arrays;
 
 public final class StancePlanner {
     private static final double UP_RATE = 8;
-    private static final double DOWN_RATE = 4;
-    private static final double STANCE_RATE = 1.5;
+    private static final double DOWN_RATE = 6;
+    private static final double STANCE_RATE = 2;
     private static final double SETTLE = 0.5;
     private static final double START_SETTLE = 3;
 
@@ -27,6 +27,12 @@ public final class StancePlanner {
 
     // ponytail: keeps the hull level over the mean ground of the landed feet; upgrade path is a fitted support plane with hull pitch and roll
     public double[] step(boolean running, boolean[] swinging, double[] ground, double dt) {
+        double[] none = new double[off.length];
+        Arrays.fill(none, Double.NaN);
+        return step(running, swinging, ground, none, dt);
+    }
+
+    public double[] step(boolean running, boolean[] swinging, double[] ground, double[] clear, double dt) {
         settle = Math.max(0, settle - dt);
         if (wasRunning && !running) settle = Math.max(settle, SETTLE);
         wasRunning = running;
@@ -43,7 +49,7 @@ public final class StancePlanner {
         double mean = mean();
         double[] out = new double[off.length];
         for (int i = 0; i < off.length; i++) {
-            double h = swing[i] ? next[i] : held[i];
+            double h = swing[i] ? (Double.isNaN(clear[i]) ? next[i] : Double.isNaN(next[i]) ? clear[i] : Math.max(next[i], clear[i])) : held[i];
             double goal = Double.isNaN(h - mean) ? 0 : Math.max(-maxStep, Math.min(maxStep, h - mean));
             double up = swing[i] ? UP_RATE : STANCE_RATE, down = swing[i] ? DOWN_RATE : STANCE_RATE;
             off[i] += Math.max(-down * dt, Math.min(up * dt, goal - off[i]));

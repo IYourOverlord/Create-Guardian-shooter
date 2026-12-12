@@ -3,6 +3,7 @@ package com.yourname.cbcautotarget.walker.runtime;
 import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
 import com.yourname.cbcautotarget.compat.SableCompat;
+import com.yourname.cbcautotarget.walker.core.FootSpot;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.HullAssist;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
@@ -56,6 +57,10 @@ public final class WalkerController {
     private static final double BRAKE_RATE = 4;
     private static final double FOOT_MATCH = 2;
     private static final double AIR_GRACE = 0.5;
+    private static final double NORMAL_RATE = 6;
+    private static final double CLEAR_MARGIN = 0.3;
+    private static final double CLEAR_UNTIL = 0.75;
+    private static final double[][] LADDER = {{1, 1, 0}, {1, 1, 1}, {0.5, 1, 1}, {0, 1, 1}, {0, 0.5, 1}, {0, 0, 1}};
 
     private static final class Leg {
         final LegKinematics kin;
@@ -64,6 +69,8 @@ public final class WalkerController {
         double[] q;
         BlockPos foot;
         char ik = '0';
+        int spot;
+        V3 slope = new V3(0, 0, 0), normal = BODY_UP;
 
         Leg(LegKinematics kin, JointDriver[] drivers, JointLimiter[] limiters, double[] q) {
             this.kin = kin;
@@ -73,7 +80,7 @@ public final class WalkerController {
         }
     }
 
-    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist) {}
+    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist, double spot) {}
 
     private final WalkerFsm fsm = new WalkerFsm();
     private Rig last;
@@ -142,8 +149,12 @@ public final class WalkerController {
         Run r = run;
         if (r == null) return;
         StringBuilder ik = new StringBuilder();
-        for (Leg l : r.legs()) ik.append(l.ik);
-        LOG.info("[walker] {} terrain off={} planted={} ik={} assist={}", pos, Arrays.toString(offsets), planted(r), ik, assisted);
+        StringBuilder spot = new StringBuilder();
+        for (Leg l : r.legs()) {
+            ik.append(l.ik);
+            spot.append(l.spot);
+        }
+        LOG.info("[walker] {} terrain off={} planted={} ik={} spot={} assist={}", pos, Arrays.toString(offsets), planted(r), ik, spot, assisted);
     }
 
     private static String planted(Run r) {
@@ -234,7 +245,7 @@ public final class WalkerController {
             LOG.info("[walker] stick={} force={}", stick, force);
             matchFeet(level, pos, facing, legs);
             offsets = new double[legs.length];
-            run = new Run(engine, legs, new StancePlanner(legs.length, maxStep), new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get());
+            run = new Run(engine, legs, new StancePlanner(legs.length, maxStep), new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get());
             fsm.ready();
         } catch (RuntimeException e) {
             fsm.fail(String.valueOf(e.getMessage()));
@@ -290,15 +301,18 @@ public final class WalkerController {
         double[][] next = new double[r.legs().length][];
         for (int i = 0; i < next.length; i++) {
             Leg l = r.legs()[i];
-            LegKinematics.Solution s = l.kin.solve(out[i].tip().add(up.mul(off[i])), up, l.q);
-            l.ik = '0';
-            if (!s.reached()) {
-                s = l.kin.solve(out[i].tip(), up, l.q);
-                l.ik = '1';
+            l.normal = l.normal.add(up.add(l.slope).unit().sub(l.normal).mul(Math.min(1, NORMAL_RATE * dt))).unit();
+            double hump = out[i].tip().y() - r.engine().stand(i).y();
+            LegKinematics.Solution s = null;
+            l.ik = 'x';
+            for (int k = 0; k < LADDER.length && (s == null || !s.reached()); k++) {
+                double[] c = LADDER[k];
+                s = l.kin.solve(out[i].tip().sub(new V3(0, hump * (1 - c[0]), 0)).add(up.mul(off[i] * c[1])), c[2] == 0 ? l.normal : up, l.q);
+                l.ik = (char) ('0' + k);
             }
             if (!s.reached()) {
                 s = l.kin.solve(out[i].tip(), BODY_UP, l.q);
-                l.ik = s.reached() ? '2' : 'x';
+                l.ik = s.reached() ? '6' : 'x';
             }
             for (double a : s.angles())
                 if (!Double.isFinite(a)) {
@@ -314,15 +328,44 @@ public final class WalkerController {
         }
     }
 
+    // ponytail: lead uses the current hull velocity and ignores turning; upgrade path is the hull pose integrated to touchdown
+    private static double spot(ServerLevel level, ServerSubLevel hull, BlockPos pos, Direction facing, Run r, int i, GaitEngine.Out o, Vector3d vel, double reach, Vec3 from, double[] clear) {
+        Vec3 lead = new Vec3(vel.x, 0, vel.z).scale(r.engine().swingLeft(o.phase()));
+        double[] h = new double[FootSpot.RAYS];
+        for (int k = 0; k < h.length; k++) {
+            V3 at = o.land().add(new V3(FootSpot.dx(k, r.spot()), 0, FootSpot.dz(k, r.spot())));
+            h[k] = FootProbe.ground(level, FootProbe.toWorld(hull, pos, facing, at).add(lead), reach, reach);
+        }
+        FootSpot.Pick p = FootSpot.choose(h, r.spot());
+        Leg l = r.legs()[i];
+        l.spot = p.index();
+        double sx = FootSpot.dx(p.index(), r.spot()), sz = FootSpot.dz(p.index(), r.spot());
+        r.engine().aim(i, sx, sz);
+        l.slope = p.rough() <= FootSpot.FLAT ? new V3(-p.sx(), 0, -p.sz()) : new V3(0, 0, 0);
+        clear[i] = Double.NaN;
+        if (r.engine().swingProgress(o.phase()) < CLEAR_UNTIL && !Double.isNaN(p.height())) {
+            Vec3 end = FootProbe.toWorld(hull, pos, facing, o.land().add(new V3(sx, 0, sz))).add(lead);
+            double top = p.height();
+            for (double t : new double[]{1.0 / 3, 2.0 / 3}) {
+                double g = FootProbe.ground(level, from.add(end.subtract(from).scale(t)), reach, reach);
+                if (!Double.isNaN(g)) top = Math.max(top, g);
+            }
+            if (top > p.height() + 0.1) clear[i] = top + CLEAR_MARGIN;
+        }
+        return p.height();
+    }
+
     private double[] terrain(Run r, ServerSubLevel hull, RigidBodyHandle handle, BlockPos pos, Direction facing, V3 up, GaitEngine.Out[] out, boolean running, double dt) {
         int n = r.legs().length;
         if (r.maxStep() <= 0 && !r.stick() && r.assist() <= 0) return new double[n];
         ServerLevel level = hull.getLevel();
         double reach = r.maxStep() + PROBE_MARGIN;
         boolean[] swinging = new boolean[n], contact = new boolean[n];
-        double[] ground = new double[n];
+        double[] ground = new double[n], clear = new double[n];
+        Arrays.fill(clear, Double.NaN);
         FootProbe.Sole[] soles = new FootProbe.Sole[n];
         boolean grounded = false;
+        Vector3d vel = r.spot() > 0 && r.maxStep() > 0 && handle.isValid() ? handle.getLinearVelocity(new Vector3d()) : null;
         for (int i = 0; i < n; i++) {
             Leg l = r.legs()[i];
             swinging[i] = out[i].swing();
@@ -331,10 +374,14 @@ public final class WalkerController {
             if (soles[i] == null) continue;
             contact[i] = !Double.isNaN(FootProbe.ground(level, soles[i].world(), CONTACT_ABOVE, CONTACT_BELOW));
             grounded |= contact[i];
+            if (swinging[i] && vel != null) {
+                ground[i] = spot(level, hull, pos, facing, r, i, out[i], vel, reach, soles[i].world(), clear);
+                continue;
+            }
             Vec3 at = swinging[i] ? FootProbe.toWorld(hull, pos, facing, out[i].land()) : soles[i].world();
             ground[i] = FootProbe.ground(level, at, reach, reach);
         }
-        double[] off = r.planner().step(running, swinging, ground, dt);
+        double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.stick())
             for (int i = 0; i < n; i++) r.plants().update(level, i, r.planner().stance(i), contact[i], soles[i], r.force());
         airtime = grounded ? 0 : airtime + dt;

@@ -29,22 +29,23 @@ public final class GaitEngine {
     private static final double LIFT_FULL_RATIO = 2.0 / 3;
     private static final double ACTIVE_LIFT_DIV = 1.4;
     private static final double WANT_RADIUS = 1.8;
+    private static final double SHIFT_RATE = 2;
     private static final double DROP_STEP = 0.25;
     private static final int DROP_STEPS = 12;
 
     private static final class State {
         boolean started;
-        double prev, ulx, ulz, f0x, f0z, v0x, v0z, px, pz, lift;
+        double prev, ulx, ulz, f0x, f0z, v0x, v0z, px, pz, lift, sx, sz;
     }
 
     private final Config c;
     private final Leg[] legs;
     private final State[] st;
-    private final double[] tanX, tanZ, ux, uz;
+    private final double[] tanX, tanZ, ux, uz, aimX, aimZ;
     private final Axis[] axes;
     private final double[] sign = new double[3], lang = new double[3];
     private final double stanceSec, swingSec;
-    private double drop, margin;
+    private double drop, margin, dt;
     private boolean running;
     private double phase;
 
@@ -57,6 +58,8 @@ public final class GaitEngine {
         tanZ = new double[n];
         ux = new double[n];
         uz = new double[n];
+        aimX = new double[n];
+        aimZ = new double[n];
         axes = new Axis[]{c.fwd(), c.side(), c.turn()};
         stanceSec = (1 - c.swing()) * c.cycle();
         swingSec = c.swing() * c.cycle();
@@ -197,7 +200,21 @@ public final class GaitEngine {
         return running;
     }
 
+    public void aim(int i, double x, double z) {
+        aimX[i] = x;
+        aimZ[i] = z;
+    }
+
+    public double swingProgress(double phase) {
+        return phase / c.swing();
+    }
+
+    public double swingLeft(double phase) {
+        return Math.max(0, c.swing() - phase) * c.cycle();
+    }
+
     public Out[] step(WalkCommand cmd, double dt) {
+        this.dt = dt;
         double[] want = {clip(cmd.vx()), clip(cmd.vz()), clip(cmd.omega())};
         Out[] out = new Out[legs.length];
         if (want[0] == 0 && want[1] == 0 && want[2] == 0) {
@@ -282,6 +299,13 @@ public final class GaitEngine {
         s.started = true;
         s.prev = p;
         double tx = -0.5 * s.ulx, tz = -0.5 * s.ulz, ex = 0.5 * s.ulx, ez = 0.5 * s.ulz;
+        if (p < c.swing()) slew(s, i);
+        V3 a = legs[i].stand().sub(legs[i].center());
+        double k = Math.min(room(a.x() + tx, a.z() + tz, s.sx, s.sz, legs[i].reach()), room(a.x() + ex, a.z() + ez, s.sx, s.sz, legs[i].reach()));
+        tx += k * s.sx;
+        tz += k * s.sz;
+        ex += k * s.sx;
+        ez += k * s.sz;
         if (p < c.swing()) {
             double q = p / c.swing(), q2 = q * q, q3 = q2 * q, q4 = q3 * q, q5 = q4 * q;
             double hp0 = 1 - 10 * q3 + 15 * q4 - 6 * q5, hv0 = q - 6 * q3 + 8 * q4 - 3 * q5;
@@ -298,6 +322,18 @@ public final class GaitEngine {
             s.lift = 0;
         }
         return p;
+    }
+
+    private void slew(State s, int i) {
+        double dx = aimX[i] - s.sx, dz = aimZ[i] - s.sz, d = Math.hypot(dx, dz), m = SHIFT_RATE * dt, k = d > m ? m / d : 1;
+        s.sx += dx * k;
+        s.sz += dz * k;
+    }
+
+    private static double room(double ex, double ez, double sx, double sz, double r) {
+        double ss = sx * sx + sz * sz, ee = ex * ex + ez * ez, b = ex * sx + ez * sz;
+        if (ss < 1e-12) return 1;
+        return ee >= r * r ? 0 : Math.min(1, (-b + Math.sqrt(b * b + ss * (r * r - ee))) / ss);
     }
 
     private void reset() {
