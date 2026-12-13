@@ -25,6 +25,7 @@ public class CBCAutoTargetConfig {
     public static final ModConfigSpec.BooleanValue WALKER_STICK;
     public static final ModConfigSpec.DoubleValue WALKER_MAX_STEP;
     public static final ModConfigSpec.DoubleValue WALKER_STICK_FORCE;
+    public static final ModConfigSpec.BooleanValue WALKER_STICK_RIGID;
     public static final ModConfigSpec.DoubleValue WALKER_ASSIST;
     public static final ModConfigSpec.DoubleValue WALKER_SPOT;
     public static final ModConfigSpec.DoubleValue WALKER_MAX_TILT;
@@ -57,6 +58,7 @@ public class CBCAutoTargetConfig {
         WALKER_STICK    = BUILDER.define("stick", true);
         WALKER_MAX_STEP = BUILDER.defineInRange("max_step", 2.0, 0.0, 3.0);
         WALKER_STICK_FORCE = BUILDER.defineInRange("stick_force", 0.5, 0.05, 4.0);
+        WALKER_STICK_RIGID = BUILDER.define("stick_rigid", false);
         WALKER_ASSIST = BUILDER.defineInRange("assist", 4.0, 0.0, 20.0);
         WALKER_SPOT = BUILDER.defineInRange("spot_radius", 0.5, 0.0, 1.5);
         WALKER_MAX_TILT = BUILDER.defineInRange("max_tilt", 20.0, 0.0, 35.0);

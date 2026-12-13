@@ -279,7 +279,7 @@ public final class WalkerController {
             double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();
             double force = SableCompat.structureMass(level, pos) * DimensionPhysicsData.getGravity(level).length() * CBCAutoTargetConfig.WALKER_STICK_FORCE.get();
-            LOG.info("[walker] stick={} force={}", stick, force);
+            LOG.info("[walker] stick={} rigid={} force={}", stick, CBCAutoTargetConfig.WALKER_STICK_RIGID.get(), force);
             matchFeet(level, pos, facing, legs);
             offsets = new double[legs.length];
             age = 0;
@@ -294,7 +294,7 @@ public final class WalkerController {
                 }
                 planner.follow(sx, sz, Math.tan(Math.toRadians(CBCAutoTargetConfig.WALKER_MAX_TILT.get())));
             }
-            run = new Run(engine, legs, planner, new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get(),
+            run = new Run(engine, legs, planner, new PlantManager(legs.length, CBCAutoTargetConfig.WALKER_STICK_RIGID.get()), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get(),
                     maxStep > 0 && CBCAutoTargetConfig.WALKER_BELLY.get() > 0 ? new BellyLift(CBCAutoTargetConfig.WALKER_BELLY.get(), maxStep) : null,
                     SableCompat.structureBodies(level, pos));
             engine.balance(CBCAutoTargetConfig.WALKER_SHIFT.get(), CBCAutoTargetConfig.WALKER_SUPPORT.get(), CBCAutoTargetConfig.WALKER_HOLD.get());

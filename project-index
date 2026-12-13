@@ -326,7 +326,7 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 - **FootProbe** [walker.terrain] class, 55L - `toWorld` (rig point to world), `sole` (lowest face of a foot block: sub-level, plot and world point), `ground` (main-level raycast ignoring all sub-levels, NaN on miss). `placement` rejects hazardous ground for touchdown points.
   - uses: SableCompat, V3
   - usedBy: WalkerController, PlantManager
-- **PlantManager** [walker.terrain] class, 90L - One world-anchored Sable generic constraint per stance foot with force-capped linear springs; released on swing, anchor slip, stop; `failed()` enables the velocity brake fallback.
+- **PlantManager** [walker.terrain] class, 90L - One world-anchored Sable generic constraint per stance foot with force-capped linear springs; released on swing, anchor slip, stop; with `rigid` (`walker.stick_rigid`) the linear axes are locked and slip never releases; `failed()` enables the velocity brake fallback.
   - uses: FootProbe, SableCompat
   - usedBy: WalkerController
 - **StancePlanner** [walker.core] class, 160L - Vertical foot offsets from terrain heights relative to a support plane fitted to landed feet (`follow(x, z, maxSlope)`, `slopeX/slopeZ`; without it the hull stays level), stance/swing state with settle pause. `step(..., clear, dt)` takes an optional per-leg clearance height (NaN none) that raises a swinging foot's goal above the landing height.

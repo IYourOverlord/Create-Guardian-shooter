@@ -593,6 +593,30 @@ public final class SelfCheck {
         check(!p.stance(1), "нет паузы после остановки");
         for (int i = 0; i < 20; i++) p.step(false, none, step, 0.05);
         check(p.stance(1), "опора не вернулась после паузы");
+
+        p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 1);
+        off = new double[4];
+        for (int i = 0; i < 80; i++) off = p.step(true, none, flat, 0.05);
+        double[] gap = new double[4];
+        for (int i = 0; i < 200; i++) {
+            gap[0] = 0.5 - (off[1] - off[0]);
+            p.feel(gap);
+            off = p.step(true, none, flat, 0.05);
+        }
+        check(gap[0] > 0 && gap[0] <= 0.31, "висящая нога не достала землю: " + gap[0]);
+        check(Math.abs(off[0] + off[1] + off[2] + off[3]) < 1e-9, "опускание ноги поднимает корпус");
+        p.feel(new double[4]);
+        for (int i = 0; i < 40; i++) off = p.step(true, new boolean[]{false, true, false, false}, flat, 0.05);
+        for (int i = 0; i < 40; i++) off = p.step(true, none, flat, 0.05);
+        check(p.extra()[1] == 0 && off[1] <= off[2] + 0.01, "приземлившаяся нога поджата: " + off[1] + " " + off[2]);
+        p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 1);
+        p.feel(new double[]{0.14, 0.17, 0.16, 0.16});
+        for (int i = 0; i < 200; i++) off = p.step(true, none, flat, 0.05);
+        for (double e : p.extra()) check(e == 0, "стоящая на земле нога считается висящей: " + e);
+        p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 1);
+        p.feel(new double[]{0.5, 0.5, 0.5, 0.5});
+        for (int i = 0; i < 200; i++) off = p.step(true, none, flat, 0.05);
+        for (double o : off) check(Math.abs(o) < 1e-9, "в падении ноги уползают: " + o);
     }
 
     static void balance(String dir) {
