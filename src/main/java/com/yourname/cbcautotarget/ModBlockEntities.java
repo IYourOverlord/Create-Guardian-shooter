@@ -1,6 +1,7 @@
 package com.yourname.cbcautotarget;
 
 import com.yourname.cbcautotarget.blockentity.CartridgeCollectorBlockEntity;
+import com.yourname.cbcautotarget.blockentity.LegFootBlockEntity;
 import com.yourname.cbcautotarget.blockentity.MachineSoulBlockEntity;
 import com.yourname.cbcautotarget.blockentity.CommanderBlockEntity;
 import com.yourname.cbcautotarget.blockentity.ControllerBlockEntity;
@@ -50,5 +51,14 @@ public class ModBlockEntities {
                             (pos, state) -> new CartridgeCollectorBlockEntity(
                                     ModBlockEntities.CARTRIDGE_COLLECTOR.get(), pos, state),
                             ModBlocks.CARTRIDGE_COLLECTOR.get()
+                    ).build(null));
+
+    @SuppressWarnings("DataFlowIssue")
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LegFootBlockEntity>> LEG_FOOT =
+            BLOCK_ENTITY_TYPES.register("leg_foot", () ->
+                    BlockEntityType.Builder.<LegFootBlockEntity>of(
+                            (pos, state) -> new LegFootBlockEntity(
+                                    ModBlockEntities.LEG_FOOT.get(), pos, state),
+                            ModBlocks.LEG_FOOT.get()
                     ).build(null));
 }
