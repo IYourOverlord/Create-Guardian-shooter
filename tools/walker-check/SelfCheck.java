@@ -527,9 +527,6 @@ public final class SelfCheck {
         }
         check(com.yourname.cbcautotarget.walker.core.HullAssist.spin(up.rotate(new V3(1, 0, 0), Math.toRadians(4)), still, 4, 0.05).len() == 0, "помощь в мёртвой зоне");
         check(com.yourname.cbcautotarget.walker.core.HullAssist.spin(up.rotate(new V3(1, 0, 0), Math.toRadians(90)), still, 4, 0.05).len() == 0, "помощь перевёрнутому корпусу");
-        V3 flipped = up.rotate(new V3(1, 0, 0), Math.toRadians(150));
-        V3 push = com.yourname.cbcautotarget.walker.core.HullAssist.spin(flipped, still, 100, Math.PI, 0.05);
-        check(push.len() > 0 && flipped.rotate(push.unit(), 0.05).y() > flipped.y(), "стопа не возвращается из перевёрнутого положения");
     }
 
     static void terrain() {

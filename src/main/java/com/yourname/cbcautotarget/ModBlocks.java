@@ -1,7 +1,6 @@
 package com.yourname.cbcautotarget;
 
 import com.yourname.cbcautotarget.block.CartridgeCollectorBlock;
-import com.yourname.cbcautotarget.block.LegFootBlock;
 import com.yourname.cbcautotarget.block.MachineSoulBlock;
 import com.yourname.cbcautotarget.block.CommanderBlock;
 import com.yourname.cbcautotarget.block.ControllerBlock;
@@ -65,11 +64,11 @@ public class ModBlocks {
     public static final DeferredItem<BlockItem> COMMANDER_ITEM =
             ITEMS.registerSimpleBlockItem("commander", COMMANDER);
 
-    public static final DeferredBlock<LegFootBlock> LEG_FOOT =
-            BLOCKS.register("leg_foot", () -> new LegFootBlock(BlockBehaviour.Properties.of()
+    public static final DeferredBlock<Block> LEG_FOOT =
+            BLOCKS.registerSimpleBlock("leg_foot", BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_BLACK)
                     .strength(1.5f)
-                    .sound(SoundType.SOUL_SAND)));
+                    .sound(SoundType.SOUL_SAND));
     public static final DeferredItem<BlockItem> LEG_FOOT_ITEM =
             ITEMS.registerSimpleBlockItem("leg_foot", LEG_FOOT);
 
