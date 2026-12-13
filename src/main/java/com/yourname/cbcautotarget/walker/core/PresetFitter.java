@@ -40,15 +40,32 @@ public final class PresetFitter {
             for (int i = 0; i < phases.length; i++)
                 if (((t + 0.5) / SAMPLES + phases[i]) % 1 >= swing) on[n++] = feet.get(i);
             if (n < 3) return Double.NaN;
-            for (int i = 0; i < n; i++)
-                for (int j = 0; j < n; j++) {
-                    double ex = on[j].x() - on[i].x(), ez = on[j].z() - on[i].z(), len = Math.hypot(ex, ez);
-                    if (len < 1e-9) continue;
-                    boolean edge = true;
-                    for (int k = 0; k < n; k++) edge &= ex * (on[k].z() - on[i].z()) - ez * (on[k].x() - on[i].x()) >= -1e-9;
-                    if (edge) margin = Math.min(margin, (ex * (com.z() - on[i].z()) - ez * (com.x() - on[i].x())) / len);
-                }
+            margin = Math.min(margin, edge(on, n, com)[0]);
         }
         return margin;
+    }
+
+    public static double[] edge(V3[] on, int n, V3 p) {
+        double[] worst = {Double.MAX_VALUE, 0, 0};
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) {
+                double ex = on[j].x() - on[i].x(), ez = on[j].z() - on[i].z(), len = Math.hypot(ex, ez);
+                if (len < 1e-9) continue;
+                boolean edge = true;
+                for (int k = 0; k < n; k++) edge &= ex * (on[k].z() - on[i].z()) - ez * (on[k].x() - on[i].x()) >= -1e-9;
+                if (!edge) continue;
+                double d = (ex * (p.z() - on[i].z()) - ez * (p.x() - on[i].x())) / len;
+                if (d < worst[0]) worst = new double[]{d, -ez / len, ex / len};
+            }
+        return worst;
+    }
+
+    public static V3 push(V3[] on, int n, V3 p, double inset) {
+        for (int k = 0; k < 8; k++) {
+            double[] e = edge(on, n, p);
+            if (e[0] >= inset || e[0] == Double.MAX_VALUE) break;
+            p = p.add(new V3(e[1], 0, e[2]).mul(inset - e[0]));
+        }
+        return p;
     }
 }

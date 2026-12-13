@@ -30,6 +30,10 @@ public final class GaitEngine {
     private static final double ACTIVE_LIFT_DIV = 1.4;
     private static final double WANT_RADIUS = 1.8;
     private static final double SHIFT_RATE = 2;
+    // ponytail: fixed inset for the weight shift; upgrade path is a config value
+    private static final double INSET = 0.4;
+    private static final double EDGE = 1e-6;
+    private static final V3 ZERO = new V3(0, 0, 0);
     private static final double DROP_STEP = 0.25;
     private static final int DROP_STEPS = 12;
 
@@ -49,6 +53,10 @@ public final class GaitEngine {
     private boolean running;
     private double pace = 1;
     private double phase;
+    private double shiftMax, tolerance, timeout, waited, live = Double.NaN;
+    private V3 com, gravity = UP, shift = ZERO;
+    private boolean[] grounded;
+    private char hold = '0', expired = '0';
 
     public GaitEngine(Config config, List<Leg> legList) {
         c = config;
@@ -201,6 +209,36 @@ public final class GaitEngine {
         pace = Math.max(1e-3, Math.min(1, k));
     }
 
+    public void balance(double shiftMax, double tolerance, double timeout) {
+        this.shiftMax = shiftMax;
+        this.tolerance = tolerance;
+        this.timeout = timeout;
+    }
+
+    public void sense(V3 com, V3 up, boolean[] grounded) {
+        this.com = com;
+        this.gravity = up;
+        this.grounded = grounded;
+    }
+
+    public V3 shift() {
+        return shift;
+    }
+
+    public double support() {
+        return live;
+    }
+
+    public char hold() {
+        return hold;
+    }
+
+    public char expired() {
+        char e = expired;
+        expired = '0';
+        return e;
+    }
+
     public boolean running() {
         return running;
     }
@@ -224,7 +262,10 @@ public final class GaitEngine {
         Out[] out = new Out[legs.length];
         if (want[0] == 0 && want[1] == 0 && want[2] == 0) {
             if (running || lang[0] != 0 || lang[1] != 0 || lang[2] != 0) reset();
-            for (int i = 0; i < legs.length; i++) out[i] = new Out(legs[i].stand(), false, 0, legs[i].stand());
+            slide(ZERO);
+            hold = '0';
+            live = Double.NaN;
+            for (int i = 0; i < legs.length; i++) out[i] = new Out(legs[i].stand().sub(shift), false, 0, legs[i].stand().sub(shift));
             return out;
         }
         int active = 0;
@@ -235,14 +276,86 @@ public final class GaitEngine {
         running = true;
         stride();
         double h = active > 1 ? c.lift() / ACTIVE_LIFT_DIV : c.lift();
+        for (int i = 0; i < legs.length; i++) leg(i, phase, h);
+        shiftWeight();
         for (int i = 0; i < legs.length; i++) {
-            double p = leg(i, phase, h);
             State s = st[i];
-            V3 t = legs[i].stand().add(new V3(s.px, s.lift, s.pz));
-            out[i] = new Out(t, p < c.swing(), p, legs[i].stand().add(new V3(-0.5 * s.ulx, 0, -0.5 * s.ulz)));
+            V3 t = legs[i].stand().add(new V3(s.px, s.lift, s.pz)).sub(shift);
+            out[i] = new Out(t, s.prev < c.swing(), s.prev, legs[i].stand().add(new V3(-0.5 * s.ulx, 0, -0.5 * s.ulz)).sub(shift));
         }
-        phase = (phase + pace * dt / c.cycle()) % 1;
+        phase = (phase + advance()) % 1;
         return out;
+    }
+
+    private double gap() {
+        double g = 1;
+        for (State s : st) g = Math.min(g, 1 - s.prev);
+        return g;
+    }
+
+    private boolean lifted(int i, double ahead) {
+        return (st[i].prev + ahead) % 1 < c.swing();
+    }
+
+    private boolean quiet(double ahead) {
+        for (int i = 0; i < legs.length; i++)
+            if (lifted(i, ahead)) return false;
+        return true;
+    }
+
+    private V3[] supports(double ahead) {
+        List<V3> on = new ArrayList<>();
+        for (int i = 0; i < legs.length; i++)
+            if (!lifted(i, ahead)) on.add(legs[i].stand().add(new V3(st[i].px, 0, st[i].pz)));
+        return on.toArray(new V3[0]);
+    }
+
+    private V3 weight(V3[] on) {
+        if (com == null || on.length < 3 || gravity.y() < 0.5) return null;
+        double y = 0;
+        for (V3 f : on) y += f.y() / on.length;
+        return com.sub(gravity.mul((com.y() - y) / gravity.y()));
+    }
+
+    private void slide(V3 goal) {
+        V3 d = goal.sub(shift);
+        double len = d.len(), max = SHIFT_RATE * dt;
+        shift = len > max ? shift.add(d.mul(max / len)) : goal;
+    }
+
+    private void shiftWeight() {
+        V3[] on = supports(quiet(0) ? gap() + EDGE : 0);
+        V3 at = weight(on), goal = ZERO;
+        if (at != null && shiftMax > 0) {
+            goal = PresetFitter.push(on, on.length, at, INSET).sub(at);
+            if (goal.len() > shiftMax) goal = goal.mul(shiftMax / goal.len());
+        }
+        slide(goal);
+        live = at == null ? Double.NaN : PresetFitter.edge(on, on.length, at.add(shift))[0];
+    }
+
+    private char blocker(double gap) {
+        if (!quiet(gap - EDGE)) return '0';
+        for (int i = 0; grounded != null && i < legs.length; i++)
+            if (!lifted(i, gap + EDGE) && !grounded[i]) return 'c';
+        V3[] on = supports(gap + EDGE);
+        V3 at = weight(on);
+        return at != null && PresetFitter.edge(on, on.length, at.add(shift))[0] < tolerance ? 'm' : '0';
+    }
+
+    private double advance() {
+        double a = pace * dt / c.cycle(), gap = gap();
+        hold = '0';
+        if (timeout <= 0 || a < gap) return a;
+        char why = blocker(gap);
+        if (why != '0' && waited < timeout) {
+            waited += dt;
+            hold = why;
+            return Math.max(0, gap - EDGE);
+        }
+        if (why != '0') expired = why;
+        waited = 0;
+        return a;
     }
 
     private void motion(int a, double want, double dt) {
@@ -287,7 +400,7 @@ public final class GaitEngine {
             }
     }
 
-    private double leg(int i, double ph, double h) {
+    private void leg(int i, double ph, double h) {
         State s = st[i];
         double p = (ph + legs[i].phase()) % 1;
         if (!s.started) {
@@ -326,7 +439,6 @@ public final class GaitEngine {
             s.pz = tz + (ez - tz) * q;
             s.lift = 0;
         }
-        return p;
     }
 
     private void slew(State s, int i) {
@@ -344,6 +456,7 @@ public final class GaitEngine {
     private void reset() {
         running = false;
         phase = 0;
+        waited = 0;
         java.util.Arrays.fill(sign, 0);
         java.util.Arrays.fill(lang, 0);
         for (int i = 0; i < st.length; i++) st[i] = new State();

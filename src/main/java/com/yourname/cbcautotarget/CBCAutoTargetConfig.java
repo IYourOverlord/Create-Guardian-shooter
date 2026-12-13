@@ -30,6 +30,9 @@ public class CBCAutoTargetConfig {
     public static final ModConfigSpec.DoubleValue WALKER_MAX_TILT;
     public static final ModConfigSpec.DoubleValue WALKER_LAG;
     public static final ModConfigSpec.DoubleValue WALKER_BELLY;
+    public static final ModConfigSpec.DoubleValue WALKER_SHIFT;
+    public static final ModConfigSpec.DoubleValue WALKER_SUPPORT;
+    public static final ModConfigSpec.DoubleValue WALKER_HOLD;
 
     static {
         BUILDER.push("targeting");
@@ -59,6 +62,9 @@ public class CBCAutoTargetConfig {
         WALKER_MAX_TILT = BUILDER.defineInRange("max_tilt", 20.0, 0.0, 35.0);
         WALKER_LAG = BUILDER.defineInRange("lag", 1.0, 0.0, 8.0);
         WALKER_BELLY = BUILDER.defineInRange("belly_clearance", 1.0, 0.0, 3.0);
+        WALKER_SHIFT = BUILDER.defineInRange("weight_shift", 2.0, 0.0, 2.5);
+        WALKER_SUPPORT = BUILDER.defineInRange("support_margin", 0.1, -2.0, 1.0);
+        WALKER_HOLD = BUILDER.defineInRange("hold_timeout", 1.5, 0.0, 3.0);
         BUILDER.pop();
         SPEC = BUILDER.build();
     }

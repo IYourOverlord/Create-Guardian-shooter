@@ -454,6 +454,7 @@ public final class SelfCheck {
         terrain();
         belly();
         slope();
+        balance(dir);
         footSpot(dir);
         assist();
         fit(dir);
@@ -592,6 +593,56 @@ public final class SelfCheck {
         check(!p.stance(1), "нет паузы после остановки");
         for (int i = 0; i < 20; i++) p.step(false, none, step, 0.05);
         check(p.stance(1), "опора не вернулась после паузы");
+    }
+
+    static void balance(String dir) {
+        PresetDef crawl = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_crawl.json")).preset();
+        List<LegSpec> legs = List.of(synth(Side.LEFT, 1, 3, 3), synth(Side.RIGHT, 1, 3, 3), synth(Side.LEFT, 2, -3, 3), synth(Side.RIGHT, 2, -3, 3));
+        Rig rig = new Rig(legs, new V3(1, 1, 1));
+        double[] worst = new double[2];
+        int[] lifts = new int[2];
+        for (int mode = 0; mode < 2; mode++) {
+            GaitEngine g = GaitEngine.of(rig, crawl, 1);
+            g.balance(mode * 2, 0.1, mode * 1.5);
+            V3 com = new V3(0, 0, 0);
+            for (int i = 0; i < 4; i++) com = com.add(g.stand(i).mul(0.25));
+            com = com.add(new V3(0, 3, 0));
+            double[][] q = new double[4][];
+            for (int i = 0; i < 4; i++) q[i] = zeros(legs.get(i));
+            boolean[] ground = {true, true, true, true}, was = new boolean[4];
+            worst[mode] = Double.MAX_VALUE;
+            for (int t = 0; t < 800; t++) {
+                g.sense(com, new V3(0, 1, 0), ground);
+                GaitEngine.Out[] out = g.step(new WalkCommand(1, 0, 0), 0.025);
+                for (int i = 0; i < 4; i++) {
+                    LegKinematics.Fit f = new LegKinematics(legs.get(i)).fit(out[i].tip(), 0, 0, new V3(0, 1, 0), new V3(0, 1, 0), q[i]);
+                    check(f != null, "перенос веса: цель вне досягаемости");
+                    q[i] = f.solution().angles();
+                    if (t > 200 && out[i].swing() && !was[i]) {
+                        lifts[mode]++;
+                        worst[mode] = Math.min(worst[mode], g.support());
+                    }
+                    was[i] = out[i].swing();
+                }
+            }
+        }
+        check(worst[1] >= 0.1 - 1e-9 && worst[1] > worst[0] + 0.05, "перенос веса не увеличил запас: " + worst[0] + " -> " + worst[1]);
+        check(lifts[1] >= 4, "перенос веса заморозил походку: " + lifts[1]);
+        System.out.println("balance: запас " + worst[0] + " -> " + worst[1] + ", отрывы " + lifts[0] + " / " + lifts[1]);
+
+        GaitEngine g = GaitEngine.of(rig, crawl, 1);
+        g.balance(2, 0.1, 1.5);
+        g.sense(null, new V3(0, 1, 0), new boolean[4]);
+        int held = 0, expired = 0;
+        for (int t = 0; t < 600; t++) {
+            GaitEngine.Out[] out = g.step(new WalkCommand(1, 0, 0), 0.025);
+            if (g.hold() == 'c') {
+                held++;
+                for (GaitEngine.Out o : out) check(o.tip().y() - g.stand(0).y() < 0.05, "задержка заморозила ногу в переносе");
+            }
+            if (g.expired() == 'c') expired++;
+        }
+        check(held > 0 && expired > 1, "задержка без контакта не отпускает по таймауту: " + held + " " + expired);
     }
 
     static void belly() {
