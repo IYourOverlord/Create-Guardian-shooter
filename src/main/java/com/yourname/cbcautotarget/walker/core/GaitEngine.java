@@ -47,6 +47,7 @@ public final class GaitEngine {
     private final double stanceSec, swingSec;
     private double drop, margin, dt;
     private boolean running;
+    private double pace = 1;
     private double phase;
 
     public GaitEngine(Config config, List<Leg> legList) {
@@ -196,6 +197,10 @@ public final class GaitEngine {
         return legs[i].stand();
     }
 
+    public void pace(double k) {
+        pace = Math.max(1e-3, Math.min(1, k));
+    }
+
     public boolean running() {
         return running;
     }
@@ -210,7 +215,7 @@ public final class GaitEngine {
     }
 
     public double swingLeft(double phase) {
-        return Math.max(0, c.swing() - phase) * c.cycle();
+        return Math.max(0, c.swing() - phase) * c.cycle() / pace;
     }
 
     public Out[] step(WalkCommand cmd, double dt) {
@@ -236,7 +241,7 @@ public final class GaitEngine {
             V3 t = legs[i].stand().add(new V3(s.px, s.lift, s.pz));
             out[i] = new Out(t, p < c.swing(), p, legs[i].stand().add(new V3(-0.5 * s.ulx, 0, -0.5 * s.ulz)));
         }
-        phase = (phase + dt / c.cycle()) % 1;
+        phase = (phase + pace * dt / c.cycle()) % 1;
         return out;
     }
 

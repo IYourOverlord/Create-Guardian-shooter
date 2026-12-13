@@ -32,7 +32,8 @@ public final class PlantManager {
         touching[i] = contact;
         Plant p = plants[i];
         if (p != null) {
-            boolean alive = p.handle().isValid() && !p.sole().body().isRemoved();
+            boolean alive = p.handle().isValid() && !p.sole().body().isRemoved()
+                    && p.sole().body().getMassTracker() != null && p.sole().body().getMassTracker().getMass() > 0;
             if (alive && stance && SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP) return;
             release(i);
             return;

@@ -20,10 +20,17 @@ public final class FootSpot {
 
     // ponytail: plane fit with the slope clamped to about 31 degrees, so a ledge reads as rough instead of as a steep slope; upgrade path is more rays at two radii
     public static Pick choose(double[] h, double r) {
+        return choose(h, r, c -> true);
+    }
+
+    public static Pick choose(double[] h, double r, java.util.function.IntPredicate allowed) {
+        Pick centre = null;
         Pick best = new Pick(0, Double.NaN, 0, 0, Double.NaN);
         double bestScore = Double.POSITIVE_INFINITY;
         for (int c = 0; c < RAYS; c++) {
-            int[] sole = c == 0 ? new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8} : new int[]{c, c % 8 + 1, (c + 6) % 8 + 1, 0};
+            int[] sole = c == 0 ? new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8}
+                    : Double.isNaN(h[0]) ? new int[]{c, c % 8 + 1, (c + 6) % 8 + 1}
+                    : new int[]{c, c % 8 + 1, (c + 6) % 8 + 1, 0};
             double mx = 0, mz = 0, mh = 0;
             boolean seen = true;
             for (int k : sole) {
@@ -59,11 +66,13 @@ public final class FootSpot {
                 top = Math.max(top, res);
             }
             double score = rough + (c == 0 ? 0 : SHIFT_COST);
-            if (score < bestScore) {
+            Pick pick = new Pick(c, mh + sx * (dx(c, r) - mx) + sz * (dz(c, r) - mz) + top, sx, sz, rough);
+            if (c == 0) centre = pick;
+            if (score < bestScore && allowed.test(c)) {
                 bestScore = score;
-                best = new Pick(c, mh + sx * (dx(c, r) - mx) + sz * (dz(c, r) - mz) + top, sx, sz, rough);
+                best = pick;
             }
         }
-        return best;
+        return bestScore == Double.POSITIVE_INFINITY && centre != null ? centre : best;
     }
 }

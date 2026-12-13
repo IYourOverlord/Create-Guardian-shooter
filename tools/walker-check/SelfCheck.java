@@ -322,6 +322,19 @@ public final class SelfCheck {
         check(drop < 0 && drop >= -3, "стойка не опускается ради запаса: " + drop);
         check(GaitEngine.drop(rig, 99) < 0, "недостижимый запас должен давать лучшую стойку");
         long t0 = System.nanoTime();
+        GaitEngine full = GaitEngine.of(rig, pd), slow = GaitEngine.of(rig, pd);
+        slow.pace(0.5);
+        com.yourname.cbcautotarget.walker.model.WalkCommand go = new com.yourname.cbcautotarget.walker.model.WalkCommand(1, 0, 0);
+        GaitEngine.Out[] a = null, b = null;
+        a = full.step(go, 0.01);
+        b = slow.step(go, 0.01);
+        double fullFrom = a[0].phase(), slowFrom = b[0].phase();
+        for (int i = 0; i < 5; i++) {
+            a = full.step(go, 0.01);
+            b = slow.step(go, 0.01);
+        }
+        double fullRun = (a[0].phase() - fullFrom + 1) % 1, slowRun = (b[0].phase() - slowFrom + 1) % 1;
+        check(fullRun > 0 && Math.abs(slowRun - fullRun * 0.5) < fullRun * 0.15, "темп не замедляет фазу: " + slowRun + " / " + fullRun);
         GaitEngine w = GaitEngine.of(rig, pd);
         System.out.println("gait build ms " + (System.nanoTime() - t0) / 1e6 + " " + w.info());
         double dt = 0.025;
@@ -459,7 +472,13 @@ public final class SelfCheck {
         h = new double[9];
         h[0] = Double.NaN;
         p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
-        check(p.index() == 0 && Double.isNaN(p.height()), "яма без земли");
+        check(p.index() > 0 && p.height() == 0, "яма в центре не обойдена");
+        java.util.Arrays.fill(h, Double.NaN);
+        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+        check(p.index() == 0 && Double.isNaN(p.height()), "земли нет нигде");
+        h = new double[9];
+        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5, c -> c == 3).index() == 3, "запрещённая точка выбрана");
+        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5, c -> false).index() == 0, "без допустимых точек не центр");
         for (double slope : new double[]{0.3, -0.3}) {
             h = new double[9];
             for (int k = 0; k < 9; k++) h[k] = slope * com.yourname.cbcautotarget.walker.core.FootSpot.dx(k, 0.5) + 0.1 * com.yourname.cbcautotarget.walker.core.FootSpot.dz(k, 0.5);

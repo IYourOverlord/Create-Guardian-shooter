@@ -5,6 +5,10 @@ import com.yourname.cbcautotarget.walker.core.V3;
 import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ClipContext;
@@ -34,6 +38,17 @@ public final class FootProbe {
             if (low == null || world.y < low.world().y) low = new Sole(body, plot, world);
         }
         return low;
+    }
+
+    public static double placement(ServerLevel level, Vec3 at, double above, double below) {
+        double y = ground(level, at, above, below);
+        if (Double.isNaN(y)) return y;
+        BlockPos top = BlockPos.containing(at.x, y - 0.01, at.z);
+        BlockState floor = level.getBlockState(top), over = level.getBlockState(top.above());
+        boolean bad = floor.is(Blocks.MAGMA_BLOCK) || floor.is(Blocks.CACTUS) || floor.is(BlockTags.CAMPFIRES)
+                || over.getFluidState().is(FluidTags.LAVA) || over.is(BlockTags.FIRE)
+                || over.is(Blocks.SWEET_BERRY_BUSH) || over.is(Blocks.POWDER_SNOW);
+        return bad ? Double.NaN : y;
     }
 
     // ponytail: sees only main-level terrain, so ships and other sub-levels are not ground; upgrade path is ignoring just the walker's own sub-levels
