@@ -154,7 +154,8 @@ public final class WalkerController {
             ik.append(l.ik);
             spot.append(l.spot);
         }
-        LOG.info("[walker] {} terrain off={} planted={} ik={} spot={} assist={}", pos, Arrays.toString(offsets), planted(r), ik, spot, assisted);
+        LOG.info("[walker] {} terrain off={} planted={} ik={} spot={} assist={} slope={}/{}", pos, Arrays.toString(offsets), planted(r), ik, spot, assisted,
+                r.planner().slopeX(), r.planner().slopeZ());
     }
 
     private static String planted(Run r) {
@@ -246,7 +247,16 @@ public final class WalkerController {
             LOG.info("[walker] stick={} force={}", stick, force);
             matchFeet(level, pos, facing, legs);
             offsets = new double[legs.length];
-            run = new Run(engine, legs, new StancePlanner(legs.length, maxStep), new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get());
+            StancePlanner planner = new StancePlanner(legs.length, maxStep);
+            if (maxStep > 0) {
+                double[] sx = new double[legs.length], sz = new double[legs.length];
+                for (int i = 0; i < legs.length; i++) {
+                    sx[i] = engine.stand(i).x();
+                    sz[i] = engine.stand(i).z();
+                }
+                planner.follow(sx, sz, Math.tan(Math.toRadians(CBCAutoTargetConfig.WALKER_MAX_TILT.get())));
+            }
+            run = new Run(engine, legs, planner, new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get());
             fsm.ready();
         } catch (RuntimeException e) {
             fsm.fail(String.valueOf(e.getMessage()));
@@ -382,7 +392,11 @@ public final class WalkerController {
         if (r.assist() > 0 && airtime < AIR_GRACE && handle.isValid()) {
             Vector3d u = hull.logicalPose().orientation().transform(new Vector3d(0, 1, 0));
             Vector3d o = handle.getAngularVelocity(new Vector3d());
-            V3 d = HullAssist.spin(new V3(u.x, u.y, u.z), new V3(o.x, o.y, o.z), r.assist(), dt);
+            Vector3d ahead = hull.logicalPose().orientation().transform(new Vector3d(facing.getStepX(), 0, facing.getStepZ()));
+            V3 front = new V3(ahead.x, 0, ahead.z).unit();
+            double gx = r.planner().slopeX(), gz = r.planner().slopeZ();
+            V3 goal = new V3(-gx * front.x() + gz * front.z(), 1, -gx * front.z() - gz * front.x()).unit();
+            V3 d = HullAssist.spin(new V3(u.x, u.y, u.z), goal, new V3(o.x, o.y, o.z), r.assist(), dt);
             assisted = d.len() / dt;
             if (assisted > 0) handle.addLinearAndAngularVelocity(new Vector3d(), new Vector3d(d.x(), d.y(), d.z()));
         }

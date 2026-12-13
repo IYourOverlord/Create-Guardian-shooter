@@ -439,6 +439,7 @@ public final class SelfCheck {
         RigBuilder.Output o = RigBuilder.build(load(dir));
         check(o.binds().size() == o.rig().legs().stream().mapToInt(l -> l.joints().size()).sum(), "не для каждого сустава есть привязка");
         terrain();
+        slope();
         footSpot(dir);
         assist();
         fit(dir);
@@ -527,6 +528,26 @@ public final class SelfCheck {
         }
         check(com.yourname.cbcautotarget.walker.core.HullAssist.spin(up.rotate(new V3(1, 0, 0), Math.toRadians(4)), still, 4, 0.05).len() == 0, "помощь в мёртвой зоне");
         check(com.yourname.cbcautotarget.walker.core.HullAssist.spin(up.rotate(new V3(1, 0, 0), Math.toRadians(90)), still, 4, 0.05).len() == 0, "помощь перевёрнутому корпусу");
+    }
+
+    static void slope() {
+        double[] x = {5, -5, 5, -5}, z = {-5, -5, 5, 5};
+        double g = Math.tan(Math.toRadians(20));
+        double[] ground = new double[4];
+        for (int i = 0; i < 4; i++) ground[i] = 64 + g * x[i];
+        for (double limit : new double[]{0, g}) {
+            com.yourname.cbcautotarget.walker.core.StancePlanner p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 3);
+            p.follow(x, z, limit);
+            double[] off = null;
+            for (int i = 0; i < 200; i++) off = p.step(false, new boolean[4], ground, 0.05);
+            double want = limit == 0 ? 5 * Math.tan(Math.toRadians(20)) : 0;
+            check(Math.abs(off[0] - want) < 1e-6 && Math.abs(off[1] + want) < 1e-6, "корпус по склону: " + off[0]);
+            check(Math.abs(p.slopeX() - limit) < 1e-6 && Math.abs(p.slopeZ()) < 1e-6, "уклон: " + p.slopeX());
+        }
+        V3 up = new V3(0, 1, 0), goal = new V3(-g, 1, 0).unit(), still = new V3(0, 0, 0);
+        V3 push = com.yourname.cbcautotarget.walker.core.HullAssist.spin(up, goal, still, 100, 0.05);
+        check(push.len() > 0 && up.rotate(push.unit(), 0.05).dot(goal) > up.dot(goal), "помощь не наклоняет по склону");
+        check(com.yourname.cbcautotarget.walker.core.HullAssist.spin(goal, goal, still, 100, 0.05).len() == 0, "помощь борется с наклоном по склону");
     }
 
     static void terrain() {

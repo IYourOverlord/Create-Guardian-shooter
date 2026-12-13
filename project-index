@@ -329,7 +329,7 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 - **PlantManager** [walker.terrain] class, 90L - One world-anchored Sable generic constraint per stance foot with force-capped linear springs; released on swing, anchor slip, stop; `failed()` enables the velocity brake fallback.
   - uses: FootProbe, SableCompat
   - usedBy: WalkerController
-- **StancePlanner** [walker.core] class, 95L - Vertical foot offsets from terrain heights (hull kept level over the mean of landed feet), stance/swing state with settle pause. `step(..., clear, dt)` takes an optional per-leg clearance height (NaN none) that raises a swinging foot's goal above the landing height.
+- **StancePlanner** [walker.core] class, 160L - Vertical foot offsets from terrain heights relative to a support plane fitted to landed feet (`follow(x, z, maxSlope)`, `slopeX/slopeZ`; without it the hull stays level), stance/swing state with settle pause. `step(..., clear, dt)` takes an optional per-leg clearance height (NaN none) that raises a swinging foot's goal above the landing height.
   - usedBy: WalkerController
 - **Presets** [walker.preset] class, 55L - Datapack reload listener for `data/*/walker/presets/*.json`, server-side registry; `pick(legs, wanted)` falls back to the default for the leg count.
   - uses: PresetDef, PresetFitter
@@ -409,6 +409,6 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 ## block (walker)
 - **LEG_FOOT** [root] block, plain `Block` registered in `ModBlocks` (`leg_foot`, creative tab, loot, `#sable:frictive`). Marks the end of a leg; read only by `SableCompat.footBlocks` and `LegScanner`.
 
-**HullAssist** [walker.core] class, 20L - Capped angular-velocity correction that levels a tilted hull (dead zone 5°, off above 60°).
+**HullAssist** [walker.core] class, 20L - Capped angular-velocity correction that turns the hull up axis toward a goal normal, vertical by default (dead zone 5°, off above 60° from the goal).
   uses: V3
   usedBy: WalkerController
