@@ -149,6 +149,7 @@ public final class WalkerController {
                 LOG.info("[walker] {} cmd vx={} omega={} yaw={} dyaw/s={} tilt={}", pos, cmd.vx(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180, tilt);
                 lastYaw = y;
                 logFeet(pos);
+                logGround(level, pos, facing);
             }
         }
         if (!fsm.status().equals(logged)) {
@@ -170,6 +171,26 @@ public final class WalkerController {
                 r.planner().slopeX(), r.planner().slopeZ(),
                 Arrays.stream(r.legs()).map(l -> String.format(java.util.Locale.ROOT, "%.2f", l.lag)).toList(), pace,
                 r.engine().shift().x(), r.engine().shift().z(), r.engine().support(), r.engine().hold());
+    }
+
+    private void logGround(ServerLevel level, BlockPos pos, Direction facing) {
+        Run r = run;
+        ServerSubLevel hull = SableCompat.getSubLevelForBlock(level, pos);
+        if (r == null || hull == null) return;
+        StringBuilder sb = new StringBuilder();
+        for (Leg l : r.legs()) {
+            FootProbe.Sole s = l.foot == null ? null : FootProbe.sole(level, l.foot);
+            if (s == null) {
+                sb.append(" -");
+                continue;
+            }
+            double[] real = new double[l.drivers.length];
+            for (int j = 0; j < real.length; j++) real[j] = l.drivers[j].angle();
+            double away = s.world().distanceTo(FootProbe.toWorld(hull, pos, facing, l.kin.fk(real).tip()));
+            sb.append(String.format(java.util.Locale.ROOT, " %.2f/%.2f", s.world().y - FootProbe.ground(level, s.world(), 1, 6), away));
+        }
+        Vec3 at = SableCompat.toWorldPos(hull, pos.getCenter());
+        LOG.info("[walker] {} ground at={} gap/away={}", pos, String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", at.x, at.y, at.z), sb);
     }
 
     private static String planted(Run r) {
