@@ -452,6 +452,7 @@ public final class SelfCheck {
         RigBuilder.Output o = RigBuilder.build(load(dir));
         check(o.binds().size() == o.rig().legs().stream().mapToInt(l -> l.joints().size()).sum(), "не для каждого сустава есть привязка");
         terrain();
+        belly();
         slope();
         footSpot(dir);
         assist();
@@ -591,5 +592,21 @@ public final class SelfCheck {
         check(!p.stance(1), "нет паузы после остановки");
         for (int i = 0; i < 20; i++) p.step(false, none, step, 0.05);
         check(p.stance(1), "опора не вернулась после паузы");
+    }
+
+    static void belly() {
+        com.yourname.cbcautotarget.walker.core.BellyLift b = new com.yourname.cbcautotarget.walker.core.BellyLift(1, 2);
+        for (int i = 0; i < 40; i++) check(b.step(5, 0.05) == 0, "подъём на свободном месте");
+        double lift = 0;
+        for (int i = 0; i < 100; i++) lift = b.step(-1, 0.05);
+        check(lift == 2, "подъём не упёрся в предел: " + lift);
+        b = new com.yourname.cbcautotarget.walker.core.BellyLift(1, 2);
+        double clear = 0.2;
+        for (int i = 0; i < 600; i++) clear = 0.2 + b.step(clear, 0.05);
+        check(Math.abs(clear - 1) < 0.01, "зазор не вышел на запас: " + clear);
+        double held = b.step(clear, 0.05);
+        for (int i = 0; i < 100; i++) check(Math.abs(b.step(1, 0.05) - held) < 1e-9, "подъём дрожит при зазоре == запасу");
+        for (int i = 0; i < 100; i++) lift = b.step(Double.POSITIVE_INFINITY, 0.05);
+        check(lift == 0, "подъём не опустился после лестницы: " + lift);
     }
 }

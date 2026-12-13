@@ -409,6 +409,9 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 ## block (walker)
 - **LEG_FOOT** [root] block, plain `Block` registered in `ModBlocks` (`leg_foot`, creative tab, loot, `#sable:frictive`). Marks the end of a leg; read only by `SableCompat.footBlocks` and `LegScanner`.
 
+**BellyLift** [walker.core] class, 25L - Common hull lift (blocks, 0..max) from the smallest belly-to-ground clearance: rises up to 1.5 blocks/s while clearance is below the margin, falls at 0.5 blocks/s, holds at the margin. `WalkerController` subtracts it from every leg offset.
+  usedBy: WalkerController
+
 **HullAssist** [walker.core] class, 20L - Capped angular-velocity correction that turns the hull up axis toward a goal normal, vertical by default (dead zone 5°, off above 60° from the goal).
   uses: V3
   usedBy: WalkerController

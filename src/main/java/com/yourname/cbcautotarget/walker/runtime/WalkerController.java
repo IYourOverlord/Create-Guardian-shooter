@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
 import com.yourname.cbcautotarget.compat.SableCompat;
+import com.yourname.cbcautotarget.walker.core.BellyLift;
 import com.yourname.cbcautotarget.walker.core.FootSpot;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.HullAssist;
@@ -64,6 +65,9 @@ public final class WalkerController {
     private static final double NORMAL_RATE = 6;
     private static final double CLEAR_MARGIN = 0.3;
     private static final double CLEAR_UNTIL = 0.75;
+    private static final double BELLY_EVERY = 0.1;
+    private static final int BELLY_AHEAD = 1;
+    private static final double BELLY_ABOVE = 1.5;
 
     private static final class Leg {
         final LegKinematics kin;
@@ -85,7 +89,7 @@ public final class WalkerController {
         }
     }
 
-    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist, double spot) {}
+    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist, double spot, BellyLift belly) {}
 
     private final WalkerFsm fsm = new WalkerFsm();
     private Rig last;
@@ -100,8 +104,8 @@ public final class WalkerController {
     private volatile String fault;
     private double[] offsets = new double[0];
     private double airtime = AIR_GRACE;
-    private double age, pace = 1;
-    private volatile double assisted;
+    private double age, pace = 1, bellyAge;
+    private volatile double assisted, lifted;
 
     public WalkerStatus status() {
         return fsm.status();
@@ -113,6 +117,7 @@ public final class WalkerController {
         run = null;
         airtime = AIR_GRACE;
         assisted = 0;
+        lifted = 0;
         fault = null;
         last = null;
         stable = 0;
@@ -160,7 +165,7 @@ public final class WalkerController {
             ik.append(l.ik);
             spot.append(l.spot);
         }
-        LOG.info("[walker] {} terrain off={} planted={} ik={} spot={} assist={} slope={}/{} lag={} pace={}", pos, Arrays.toString(offsets), planted(r), ik, spot, assisted,
+        LOG.info("[walker] {} terrain off={} planted={} ik={} spot={} assist={} lift={} slope={}/{} lag={} pace={}", pos, Arrays.toString(offsets), planted(r), ik, spot, assisted, lifted,
                 r.planner().slopeX(), r.planner().slopeZ(),
                 Arrays.stream(r.legs()).map(l -> String.format(java.util.Locale.ROOT, "%.2f", l.lag)).toList(), pace);
     }
@@ -255,6 +260,8 @@ public final class WalkerController {
             matchFeet(level, pos, facing, legs);
             offsets = new double[legs.length];
             age = 0;
+            bellyAge = 0;
+            lifted = 0;
             StancePlanner planner = new StancePlanner(legs.length, maxStep);
             if (maxStep > 0) {
                 double[] sx = new double[legs.length], sz = new double[legs.length];
@@ -264,7 +271,8 @@ public final class WalkerController {
                 }
                 planner.follow(sx, sz, Math.tan(Math.toRadians(CBCAutoTargetConfig.WALKER_MAX_TILT.get())));
             }
-            run = new Run(engine, legs, planner, new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get());
+            run = new Run(engine, legs, planner, new PlantManager(legs.length), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get(),
+                    maxStep > 0 && CBCAutoTargetConfig.WALKER_BELLY.get() > 0 ? new BellyLift(CBCAutoTargetConfig.WALKER_BELLY.get(), maxStep) : null);
             fsm.ready();
         } catch (RuntimeException e) {
             fsm.fail(String.valueOf(e.getMessage()));
@@ -390,6 +398,21 @@ public final class WalkerController {
         return Math.hypot(a.x() - b.x(), a.z() - b.z());
     }
 
+    // ponytail: probes a 1-block grid under the plot bounding box plus BELLY_AHEAD blocks along the facing axis; upgrade path is the exact hull outline and velocity-based look-ahead
+    private static double clearance(ServerLevel level, ServerSubLevel hull, Direction facing, double margin) {
+        var b = hull.getPlot().getBoundingBox();
+        double low = Double.POSITIVE_INFINITY;
+        if (b.minX() > b.maxX()) return low;
+        int ax = facing.getStepX() != 0 ? BELLY_AHEAD : 0, az = facing.getStepZ() != 0 ? BELLY_AHEAD : 0;
+        for (int x = b.minX() - ax; x <= b.maxX() + ax; x++)
+            for (int z = b.minZ() - az; z <= b.maxZ() + az; z++) {
+                Vec3 w = SableCompat.toWorldPos(hull, new Vec3(x + 0.5, b.minY(), z + 0.5));
+                double g = FootProbe.ground(level, w, BELLY_ABOVE, margin + 0.5);
+                if (!Double.isNaN(g)) low = Math.min(low, w.y - g);
+            }
+        return low;
+    }
+
     private double[] terrain(Run r, ServerSubLevel hull, RigidBodyHandle handle, BlockPos pos, Direction facing, V3 up, GaitEngine.Out[] out, boolean running, double dt) {
         int n = r.legs().length;
         if (r.maxStep() <= 0 && !r.stick() && r.assist() <= 0) return new double[n];
@@ -417,6 +440,14 @@ public final class WalkerController {
             ground[i] = swinging[i] ? FootProbe.placement(level, at, reach, reach) : FootProbe.ground(level, at, reach, reach);
         }
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
+        if (r.belly() != null) {
+            bellyAge += dt;
+            if (bellyAge >= BELLY_EVERY) {
+                lifted = r.belly().step(clearance(level, hull, facing, r.belly().margin()), bellyAge);
+                bellyAge = 0;
+            }
+            for (int i = 0; i < n; i++) off[i] -= lifted;
+        }
         if (r.stick())
             for (int i = 0; i < n; i++) r.plants().update(level, i, r.planner().stance(i), contact[i], soles[i], r.force());
         airtime = grounded ? 0 : airtime + dt;
