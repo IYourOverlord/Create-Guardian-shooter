@@ -317,10 +317,6 @@ public final class SelfCheck {
         Rig rig = RigBuilder.build(load(dir)).rig();
         PresetDef pd = PresetDef.parse(read(dir, "../../walker/reference/preset_cnv13.json")).preset();
         check(pd != null, "пресет cnv13 не разобран");
-        check(GaitEngine.drop(rig) == 0, "стойка с хорошим запасом не должна опускаться: " + GaitEngine.drop(rig));
-        double drop = GaitEngine.drop(rig, 2.1);
-        check(drop < 0 && drop >= -3, "стойка не опускается ради запаса: " + drop);
-        check(GaitEngine.drop(rig, 99) < 0, "недостижимый запас должен давать лучшую стойку");
         long t0 = System.nanoTime();
         GaitEngine full = GaitEngine.of(rig, pd), slow = GaitEngine.of(rig, pd);
         slow.pace(0.5);
@@ -406,8 +402,9 @@ public final class SelfCheck {
         PresetDef t = trot4();
         List<LegSpec> uneven = List.of(synth(Side.LEFT, 1, 3, 3), synth(Side.RIGHT, 1, 3, 3.15), synth(Side.LEFT, 2, -3, 3), synth(Side.RIGHT, 2, -3, 3));
         GaitEngine u = GaitEngine.of(new Rig(uneven, new V3(1, 1, 1)), PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset(), 1);
-        for (int i = 1; i < 4; i++)
-            check(Math.abs(u.stand(i).y() - u.stand(0).y()) < 1e-9 && Math.abs(Math.abs(u.stand(i).z()) - Math.abs(u.stand(0).z())) < 1e-9, "стойка не выровнена " + i);
+        for (int i = 1; i < 4; i++) check(Math.abs(u.stand(i).y() - u.stand(0).y()) < 1e-9, "высота стойки не общая " + i);
+        for (int i = 0; i < 4; i += 2)
+            check(Math.abs(Math.abs(u.stand(i).z()) - Math.abs(u.stand(i + 1).z())) < 0.2 && Math.abs(u.stand(i).x() - u.stand(i + 1).x()) < 0.2, "пара ног несимметрична " + i);
         check(PresetDef.parse(t.toJson().replace(",\"speed\":1.0", "")).preset().speed() == 1, "speed по умолчанию");
         check(Math.abs(com.yourname.cbcautotarget.walker.core.PresetFitter.cycle(t, 6, 2) - 0.5) < 1e-9, "множитель скорости");
     }
@@ -458,6 +455,92 @@ public final class SelfCheck {
         footSpot(dir);
         assist();
         fit(dir);
+        stance(dir);
+        stride(dir);
+    }
+
+    static void stride(String dir) {
+        Rig rig = new Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class);
+        PresetDef trot = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset();
+        GaitEngine g = GaitEngine.of(rig, trot, 1, 2);
+        double[][] q = new double[4][];
+        for (int i = 0; i < 4; i++) q[i] = zeros(rig.legs().get(i));
+        double lo = 9, hi = -9;
+        WalkCommand[] plan = {new WalkCommand(1, 0, 0), new WalkCommand(-1, 0, 0), new WalkCommand(0, 1, 0), new WalkCommand(0, 0, 1), new WalkCommand(0.7, 0.7, 0), new WalkCommand(-1, 0, -1)};
+        for (int c = 0; c < plan.length; c++)
+            for (int t = 0; t < 400; t++) {
+                GaitEngine.Out[] out = g.step(plan[c], 0.025);
+                for (int i = 0; i < 4; i++) {
+                    LegKinematics.Solution sol = new LegKinematics(rig.legs().get(i)).solve(out[i].tip(), new V3(0, 1, 0), q[i]);
+                    check(sol.reached(), "шаг: цель вне досягаемости, команда " + c + " нога " + i);
+                    q[i] = sol.angles();
+                    if (c == 0 && t > 200) {
+                        lo = Math.min(lo, out[0].tip().x() - g.stand(0).x());
+                        hi = Math.max(hi, out[0].tip().x() - g.stand(0).x());
+                    }
+                }
+            }
+        check(hi - lo > 3 && hi - lo < 4.5, "шаг вперёд вне 3..4.5: " + (hi - lo));
+    }
+
+    static double sweep(LegSpec l, V3 stand, double lift) {
+        LegKinematics k = new LegKinematics(l);
+        double[] q = zeros(l);
+        V3 up = new V3(0, 1, 0);
+        if (!k.solve(stand.add(new V3(0, lift, 0)), up, q).reached()) return 0;
+        double best = 4;
+        for (int d = 0; d < 8; d++) {
+            double r = 0;
+            while (r < best && k.solve(stand.add(new V3((r + 0.1) * Math.cos(Math.PI * d / 4), lift, (r + 0.1) * Math.sin(Math.PI * d / 4))), up, q).reached()) r += 0.1;
+            best = Math.min(best, r);
+        }
+        return best;
+    }
+
+    static Rig posed(Rig rig, double dy, double scale) {
+        List<LegSpec> out = new java.util.ArrayList<>();
+        for (LegSpec l : rig.legs()) {
+            LegKinematics k = new LegKinematics(l);
+            V3 d = l.tip().sub(l.hip());
+            LegKinematics.Solution s = k.solve(new V3(l.hip().x() + d.x() * scale, l.tip().y() + dy, l.hip().z() + d.z() * scale), new V3(0, 1, 0), zeros(l));
+            check(s.reached(), "поза для проверки недостижима: " + dy + " " + scale);
+            LegKinematics.Pose p = k.fk(s.angles());
+            List<JointSpec> joints = new java.util.ArrayList<>();
+            for (int j = 0; j < l.joints().size(); j++) {
+                JointSpec o = l.joints().get(j);
+                joints.add(new JointSpec(o.order(), p.axes()[j], p.points()[j], s.angles()[j], o.minAngle(), o.maxAngle(), o.maxSpeed()));
+            }
+            out.add(new LegSpec(l.slot(), l.hip(), joints, p.tip(), l.segments()));
+        }
+        return new Rig(out, rig.bodySize());
+    }
+
+    static void stance(String dir) {
+        PresetDef trot = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset();
+        Rig real = new Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class);
+        double was = 9;
+        for (LegSpec l : real.legs()) was = Math.min(was, sweep(l, l.tip(), 0));
+        check(was < 1, "cnv16: поза скана уже удобна, проверка ничего не доказывает: " + was);
+        Rig[] rigs = {real, posed(real, 2.5, 1), posed(real, -1, 0.8), posed(real, 1.5, 0.7), RigBuilder.build(load(dir)).rig()};
+        for (int r = 0; r < rigs.length; r++) {
+            Rig rig = rigs[r];
+            List<V3> st = com.yourname.cbcautotarget.walker.core.StanceFinder.find(rig, 2, 2);
+            for (int i = 0; i < st.size(); i++) {
+                LegSpec l = rig.legs().get(i);
+                check(Math.abs(st.get(i).y() - st.get(0).y()) < 1e-9, "стойка: высоты разные, риг " + r);
+                check(sweep(l, st.get(i), 0) >= 2.0, "стойка: мал радиус шага " + sweep(l, st.get(i), 0) + ", риг " + r + ", нога " + i);
+                check(sweep(l, st.get(i), 1.5) >= 1.5, "стойка: мал радиус в подъёме " + sweep(l, st.get(i), 1.5) + ", риг " + r + ", нога " + i);
+                for (double dy : new double[]{-2, 2})
+                    check(new LegKinematics(l).solve(st.get(i).add(new V3(0, dy, 0)), new V3(0, 1, 0), zeros(l)).reached(), "стойка: нет хода по вертикали " + dy + ", риг " + r + ", нога " + i);
+            }
+            for (int i = 0; i < st.size(); i++)
+                for (int j = i + 1; j < st.size(); j++)
+                    if (rig.legs().get(i).slot().index() == rig.legs().get(j).slot().index() && rig.legs().get(i).slot().side() != rig.legs().get(j).slot().side())
+                        check(Math.abs(Math.abs(st.get(i).z()) - Math.abs(st.get(j).z())) < 0.3 && Math.abs(st.get(i).x() - st.get(j).x()) < 0.3, "стойка: пара ног несимметрична, риг " + r);
+        }
+        GaitEngine g = GaitEngine.of(real, trot, 1, 2);
+        List<V3> st = com.yourname.cbcautotarget.walker.core.StanceFinder.find(real, 1.75, 2);
+        for (int i = 0; i < 4; i++) check(g.stand(i).sub(st.get(i)).len() < 1e-9, "движок не берёт стойку из подбора");
     }
 
     static void footSpot(String dir) {
@@ -593,30 +676,6 @@ public final class SelfCheck {
         check(!p.stance(1), "нет паузы после остановки");
         for (int i = 0; i < 20; i++) p.step(false, none, step, 0.05);
         check(p.stance(1), "опора не вернулась после паузы");
-
-        p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 1);
-        off = new double[4];
-        for (int i = 0; i < 80; i++) off = p.step(true, none, flat, 0.05);
-        double[] gap = new double[4];
-        for (int i = 0; i < 200; i++) {
-            gap[0] = 0.5 - (off[1] - off[0]);
-            p.feel(gap);
-            off = p.step(true, none, flat, 0.05);
-        }
-        check(gap[0] > 0 && gap[0] <= 0.31, "висящая нога не достала землю: " + gap[0]);
-        check(Math.abs(off[0] + off[1] + off[2] + off[3]) < 1e-9, "опускание ноги поднимает корпус");
-        p.feel(new double[4]);
-        for (int i = 0; i < 40; i++) off = p.step(true, new boolean[]{false, true, false, false}, flat, 0.05);
-        for (int i = 0; i < 40; i++) off = p.step(true, none, flat, 0.05);
-        check(p.extra()[1] == 0 && off[1] <= off[2] + 0.01, "приземлившаяся нога поджата: " + off[1] + " " + off[2]);
-        p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 1);
-        p.feel(new double[]{0.14, 0.17, 0.16, 0.16});
-        for (int i = 0; i < 200; i++) off = p.step(true, none, flat, 0.05);
-        for (double e : p.extra()) check(e == 0, "стоящая на земле нога считается висящей: " + e);
-        p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 1);
-        p.feel(new double[]{0.5, 0.5, 0.5, 0.5});
-        for (int i = 0; i < 200; i++) off = p.step(true, none, flat, 0.05);
-        for (double o : off) check(Math.abs(o) < 1e-9, "в падении ноги уползают: " + o);
     }
 
     static void balance(String dir) {

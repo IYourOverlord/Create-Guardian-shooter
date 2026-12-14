@@ -94,7 +94,12 @@ public final class LegKinematics {
     private Solution solve(V3 target, V3 up, double[] current, boolean bend) {
         V3 g = up.unit();
         if (scheme == Scheme.GENERAL) return refine(clamp(current.clone()), target, g);
-        return closed(target, g, current, bend);
+        return closed(target, g, current, bend, true);
+    }
+
+    // ponytail: closed form without polish or joint-limit repair, much cheaper, boundary off by the axis skew (under 1%); general legs still run the full solver
+    public boolean reaches(V3 target, V3 up, double[] current) {
+        return scheme == Scheme.GENERAL ? solve(target, up, current).reached() : closed(target, up.unit(), current, false, false).reached();
     }
 
     public Fit fit(V3 target, double hump, double off, V3 up, V3 normal, double[] current) {
@@ -108,7 +113,7 @@ public final class LegKinematics {
         return null;
     }
 
-    private Solution closed(V3 target, V3 up, double[] current, boolean bend) {
+    private Solution closed(V3 target, V3 up, double[] current, boolean bend, boolean polish) {
         int first = scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
         V3 axis = joints.get(first).axis();
         V3 p1 = joints.get(first).point(), p2 = joints.get(first + 1).point();
@@ -171,6 +176,7 @@ public final class LegKinematics {
                 bestReached = yawOk && Math.abs(cos) <= 1 + 1e-9;
             }
         }
+        if (!polish) return new Solution(best, bestAllowed && bestReached);
         if (!bestAllowed) return refine(clamp(best), target, up);
         return bestReached ? refine(best, target, up) : new Solution(best, false);
     }

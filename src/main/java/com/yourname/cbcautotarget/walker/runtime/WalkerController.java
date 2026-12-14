@@ -255,7 +255,8 @@ public final class WalkerController {
             return;
         }
         try {
-            GaitEngine engine = GaitEngine.of(rig, preset, CBCAutoTargetConfig.WALKER_SPEED.get());
+            double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
+            GaitEngine engine = GaitEngine.of(rig, preset, CBCAutoTargetConfig.WALKER_SPEED.get(), maxStep);
             Leg[] legs = new Leg[rig.legs().size()];
             for (int i = 0; i < legs.length; i++) {
                 LegSpec spec = rig.legs().get(i);
@@ -276,7 +277,6 @@ public final class WalkerController {
             fault = null;
             LOG.info("[walker] {}", engine.info());
             if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[walker] rig {}", new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(rig));
-            double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();
             double force = SableCompat.structureMass(level, pos) * DimensionPhysicsData.getGravity(level).length() * CBCAutoTargetConfig.WALKER_STICK_FORCE.get();
             LOG.info("[walker] stick={} rigid={} force={}", stick, CBCAutoTargetConfig.WALKER_STICK_RIGID.get(), force);
