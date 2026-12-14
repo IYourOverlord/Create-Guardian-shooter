@@ -65,6 +65,9 @@ public final class WalkerController {
     private static final double NORMAL_RATE = 6;
     private static final double CLEAR_MARGIN = 0.3;
     private static final double CLEAR_UNTIL = 0.75;
+    private static final double STEP_UP = 0.25;
+    private static final double LIFT_OK = 0.1;
+    private static final double STALL_TIMEOUT = 1.5;
     private static final double BELLY_EVERY = 0.1;
     private static final int BELLY_AHEAD = 1;
     private static final double BELLY_ABOVE = 1.5;
@@ -105,7 +108,7 @@ public final class WalkerController {
     private volatile String fault;
     private double[] offsets = new double[0];
     private double airtime = AIR_GRACE;
-    private double age, pace = 1, bellyAge;
+    private double age, pace = 1, bellyAge, stallAge;
     private volatile double assisted, lifted;
 
     public WalkerStatus status() {
@@ -117,6 +120,7 @@ public final class WalkerController {
         if (r != null) r.plants().releaseAll();
         run = null;
         airtime = AIR_GRACE;
+        stallAge = 0;
         assisted = 0;
         lifted = 0;
         fault = null;
@@ -167,10 +171,10 @@ public final class WalkerController {
             ik.append(l.ik);
             spot.append(l.spot);
         }
-        LOG.info("[walker] {} terrain off={} planted={} ik={} spot={} assist={} lift={} slope={}/{} lag={} pace={} shift={}/{} support={} hold={}", pos, Arrays.toString(offsets), planted(r), ik, spot, assisted, lifted,
+        LOG.info("[walker] {} terrain off={} planted={} ik={} spot={} assist={} lift={} slope={}/{} lag={} pace={} shift={}/{} support={} hold={} stall={}", pos, Arrays.toString(offsets), planted(r), ik, spot, assisted, lifted,
                 r.planner().slopeX(), r.planner().slopeZ(),
                 Arrays.stream(r.legs()).map(l -> String.format(java.util.Locale.ROOT, "%.2f", l.lag)).toList(), pace,
-                r.engine().shift().x(), r.engine().shift().z(), r.engine().support(), r.engine().hold());
+                r.engine().shift().x(), r.engine().shift().z(), r.engine().support(), r.engine().hold(), String.format(java.util.Locale.ROOT, "%.2f", stallAge));
     }
 
     private void logGround(ServerLevel level, BlockPos pos, Direction facing) {
@@ -419,7 +423,7 @@ public final class WalkerController {
                 double g = FootProbe.ground(level, from.add(end.subtract(from).scale(t)), reach, reach);
                 if (!Double.isNaN(g)) top = Math.max(top, g);
             }
-            if (top > p.height() + 0.1) clear[i] = top + CLEAR_MARGIN;
+            if (top > p.height() + 0.1 || top > from.y + STEP_UP) clear[i] = top + CLEAR_MARGIN;
         }
         return p.height();
     }
@@ -487,6 +491,12 @@ public final class WalkerController {
             Vec3 at = swinging[i] ? FootProbe.toWorld(hull, pos, facing, out[i].land()) : soles[i].world();
             ground[i] = swinging[i] ? FootProbe.placement(level, at, reach, reach) : FootProbe.ground(level, at, reach, reach);
         }
+        boolean blocked = false;
+        for (int i = 0; i < n; i++)
+            blocked |= swinging[i] && soles[i] != null && !Double.isNaN(clear[i]) && soles[i].world().y < clear[i] - CLEAR_MARGIN + LIFT_OK;
+        stallAge = blocked ? stallAge + dt : 0;
+        if (blocked && stallAge >= STALL_TIMEOUT && stallAge - dt < STALL_TIMEOUT) LOG.info("[walker] {} нога не поднялась над препятствием за {} с, шаг продолжен", pos, STALL_TIMEOUT);
+        r.engine().freeze(blocked && stallAge < STALL_TIMEOUT);
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.belly() != null) {
             bellyAge += dt;

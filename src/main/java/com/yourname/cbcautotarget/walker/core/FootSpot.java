@@ -5,6 +5,9 @@ public final class FootSpot {
     public static final double FLAT = 0.2;
     private static final double SHIFT_COST = 0.3;
     private static final double MAX_SLOPE = 0.6;
+    private static final double LEVEL = 0.15;
+    private static final double HIGH_GAIN = 2;
+    private static final double HIGH_CAP = 0.5;
 
     public record Pick(int index, double height, double sx, double sz, double rough) {}
 
@@ -18,6 +21,10 @@ public final class FootSpot {
         return i == 0 ? 0 : r * Math.sin(Math.PI * (i - 1) / 4);
     }
 
+    private static boolean level(Pick p) {
+        return p.rough() <= FLAT && Math.hypot(p.sx(), p.sz()) <= LEVEL;
+    }
+
     // ponytail: plane fit with the slope clamped to about 31 degrees, so a ledge reads as rough instead of as a steep slope; upgrade path is more rays at two radii
     public static Pick choose(double[] h, double r) {
         return choose(h, r, c -> true);
@@ -27,6 +34,8 @@ public final class FootSpot {
         Pick centre = null;
         Pick best = new Pick(0, Double.NaN, 0, 0, Double.NaN);
         double bestScore = Double.POSITIVE_INFINITY;
+        Pick[] picks = new Pick[RAYS];
+        double low = Double.POSITIVE_INFINITY;
         for (int c = 0; c < RAYS; c++) {
             int[] sole = c == 0 ? new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8}
                     : Double.isNaN(h[0]) ? new int[]{c, c % 8 + 1, (c + 6) % 8 + 1}
@@ -65,9 +74,15 @@ public final class FootSpot {
                 rough = Math.max(rough, Math.abs(res));
                 top = Math.max(top, res);
             }
-            double score = rough + (c == 0 ? 0 : SHIFT_COST);
             Pick pick = new Pick(c, mh + sx * (dx(c, r) - mx) + sz * (dz(c, r) - mz) + top, sx, sz, rough);
+            picks[c] = pick;
             if (c == 0) centre = pick;
+            if (level(pick)) low = Math.min(low, pick.height());
+        }
+        for (int c = 0; c < RAYS; c++) {
+            Pick pick = picks[c];
+            if (pick == null) continue;
+            double score = pick.rough() + (c == 0 ? 0 : SHIFT_COST) - (level(pick) ? HIGH_GAIN * Math.min(HIGH_CAP, pick.height() - low) : 0);
             if (score < bestScore && allowed.test(c)) {
                 bestScore = score;
                 best = pick;

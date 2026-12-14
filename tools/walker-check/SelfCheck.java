@@ -331,6 +331,14 @@ public final class SelfCheck {
         }
         double fullRun = (a[0].phase() - fullFrom + 1) % 1, slowRun = (b[0].phase() - slowFrom + 1) % 1;
         check(fullRun > 0 && Math.abs(slowRun - fullRun * 0.5) < fullRun * 0.15, "темп не замедляет фазу: " + slowRun + " / " + fullRun);
+        GaitEngine fz = GaitEngine.of(rig, pd);
+        for (int i = 0; i < 40; i++) fz.step(go, 0.01);
+        fz.freeze(true);
+        double held = fz.step(go, 0.01)[0].phase();
+        for (int i = 0; i < 20; i++) check(fz.step(go, 0.01)[0].phase() == held, "заморозка не держит фазу");
+        fz.freeze(false);
+        for (int i = 0; i < 5; i++) fz.step(go, 0.01);
+        check(fz.step(go, 0.01)[0].phase() != held, "фаза не идёт после заморозки");
         GaitEngine w = GaitEngine.of(rig, pd);
         System.out.println("gait build ms " + (System.nanoTime() - t0) / 1e6 + " " + w.info());
         double dt = 0.025;
@@ -558,6 +566,12 @@ public final class SelfCheck {
         h[0] = Double.NaN;
         p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
         check(p.index() > 0 && p.height() == 0, "яма в центре не обойдена");
+        h = new double[9];
+        h[0] = Double.NaN;
+        for (int k = 6; k <= 8; k++) h[k] = 0.4;
+        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+        check(p.index() == 7 && Math.abs(p.height() - 0.4) < 1e-9, "из двух ровных площадок выбрана не верхняя: " + p);
+        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5, c -> c != 7).height() == 0, "недостижимая верхняя площадка выбрана");
         java.util.Arrays.fill(h, Double.NaN);
         p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
         check(p.index() == 0 && Double.isNaN(p.height()), "земли нет нигде");

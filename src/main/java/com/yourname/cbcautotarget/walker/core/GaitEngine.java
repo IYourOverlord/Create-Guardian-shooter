@@ -65,6 +65,7 @@ public final class GaitEngine {
     private double drop, margin, dt;
     private boolean running;
     private double pace = 1;
+    private boolean frozen;
     private double phase;
     private double shiftMax, tolerance, timeout, waited, live = Double.NaN;
     private V3 com, gravity = UP, shift = ZERO;
@@ -192,6 +193,10 @@ public final class GaitEngine {
 
     public V3 stand(int i) {
         return legs[i].stand();
+    }
+
+    public void freeze(boolean f) {
+        frozen = f;
     }
 
     public void pace(double k) {
@@ -333,7 +338,7 @@ public final class GaitEngine {
     }
 
     private double advance() {
-        double a = pace * dt / c.cycle(), gap = gap();
+        double a = frozen ? 0 : pace * dt / c.cycle(), gap = gap();
         hold = '0';
         if (timeout <= 0 || a < gap) return a;
         char why = blocker(gap);
