@@ -31,17 +31,17 @@ public final class PlantManager {
     }
 
     // ponytail: overload is detected as anchor slip of a force-capped spring instead of reading joint impulses; a rigid plant has no overload release at all
-    public void update(ServerLevel level, int i, boolean stance, boolean contact, FootProbe.Sole sole, double maxForce) {
+    public void update(ServerLevel level, int i, boolean stance, boolean contact, boolean safe, FootProbe.Sole sole, double maxForce) {
         touching[i] = contact;
         Plant p = plants[i];
         if (p != null) {
             boolean alive = p.handle().isValid() && !p.sole().body().isRemoved()
                     && p.sole().body().getMassTracker() != null && p.sole().body().getMassTracker().getMass() > 0;
-            if (alive && stance && (rigid || SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP)) return;
+            if (alive && stance && (rigid ? safe : SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP)) return;
             release(i);
             return;
         }
-        if (failed || !stance || !contact || sole == null) return;
+        if (failed || !stance || !contact || sole == null || (rigid && !safe)) return;
         try {
             Vec3 w = sole.world(), l = sole.plot();
             Quaterniond q = new Quaterniond();

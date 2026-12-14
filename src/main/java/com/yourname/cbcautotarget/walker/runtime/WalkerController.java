@@ -496,8 +496,12 @@ public final class WalkerController {
             }
             for (int i = 0; i < n; i++) off[i] -= lifted;
         }
-        if (r.stick())
-            for (int i = 0; i < n; i++) r.plants().update(level, i, r.planner().stance(i), contact[i], soles[i], r.force());
+        if (r.stick()) {
+            int firm = 0;
+            for (int i = 0; i < n; i++) if (r.planner().stance(i) && contact[i]) firm++;
+            boolean safe = firm >= 3 && !(r.engine().support() < 0);
+            for (int i = 0; i < n; i++) r.plants().update(level, i, r.planner().stance(i), contact[i], safe, soles[i], r.force());
+        }
         airtime = grounded ? 0 : airtime + dt;
         assisted = 0;
         if (r.assist() > 0 && airtime < AIR_GRACE && handle.isValid()) {
