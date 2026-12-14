@@ -3,6 +3,7 @@ package com.yourname.cbcautotarget.walker.preset;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.mojang.logging.LogUtils;
+import com.yourname.cbcautotarget.walker.core.FreeGait;
 import com.yourname.cbcautotarget.walker.core.PresetFitter;
 import com.yourname.cbcautotarget.walker.model.PresetDef;
 import java.util.HashMap;
@@ -42,6 +43,7 @@ public final class Presets extends SimpleJsonResourceReloadListener {
     }
 
     public static PresetDef pick(int legs, String wanted) {
+        if (FreeGait.NAME.equals(wanted) && legs >= FreeGait.MIN_LEGS) return all.get("quad_crawl");
         PresetDef p = all.get(wanted);
         return p != null && p.legCount() == legs ? p : all.get(PresetFitter.defaultName(legs));
     }

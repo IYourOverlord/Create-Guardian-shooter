@@ -7,7 +7,7 @@ import com.yourname.cbcautotarget.walker.model.WalkCommand;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class GaitEngine {
+public class GaitEngine {
     public record Axis(double max, double up, double down) {}
 
     public record Config(double cycle, double swing, double lift, double liftFull, double stepLimit, Axis fwd, Axis side, Axis turn) {}
@@ -44,33 +44,33 @@ public final class GaitEngine {
     private static final double LIFT_FULL_RATIO = 2.0 / 3;
     private static final double ACTIVE_LIFT_DIV = 1.4;
     private static final double LIFT_WANT = 1.75;
-    private static final double SHIFT_RATE = 2;
+    static final double SHIFT_RATE = 2;
     // ponytail: fixed inset for the weight shift; upgrade path is a config value
-    private static final double INSET = 0.4;
+    static final double INSET = 0.4;
     private static final double EDGE = 1e-6;
-    private static final V3 ZERO = new V3(0, 0, 0);
+    static final V3 ZERO = new V3(0, 0, 0);
 
-    private static final class State {
+    static final class State {
         boolean started;
         double prev, ulx, ulz, f0x, f0z, v0x, v0z, px, pz, lift, sx, sz;
     }
 
-    private final Config c;
-    private final Leg[] legs;
-    private final State[] st;
-    private final double[] tanX, tanZ, ux, uz, aimX, aimZ;
+    final Config c;
+    final Leg[] legs;
+    final State[] st;
+    final double[] tanX, tanZ, ux, uz, aimX, aimZ;
     private final Axis[] axes;
-    private final double[] sign = new double[3], lang = new double[3];
-    private final double stanceSec, swingSec;
-    private double drop, margin, dt;
-    private boolean running;
-    private double pace = 1;
-    private boolean frozen;
+    final double[] sign = new double[3], lang = new double[3];
+    final double stanceSec, swingSec;
+    double drop, margin, dt;
+    boolean running;
+    double pace = 1;
+    boolean frozen;
     private double phase;
-    private double shiftMax, tolerance, timeout, waited, live = Double.NaN;
-    private V3 com, gravity = UP, shift = ZERO;
-    private boolean[] grounded;
-    private char hold = '0', expired = '0';
+    double shiftMax, tolerance, timeout, waited, live = Double.NaN;
+    V3 com, gravity = UP, shift = ZERO;
+    boolean[] grounded;
+    char hold = '0', expired = '0';
 
     public GaitEngine(Config config, List<Leg> legList) {
         c = config;
@@ -304,14 +304,14 @@ public final class GaitEngine {
         return on.toArray(new V3[0]);
     }
 
-    private V3 weight(V3[] on) {
+    V3 weight(V3[] on) {
         if (com == null || on.length < 3 || gravity.y() < 0.5) return null;
         double y = 0;
         for (V3 f : on) y += f.y() / on.length;
         return com.sub(gravity.mul((com.y() - y) / gravity.y()));
     }
 
-    private void slide(V3 goal) {
+    void slide(V3 goal) {
         V3 d = goal.sub(shift);
         double len = d.len(), max = SHIFT_RATE * dt;
         shift = len > max ? shift.add(d.mul(max / len)) : goal;
@@ -352,7 +352,7 @@ public final class GaitEngine {
         return a;
     }
 
-    private void motion(int a, double want, double dt) {
+    void motion(int a, double want, double dt) {
         Axis ax = axes[a];
         double target = Math.abs(want) * ax.max(), sgn = Math.signum(want);
         if (want != 0 && (sign[a] == 0 || sign[a] == sgn)) {
@@ -367,7 +367,7 @@ public final class GaitEngine {
         }
     }
 
-    private void stride() {
+    void stride() {
         double fl = sign[0] * lang[0], sr = sign[1] * lang[1], rl = sign[2] * lang[2], worst = 0;
         for (int i = 0; i < legs.length; i++) {
             ux[i] = -fl + rl * tanX[i];
@@ -419,14 +419,7 @@ public final class GaitEngine {
         ex += k * s.sx;
         ez += k * s.sz;
         if (p < c.swing()) {
-            double q = p / c.swing(), q2 = q * q, q3 = q2 * q, q4 = q3 * q, q5 = q4 * q;
-            double hp0 = 1 - 10 * q3 + 15 * q4 - 6 * q5, hv0 = q - 6 * q3 + 8 * q4 - 3 * q5;
-            double hv1 = -4 * q3 + 7 * q4 - 3 * q5, hp1 = 10 * q3 - 15 * q4 + 6 * q5;
-            double v1x = s.ulx / stanceSec, v1z = s.ulz / stanceSec;
-            s.px = s.f0x * hp0 + s.v0x * swingSec * hv0 + v1x * swingSec * hv1 + tx * hp1;
-            s.pz = s.f0z * hp0 + s.v0z * swingSec * hv0 + v1z * swingSec * hv1 + tz * hp1;
-            double len = Math.hypot(tx - s.f0x, tz - s.f0z), sn = Math.sin(Math.PI * q);
-            s.lift = h * clip(len / c.liftFull(), 0, 1) * sn * Math.sqrt(sn);
+            swing(s, p / c.swing(), tx, tz, h);
         } else {
             double q = (p - c.swing()) / (1 - c.swing());
             s.px = tx + (ex - tx) * q;
@@ -435,13 +428,24 @@ public final class GaitEngine {
         }
     }
 
-    private void slew(State s, int i) {
+    void swing(State s, double q, double tx, double tz, double h) {
+        double q2 = q * q, q3 = q2 * q, q4 = q3 * q, q5 = q4 * q;
+        double hp0 = 1 - 10 * q3 + 15 * q4 - 6 * q5, hv0 = q - 6 * q3 + 8 * q4 - 3 * q5;
+        double hv1 = -4 * q3 + 7 * q4 - 3 * q5, hp1 = 10 * q3 - 15 * q4 + 6 * q5;
+        double v1x = s.ulx / stanceSec, v1z = s.ulz / stanceSec;
+        s.px = s.f0x * hp0 + s.v0x * swingSec * hv0 + v1x * swingSec * hv1 + tx * hp1;
+        s.pz = s.f0z * hp0 + s.v0z * swingSec * hv0 + v1z * swingSec * hv1 + tz * hp1;
+        double len = Math.hypot(tx - s.f0x, tz - s.f0z), sn = Math.sin(Math.PI * q);
+        s.lift = h * clip(len / c.liftFull(), 0, 1) * sn * Math.sqrt(sn);
+    }
+
+    void slew(State s, int i) {
         double dx = aimX[i] - s.sx, dz = aimZ[i] - s.sz, d = Math.hypot(dx, dz), m = SHIFT_RATE * dt, k = d > m ? m / d : 1;
         s.sx += dx * k;
         s.sz += dz * k;
     }
 
-    private static double room(double ex, double ez, double sx, double sz, double r) {
+    static double room(double ex, double ez, double sx, double sz, double r) {
         double ss = sx * sx + sz * sz, ee = ex * ex + ez * ez, b = ex * sx + ez * sz;
         if (ss < 1e-12) return 1;
         return ee >= r * r ? 0 : Math.min(1, (-b + Math.sqrt(b * b + ss * (r * r - ee))) / ss);
@@ -456,7 +460,7 @@ public final class GaitEngine {
         for (int i = 0; i < st.length; i++) st[i] = new State();
     }
 
-    private static double clip(double v) {
+    static double clip(double v) {
         return Double.isNaN(v) ? 0 : clip(v, -1, 1);
     }
 

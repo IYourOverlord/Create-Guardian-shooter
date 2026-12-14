@@ -460,6 +460,7 @@ public final class SelfCheck {
         belly();
         slope();
         balance(dir);
+        free(dir);
         footSpot(dir);
         assist();
         fit(dir);
@@ -651,16 +652,23 @@ public final class SelfCheck {
     static void slope() {
         double[] x = {5, -5, 5, -5}, z = {-5, -5, 5, 5};
         double g = Math.tan(Math.toRadians(20));
-        double[] ground = new double[4];
-        for (int i = 0; i < 4; i++) ground[i] = 64 + g * x[i];
-        for (double limit : new double[]{0, g}) {
-            com.yourname.cbcautotarget.walker.core.StancePlanner p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 3);
+        double[][] cases = {{3, g, 0, 0}, {1, g, g - 0.15, 0}, {1, 0, 0, 0}, {3, g, 0, 0.08}, {1, g, g - 0.15, -0.08}};
+        for (double[] c : cases) {
+            double maxStep = c[0], limit = c[1], want = c[2], bias = c[3];
+            double[] ground = new double[4];
+            for (int i = 0; i < 4; i++) ground[i] = 64 + g * x[i];
+            com.yourname.cbcautotarget.walker.core.StancePlanner p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, maxStep);
             p.follow(x, z, limit);
-            double[] off = null;
-            for (int i = 0; i < 200; i++) off = p.step(false, new boolean[4], ground, 0.05);
-            double want = limit == 0 ? 5 * Math.tan(Math.toRadians(20)) : 0;
-            check(Math.abs(off[0] - want) < 1e-6 && Math.abs(off[1] + want) < 1e-6, "корпус по склону: " + off[0]);
-            check(Math.abs(p.slopeX() - limit) < 1e-6 && Math.abs(p.slopeZ()) < 1e-6, "уклон: " + p.slopeX());
+            double[] off = new double[4];
+            double tilt = 0;
+            for (int t = 0; t < 1200; t++) {
+                tilt = g - (off[0] + off[2] - off[1] - off[3]) / 20 + bias;
+                p.level(tilt - p.slopeX(), 0, 0.05);
+                off = p.step(false, new boolean[4], ground, 0.05);
+            }
+            check(Math.abs(p.slopeX() - want) < 1e-6, "цель наклона: " + p.slopeX() + " вместо " + want);
+            double reach = (off[0] - off[1]) / 2;
+            check(Math.abs(tilt - want) < 0.005 || Math.abs(reach - maxStep) < 1e-6 || limit == 0, "корпус не выровнялся: " + tilt + " вместо " + want);
         }
         V3 up = new V3(0, 1, 0), goal = new V3(-g, 1, 0).unit(), still = new V3(0, 0, 0);
         V3 push = com.yourname.cbcautotarget.walker.core.HullAssist.spin(up, goal, still, 100, 0.05);
@@ -756,5 +764,74 @@ public final class SelfCheck {
         for (int i = 0; i < 100; i++) check(Math.abs(b.step(1, 0.05) - held) < 1e-9, "подъём дрожит при зазоре == запасу");
         for (int i = 0; i < 100; i++) lift = b.step(Double.POSITIVE_INFINITY, 0.05);
         check(lift == 0, "подъём не опустился после лестницы: " + lift);
+    }
+
+    static void free(String dir) {
+        PresetDef crawl = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_crawl.json")).preset();
+        List<Rig> rigs = new java.util.ArrayList<>();
+        for (int n : new int[]{4, 5, 6, 8}) {
+            List<LegSpec> legs = new java.util.ArrayList<>();
+            int rows = (n + 1) / 2;
+            for (int i = 0; i < n; i++) legs.add(synth(i % 2 == 0 ? Side.LEFT : Side.RIGHT, i / 2 + 1, ((rows - 1) / 2.0 - i / 2) * 6, 3));
+            rigs.add(new Rig(legs, new V3(1, 1, 1)));
+        }
+        rigs.add(new com.google.gson.Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class));
+        for (Rig rig : rigs) {
+            int n = rig.legs().size();
+            com.yourname.cbcautotarget.walker.core.FreeGait g = com.yourname.cbcautotarget.walker.core.FreeGait.of(rig, crawl, 1, 1);
+            g.balance(2, 0.1, 1.5);
+            V3 com = new V3(0, 3, 0);
+            for (int i = 0; i < n; i++) com = com.add(g.stand(i).mul(1.0 / n));
+            double[][] q = new double[n][];
+            for (int i = 0; i < n; i++) q[i] = zeros(rig.legs().get(i));
+            boolean[] ground = new boolean[n];
+            java.util.Arrays.fill(ground, true);
+            GaitEngine.Out[] last = null;
+            V3 lean = new V3(0, 0, 0);
+            WalkCommand[] plan = {new WalkCommand(1, 0, 0), new WalkCommand(0, 0, 1), new WalkCommand(-1, 0, 0), WalkCommand.ZERO};
+            int[] lifts = new int[n];
+            int most = 0;
+            for (WalkCommand c : plan) {
+                double travel = 0;
+                for (int t = 0; t < 800; t++) {
+                    g.sense(com, new V3(0, 1, 0), ground);
+                    GaitEngine.Out[] out = g.step(c, 0.025);
+                    int air = 0, planted = -1;
+                    for (int i = 0; i < n; i++) {
+                        if (out[i].swing()) air++;
+                        if (out[i].swing() && last != null && !last[i].swing()) {
+                            lifts[i]++;
+                            check(g.support() >= 0.1 - 1e-6, "free: отрыв без запаса " + n + " " + g.support());
+                        }
+                        if (last != null && !out[i].swing() && !last[i].swing()) planted = i;
+                        LegKinematics.Fit f = new LegKinematics(rig.legs().get(i)).fit(out[i].tip(), 0, 0, new V3(0, 1, 0), new V3(0, 1, 0), q[i]);
+                        check(f != null, "free: цель вне досягаемости " + n);
+                        q[i] = f.solution().angles();
+                        check(last == null || out[i].tip().sub(last[i].tip()).len() < 1.5, "free: скачок " + n);
+                    }
+                    if (planted >= 0) travel -= out[planted].tip().x() - last[planted].tip().x() + g.shift().x() - lean.x();
+                    check(n - air >= 3, "free: опор меньше трёх " + n);
+                    check(air == 0 || g.support() > 0, "free: центр масс вне опор " + n + " " + g.support());
+                    most = Math.max(most, air);
+                    last = out;
+                    lean = g.shift();
+                }
+                if (c.vx() != 0) check(travel * c.vx() > 5, "free: корпус не идёт " + n + " " + travel);
+            }
+            for (int i = 0; i < n; i++) {
+                check(lifts[i] >= 3, "free: нога не шагает " + n + " " + i);
+                check(!last[i].swing() && last[i].tip().sub(g.stand(i)).len() < 0.5, "free: не вернулась в стойку " + n + " " + i);
+            }
+            check(n < 6 || most >= n / 2 - 1 && most <= n / 2, "free: одновременных переносов " + n + " " + most);
+            java.util.Arrays.fill(ground, false);
+            int expired = 0;
+            for (int t = 0; t < 400; t++) {
+                g.sense(com, new V3(0, 1, 0), ground);
+                g.step(new WalkCommand(1, 0, 0), 0.025);
+                if (g.expired() == 'c') expired++;
+            }
+            check(expired > 0, "free: без контакта не отпускает по таймауту " + n);
+            System.out.println("free: ног " + n + ", одновременно в воздухе до " + most);
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.yourname.cbcautotarget.walker.terrain;
 
 import com.yourname.cbcautotarget.compat.SableCompat;
+import com.yourname.cbcautotarget.walker.core.Lowest;
 import com.yourname.cbcautotarget.walker.core.V3;
 import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -20,6 +21,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 public final class FootProbe {
     public record Sole(ServerSubLevel body, Vec3 plot, Vec3 world) {}
 
+    private static final double TIE = 0.05;
+
     private FootProbe() {}
 
     public static Vec3 toWorld(ServerSubLevel hull, BlockPos soulPos, Direction facing, V3 p) {
@@ -27,17 +30,27 @@ public final class FootProbe {
         return SableCompat.toWorldPos(hull, soulPos.getCenter().add(p.x() * fx - p.z() * fz, p.y(), p.x() * fz + p.z() * fx));
     }
 
-    // ponytail: centre of the lowest face of one foot block; upgrade path is several probes over the convex hull of a multi-block sole
+    // ponytail: centre of the lowest corners of one foot block (a face when level, an edge or corner when the sole is tilted); upgrade path is several probes over the convex hull of a multi-block sole
     public static Sole sole(ServerLevel level, BlockPos foot) {
         ServerSubLevel body = SableCompat.getSubLevelForBlock(level, foot);
         if (body == null) return null;
-        Sole low = null;
-        for (Direction d : Direction.values()) {
-            Vec3 plot = foot.getCenter().add(d.getStepX() * 0.5, d.getStepY() * 0.5, d.getStepZ() * 0.5);
-            Vec3 world = SableCompat.toWorldPos(body, plot);
-            if (low == null || world.y < low.world().y) low = new Sole(body, plot, world);
+        Vec3[] plot = new Vec3[8], world = new Vec3[8];
+        double[] y = new double[8];
+        for (int k = 0; k < 8; k++) {
+            plot[k] = foot.getCenter().add((k & 1) - 0.5, ((k >> 1) & 1) - 0.5, ((k >> 2) & 1) - 0.5);
+            world[k] = SableCompat.toWorldPos(body, plot[k]);
+            y[k] = world[k].y;
         }
-        return low;
+        boolean[] low = Lowest.within(y, TIE);
+        Vec3 p = Vec3.ZERO, w = Vec3.ZERO;
+        int n = 0;
+        for (int k = 0; k < 8; k++)
+            if (low[k]) {
+                p = p.add(plot[k]);
+                w = w.add(world[k]);
+                n++;
+            }
+        return new Sole(body, p.scale(1.0 / n), w.scale(1.0 / n));
     }
 
     public static double placement(ServerLevel level, Vec3 at, double above, double below) {

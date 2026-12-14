@@ -6,6 +6,7 @@ import com.yourname.cbcautotarget.CBCAutoTargetConfig;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.BellyLift;
 import com.yourname.cbcautotarget.walker.core.FootSpot;
+import com.yourname.cbcautotarget.walker.core.FreeGait;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.HullAssist;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
@@ -61,6 +62,9 @@ public final class WalkerController {
     private static final double AIR_GRACE = 0.5;
     private static final double LAG_WARMUP = 2.5;
     private static final double LAG_PACE = 0.3;
+    private static final double TILT_SLOW = 8;
+    private static final double TILT_STOP = 18;
+    private static final double LEVEL_MIN_UP = 0.7;
     private static final double FOOT_GAP = 0.6;
     private static final double NORMAL_RATE = 6;
     private static final double CLEAR_MARGIN = 0.3;
@@ -260,7 +264,9 @@ public final class WalkerController {
         }
         try {
             double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
-            GaitEngine engine = GaitEngine.of(rig, preset, CBCAutoTargetConfig.WALKER_SPEED.get(), maxStep);
+            double speed = CBCAutoTargetConfig.WALKER_SPEED.get();
+            GaitEngine engine = FreeGait.NAME.equals(CBCAutoTargetConfig.WALKER_PRESET.get()) && rig.legs().size() >= FreeGait.MIN_LEGS
+                    ? FreeGait.of(rig, preset, speed, maxStep) : GaitEngine.of(rig, preset, speed, maxStep);
             Leg[] legs = new Leg[rig.legs().size()];
             for (int i = 0; i < legs.length; i++) {
                 LegSpec spec = rig.legs().get(i);
@@ -360,6 +366,10 @@ public final class WalkerController {
             worst = Math.max(worst, l.lag);
         }
         pace = age > LAG_WARMUP && limit > 0 && worst > limit ? LAG_PACE : 1;
+        boolean airborne = false;
+        for (int i = 0; i < r.legs().length; i++) airborne |= r.planner().swinging(i);
+        double error = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, up.dot(new V3(r.planner().slopeX(), 1, r.planner().slopeZ()).unit())))));
+        if (!airborne && r.maxStep() > 0) pace = Math.min(pace, Math.max(LAG_PACE, Math.min(1, (TILT_STOP - error) / (TILT_STOP - TILT_SLOW))));
         r.engine().pace(pace);
         boolean[] grounded = new boolean[r.legs().length];
         for (int i = 0; i < grounded.length; i++) grounded[i] = r.legs()[i].grounded;
@@ -497,6 +507,8 @@ public final class WalkerController {
         stallAge = blocked ? stallAge + dt : 0;
         if (blocked && stallAge >= STALL_TIMEOUT && stallAge - dt < STALL_TIMEOUT) LOG.info("[walker] {} нога не поднялась над препятствием за {} с, шаг продолжен", pos, STALL_TIMEOUT);
         r.engine().freeze(blocked && stallAge < STALL_TIMEOUT);
+        if (airtime < AIR_GRACE && up.y() > LEVEL_MIN_UP)
+            r.planner().level(up.x() / up.y() - r.planner().slopeX(), up.z() / up.y() - r.planner().slopeZ(), dt);
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.belly() != null) {
             bellyAge += dt;

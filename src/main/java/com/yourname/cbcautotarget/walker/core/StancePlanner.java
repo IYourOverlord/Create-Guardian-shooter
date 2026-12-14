@@ -9,6 +9,10 @@ public final class StancePlanner {
     private static final double SETTLE = 0.5;
     private static final double START_SETTLE = 3;
     private static final double PLANE_RATE = 0.5;
+    private static final double LEVEL_GAIN = 0.5;
+    private static final double LEVEL_CAP = 0.35;
+    // ponytail: a fixed share of 2*maxStep counts as what the legs can level out; upgrade path is the real per-leg reach
+    private static final double ABSORB = 0.75;
 
     private final double maxStep;
     private final double[] held, next, off;
@@ -16,7 +20,7 @@ public final class StancePlanner {
     private boolean wasRunning;
     private double settle = START_SETTLE;
     private double[] x, z;
-    private double maxSlope, sx, sz;
+    private double maxSlope, sx, sz, cx, cz;
 
     public StancePlanner(int legs, double maxStep) {
         this.maxStep = maxStep;
@@ -32,6 +36,11 @@ public final class StancePlanner {
         this.x = x;
         this.z = z;
         this.maxSlope = maxSlope;
+    }
+
+    public void level(double ex, double ez, double dt) {
+        cx = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cx + LEVEL_GAIN * ex * dt));
+        cz = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cz + LEVEL_GAIN * ez * dt));
     }
 
     public double slopeX() {
@@ -86,7 +95,8 @@ public final class StancePlanner {
         for (int i = 0; i < off.length; i++) {
             double h = swing[i] ? (Double.isNaN(clear[i]) ? next[i] : Double.isNaN(next[i]) ? clear[i] : Math.max(next[i], clear[i])) : held[i];
             double rise = h - mean - (x == null ? 0 : sx * (x[i] - mx) + sz * (z[i] - mz));
-            double goal = Double.isNaN(rise) ? 0 : Math.max(-maxStep, Math.min(maxStep, rise));
+            double fix = x == null ? 0 : cx * (x[i] - mx) + cz * (z[i] - mz);
+            double goal = Math.max(-maxStep, Math.min(maxStep, (Double.isNaN(rise) ? 0 : rise) + fix));
             double up = swing[i] ? UP_RATE : STANCE_RATE, down = swing[i] ? DOWN_RATE : STANCE_RATE;
             off[i] += Math.max(-down * dt, Math.min(up * dt, goal - off[i]));
             out[i] = off[i];
@@ -116,7 +126,14 @@ public final class StancePlanner {
         double det = xx * zz - xz * xz;
         if (det < 1e-9) return;
         double gx = (xh * zz - zh * xz) / det, gz = (zh * xx - xh * xz) / det;
-        double k = Math.min(1, maxSlope / Math.max(Math.hypot(gx, gz), 1e-9));
+        double g = Math.hypot(gx, gz), low = Double.MAX_VALUE, high = -Double.MAX_VALUE;
+        for (int i = 0; i < off.length; i++) {
+            double at = (x[i] * gx + z[i] * gz) / Math.max(g, 1e-9);
+            low = Math.min(low, at);
+            high = Math.max(high, at);
+        }
+        double excess = g - 2 * maxStep * ABSORB / Math.max(high - low, 1e-9);
+        double k = Math.max(0, Math.min(maxSlope, excess)) / Math.max(g, 1e-9);
         double dx = gx * k - sx, dz = gz * k - sz;
         double step = Math.min(1, PLANE_RATE * dt / Math.max(Math.hypot(dx, dz), 1e-9));
         sx += dx * step;
