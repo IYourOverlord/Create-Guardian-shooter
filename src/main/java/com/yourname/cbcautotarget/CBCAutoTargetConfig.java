@@ -34,6 +34,9 @@ public class CBCAutoTargetConfig {
     public static final ModConfigSpec.DoubleValue WALKER_SHIFT;
     public static final ModConfigSpec.DoubleValue WALKER_SUPPORT;
     public static final ModConfigSpec.DoubleValue WALKER_HOLD;
+    public static final ModConfigSpec.DoubleValue WALKER_CONTACT;
+    public static final ModConfigSpec.DoubleValue WALKER_TWIST;
+    public static final ModConfigSpec.BooleanValue WALKER_TRACE;
 
     static {
         BUILDER.push("targeting");
@@ -67,6 +70,9 @@ public class CBCAutoTargetConfig {
         WALKER_SHIFT = BUILDER.defineInRange("weight_shift", 2.0, 0.0, 2.5);
         WALKER_SUPPORT = BUILDER.defineInRange("support_margin", 0.1, -2.0, 1.0);
         WALKER_HOLD = BUILDER.defineInRange("hold_timeout", 1.5, 0.0, 3.0);
+        WALKER_CONTACT = BUILDER.defineInRange("contact_timeout", 0.5, 0.0, 3.0);
+        WALKER_TWIST = BUILDER.defineInRange("twist", 1.0, 0.0, 4.0);
+        WALKER_TRACE = BUILDER.define("trace", false);
         BUILDER.pop();
         SPEC = BUILDER.build();
     }

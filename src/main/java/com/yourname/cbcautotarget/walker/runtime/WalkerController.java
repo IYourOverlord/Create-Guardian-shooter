@@ -75,13 +75,14 @@ public final class WalkerController {
     private static final double BELLY_EVERY = 0.1;
     private static final int BELLY_AHEAD = 1;
     private static final double BELLY_ABOVE = 1.5;
+    private static final double TWIST_BOOST = 2;
 
     private static final class Leg {
         final LegKinematics kin;
         final JointDriver[] drivers;
         final JointLimiter[] limiters;
         double[] q, sent;
-        double lag;
+        double lag, gap = Double.NaN;
         BlockPos foot;
         char ik = '0';
         boolean grounded = true;
@@ -97,7 +98,7 @@ public final class WalkerController {
         }
     }
 
-    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist, double spot, BellyLift belly, List<ServerSubLevel> bodies) {}
+    private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist, double spot, double twist, BellyLift belly, List<ServerSubLevel> bodies) {}
 
     private final WalkerFsm fsm = new WalkerFsm();
     private Rig last;
@@ -151,6 +152,7 @@ public final class WalkerController {
                 }
             }
             fsm.moving(!cmd.equals(WalkCommand.ZERO));
+            if (CBCAutoTargetConfig.WALKER_TRACE.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING)) trace(level.getGameTime(), pos, cmd);
             if (CBCAutoTargetConfig.WALKER_DEBUG.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING) && ++logTimer >= 20) {
                 logTimer = 0;
                 double y = yaw;
@@ -164,6 +166,24 @@ public final class WalkerController {
             logged = fsm.status();
             LOG.info("[walker] {} {} {}", pos, logged.state(), logged.reason());
         }
+    }
+
+    private static double round(double v) {
+        return Double.isFinite(v) ? Math.round(v * 100) / 100.0 : v;
+    }
+
+    private void trace(long time, BlockPos pos, WalkCommand cmd) {
+        Run r = run;
+        if (r == null) return;
+        StringBuilder sb = new StringBuilder("[walker] ").append(pos).append(" trace t=").append(time).append(" vx=").append(cmd.vx()).append(" om=").append(cmd.omega())
+                .append(" hold=").append(r.engine().hold()).append(" pace=").append(round(pace)).append(" sup=").append(round(r.engine().support())).append(" tilt=").append(round(tilt));
+        for (int i = 0; i < r.legs().length; i++) {
+            Leg l = r.legs()[i];
+            sb.append(" | ").append(i).append(" sw=").append(r.planner().swinging(i) ? 1 : 0).append(" ct=").append(l.grounded ? 1 : 0).append(" gap=").append(round(l.gap))
+                    .append(" tw=").append(round(r.planner().twist(i))).append(" off=").append(round(i < offsets.length ? offsets[i] : 0)).append(" pl=").append(r.plants().state(i)).append(" tq=");
+            for (int j = 0; j < l.drivers.length; j++) sb.append(j > 0 ? "," : "").append(round(l.drivers[j].torque()));
+        }
+        LOG.info(sb.toString());
     }
 
     private void logFeet(BlockPos pos) {
@@ -304,10 +324,10 @@ public final class WalkerController {
                 }
                 planner.follow(sx, sz, Math.tan(Math.toRadians(CBCAutoTargetConfig.WALKER_MAX_TILT.get())));
             }
-            run = new Run(engine, legs, planner, new PlantManager(legs.length, CBCAutoTargetConfig.WALKER_STICK_RIGID.get()), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get(),
+            run = new Run(engine, legs, planner, new PlantManager(legs.length, CBCAutoTargetConfig.WALKER_STICK_RIGID.get()), maxStep, stick, force, CBCAutoTargetConfig.WALKER_ASSIST.get(), CBCAutoTargetConfig.WALKER_SPOT.get(), CBCAutoTargetConfig.WALKER_TWIST.get(),
                     maxStep > 0 && CBCAutoTargetConfig.WALKER_BELLY.get() > 0 ? new BellyLift(CBCAutoTargetConfig.WALKER_BELLY.get(), maxStep) : null,
                     SableCompat.structureBodies(level, pos));
-            engine.balance(CBCAutoTargetConfig.WALKER_SHIFT.get(), CBCAutoTargetConfig.WALKER_SUPPORT.get(), CBCAutoTargetConfig.WALKER_HOLD.get());
+            engine.balance(CBCAutoTargetConfig.WALKER_SHIFT.get(), CBCAutoTargetConfig.WALKER_SUPPORT.get(), CBCAutoTargetConfig.WALKER_HOLD.get(), CBCAutoTargetConfig.WALKER_CONTACT.get());
             fsm.ready();
         } catch (RuntimeException e) {
             fsm.fail(String.valueOf(e.getMessage()));
@@ -479,8 +499,9 @@ public final class WalkerController {
         ServerLevel level = hull.getLevel();
         double reach = r.maxStep() + PROBE_MARGIN;
         boolean[] swinging = new boolean[n], contact = new boolean[n];
-        double[] ground = new double[n], clear = new double[n];
+        double[] ground = new double[n], clear = new double[n], gap = new double[n];
         Arrays.fill(clear, Double.NaN);
+        Arrays.fill(gap, Double.NaN);
         FootProbe.Sole[] soles = new FootProbe.Sole[n];
         boolean grounded = false;
         Vector3d vel = r.spot() > 0 && r.maxStep() > 0 && handle.isValid() ? handle.getLinearVelocity(new Vector3d()) : null;
@@ -500,7 +521,9 @@ public final class WalkerController {
             }
             Vec3 at = swinging[i] ? FootProbe.toWorld(hull, pos, facing, out[i].land()) : soles[i].world();
             ground[i] = swinging[i] ? FootProbe.placement(level, at, reach, reach) : FootProbe.ground(level, at, reach, reach);
+            if (!swinging[i]) gap[i] = soles[i].world().y - ground[i];
         }
+        for (int i = 0; i < n; i++) r.legs()[i].gap = gap[i];
         boolean blocked = false;
         for (int i = 0; i < n; i++)
             blocked |= swinging[i] && soles[i] != null && !Double.isNaN(clear[i]) && soles[i].world().y < clear[i] - CLEAR_MARGIN + LIFT_OK;
@@ -509,6 +532,7 @@ public final class WalkerController {
         r.engine().freeze(blocked && stallAge < STALL_TIMEOUT);
         if (airtime < AIR_GRACE && up.y() > LEVEL_MIN_UP)
             r.planner().level(up.x() / up.y() - r.planner().slopeX(), up.z() / up.y() - r.planner().slopeZ(), dt);
+        r.planner().twist(gap, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.belly() != null) {
             bellyAge += dt;

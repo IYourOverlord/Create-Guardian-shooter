@@ -1306,6 +1306,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         tag.putBoolean("RequireSubLevel", requireSubLevel);
         tag.putBoolean("GyroStabilization", gyroStabilizationActive);
         tag.putBoolean("WalkerNative", walkerNative);
+        tag.putString("WalkerPose", walker.savePose());
         tag.putBoolean("CreativeLocked", creativeLocked);
         tag.putBoolean("DestroySynaxis", destroySynaxis);
         tag.putBoolean("DestroyStructure", destroyStructure);
@@ -1326,6 +1327,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        if (tag.contains("WalkerPose")) walker.loadPose(tag.getString("WalkerPose"));
         boolean hasSlots = tag.contains("CommandSlots", Tag.TAG_LIST);
         if (hasSlots) {
             loadSlotsFromTag(tag, registries);

@@ -461,6 +461,9 @@ public final class SelfCheck {
         slope();
         balance(dir);
         free(dir);
+        twist();
+        contact(dir);
+        loose(dir);
         footSpot(dir);
         assist();
         fit(dir);
@@ -833,5 +836,166 @@ public final class SelfCheck {
             check(expired > 0, "free: без контакта не отпускает по таймауту " + n);
             System.out.println("free: ног " + n + ", одновременно в воздухе до " + most);
         }
+    }
+
+    static final double COM_X = 0.5, COM_Z = 0.3;
+
+    static double[] rest(double[] x, double[] z, double[] len, double touch, double[] centre) {
+        for (int h = 0; h < 4; h++) {
+            int[] t = new int[3];
+            for (int i = 0, k = 0; i < 4; i++) if (i != h) t[k++] = i;
+            double[][] m = new double[3][4];
+            for (int k = 0; k < 3; k++) m[k] = new double[]{1, x[t[k]], z[t[k]], len[t[k]] + touch};
+            for (int c = 0; c < 3; c++) {
+                int piv = c;
+                for (int r = c + 1; r < 3; r++) if (Math.abs(m[r][c]) > Math.abs(m[piv][c])) piv = r;
+                double[] tmp = m[c];
+                m[c] = m[piv];
+                m[piv] = tmp;
+                for (int r = 0; r < 3; r++)
+                    if (r != c) {
+                        double f = m[r][c] / m[c][c];
+                        for (int k = c; k < 4; k++) m[r][k] -= f * m[c][k];
+                    }
+            }
+            double a = m[0][3] / m[0][0], b = m[1][3] / m[1][1], c = m[2][3] / m[2][2];
+            double[] foot = new double[4];
+            boolean ok = true;
+            for (int i = 0; i < 4; i++) {
+                foot[i] = a + b * x[i] + c * z[i] - len[i];
+                ok &= foot[i] >= touch - 1e-9;
+            }
+            double d = (z[t[1]] - z[t[2]]) * (x[t[0]] - x[t[2]]) + (x[t[2]] - x[t[1]]) * (z[t[0]] - z[t[2]]);
+            double l0 = ((z[t[1]] - z[t[2]]) * (COM_X - x[t[2]]) + (x[t[2]] - x[t[1]]) * (COM_Z - z[t[2]])) / d;
+            double l1 = ((z[t[2]] - z[t[0]]) * (COM_X - x[t[2]]) + (x[t[0]] - x[t[2]]) * (COM_Z - z[t[2]])) / d;
+            if (ok && l0 >= -1e-9 && l1 >= -1e-9 && 1 - l0 - l1 >= -1e-9) {
+                centre[0] = a;
+                return foot;
+            }
+        }
+        throw new AssertionError("нет устойчивой опоры");
+    }
+
+    static void twist() {
+        double[] x = {3, 3, -3, -3}, z = {-2, 2, -2, 2};
+        double touch = 0.15, dt = 0.025, worst = 0, sag = 0;
+        for (int hover = 0; hover < 4; hover++)
+            for (double d : new double[]{0.2, 0.5}) {
+                com.yourname.cbcautotarget.walker.core.StancePlanner p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 2);
+                p.follow(x, z, 0.36);
+                double[] base = {5, 5, 5, 5}, ext = new double[4], c0 = new double[1], c1 = new double[1];
+                base[hover] -= d;
+                double[] foot = rest(x, z, base, touch, c0);
+                double high = 0;
+                for (double f : foot) high = Math.max(high, f - touch);
+                check(Math.abs(high - d) < 1e-9, "стол не качается: " + high);
+                for (int t = 0; t < 800; t++) {
+                    double[] len = new double[4];
+                    for (int i = 0; i < 4; i++) len[i] = base[i] + ext[i];
+                    foot = rest(x, z, len, touch, c1);
+                    p.twist(foot, 2, dt);
+                    double[] off = p.step(false, new boolean[4], new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN}, dt);
+                    for (int i = 0; i < 4; i++) ext[i] += (-off[i] - ext[i]) * (1 - Math.exp(-dt / 0.3));
+                }
+                double gap = 0;
+                for (double f : foot) gap = Math.max(gap, Math.abs(f - touch));
+                worst = Math.max(worst, gap);
+                sag = Math.max(sag, Math.abs(c1[0] - c0[0]));
+                check(gap < 0.03, "зависшая нога не села: " + hover + " " + d + " зазор " + gap);
+                check(Math.abs(c1[0] - c0[0]) <= d, "корпус просел больше разрыва: " + (c1[0] - c0[0]));
+                for (int i = 0; i < 4; i++) check(Math.abs(p.twist(i)) <= 0.4 + 1e-9, "коррекция вышла за предел");
+            }
+        com.yourname.cbcautotarget.walker.core.StancePlanner p = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 2);
+        p.follow(x, z, 0.36);
+        for (int t = 0; t < 400; t++) {
+            double[] tilted = new double[4];
+            for (int i = 0; i < 4; i++) tilted[i] = touch + 0.05 * x[i] + 0.03 * z[i];
+            p.twist(tilted, 2, dt);
+            double[] swing = tilted.clone();
+            swing[0] = Double.NaN;
+            p.twist(swing, 2, dt);
+        }
+        for (int i = 0; i < 4; i++) check(Math.abs(p.twist(i)) < 1e-9, "наклонная земля или нога в переносе сдвинули стойку: " + p.twist(i));
+        p.twist(new double[]{0.15, 0.15, 0.15, 0.6}, 0, dt);
+        for (int i = 0; i < 4; i++) check(Math.abs(p.twist(i)) < 1e-9, "gain 0 не выключает: " + p.twist(i));
+        System.out.println("twist: остаточный зазор " + worst + ", просадка корпуса " + sag);
+    }
+
+    static GaitEngine crawl4(String dir, boolean free) {
+        PresetDef crawl = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_crawl.json")).preset();
+        Rig rig = new Rig(List.of(synth(Side.LEFT, 1, 3, 3), synth(Side.RIGHT, 1, 3, 3), synth(Side.LEFT, 2, -3, 3), synth(Side.RIGHT, 2, -3, 3)), new V3(1, 1, 1));
+        return free ? com.yourname.cbcautotarget.walker.core.FreeGait.of(rig, crawl, 1, 1) : GaitEngine.of(rig, crawl, 1);
+    }
+
+    static void contact(String dir) {
+        int[] held = new int[2], expired = new int[2];
+        double[] wait = {1.5, 0.3};
+        for (int mode = 0; mode < 2; mode++) {
+            GaitEngine g = crawl4(dir, false);
+            g.balance(2, 0.1, 1.5, wait[mode]);
+            g.sense(null, new V3(0, 1, 0), new boolean[4]);
+            for (int t = 0; t < 1200; t++) {
+                g.step(new WalkCommand(1, 0, 0), 0.025);
+                if (g.hold() == 'c') held[mode]++;
+                if (g.expired() == 'c') expired[mode]++;
+            }
+            check(expired[mode] > 1, "контакт: таймаут не срабатывает " + mode);
+        }
+        double each0 = (double) held[0] / expired[0], each1 = (double) held[1] / expired[1];
+        check(each1 < each0 * 0.4, "короткий таймаут контакта не сократил ожидание: " + each0 + " -> " + each1);
+        check(held[1] < held[0] * 0.6, "общее время ожидания не упало: " + held[0] + " -> " + held[1]);
+        System.out.println("contact: ожидание на отрыв " + each0 * 0.025 + " с -> " + each1 * 0.025 + " с, всего " + held[0] + " -> " + held[1] + " тиков");
+    }
+
+    static int[] lifts(GaitEngine g, int loose, WalkCommand c, int ticks, boolean[] first) {
+        V3 com = new V3(0, 3, 0);
+        for (int i = 0; i < 4; i++) com = com.add(g.stand(i).mul(0.25));
+        boolean[] ground = {true, true, true, true}, was = new boolean[4];
+        if (loose >= 0) ground[loose] = false;
+        int[] n = new int[4];
+        double[] at = {-1, -1, -1, -1};
+        for (int t = 0; t < ticks; t++) {
+            g.sense(com, new V3(0, 1, 0), ground);
+            GaitEngine.Out[] out = g.step(c, 0.025);
+            for (int i = 0; i < 4; i++) {
+                if (out[i].swing() && !was[i]) {
+                    n[i]++;
+                    if (at[i] < 0) at[i] = t * 0.025;
+                }
+                was[i] = out[i].swing();
+            }
+        }
+        int firstLeg = 0;
+        for (int i = 1; i < 4; i++) if (at[i] >= 0 && (at[firstLeg] < 0 || at[i] < at[firstLeg])) firstLeg = i;
+        first[0] = firstLeg == loose && at[firstLeg] < 1.2;
+        first[1] = firstLeg == 0 && at[0] < 0;
+        return n;
+    }
+
+    static void loose(String dir) {
+        GaitEngine base = crawl4(dir, true);
+        base.balance(2, 0.1, 1.5, 0.5);
+        double best = Double.MAX_VALUE;
+        int early = -1;
+        V3 com = new V3(0, 3, 0);
+        for (int i = 0; i < 4; i++) com = com.add(base.stand(i).mul(0.25));
+        boolean[] ground = {true, true, true, true}, was = new boolean[4];
+        for (int t = 0; t < 400 && early < 0; t++) {
+            base.sense(com, new V3(0, 1, 0), ground);
+            GaitEngine.Out[] out = base.step(new WalkCommand(1, 0, 0), 0.025);
+            for (int i = 0; i < 4; i++) if (out[i].swing() && early < 0) early = i;
+            if (early >= 0) best = t * 0.025;
+        }
+        int pick = (early + 2) % 4;
+        GaitEngine g = crawl4(dir, true);
+        g.balance(2, 0.1, 1.5, 0.5);
+        boolean[] first = new boolean[2];
+        int[] n = lifts(g, pick, new WalkCommand(1, 0, 0), 120, first);
+        check(first[0], "разгруженная нога не шагнула первой в первые 1,2 с: нога " + pick + ", без неё первой шагает " + early + " на " + best);
+        GaitEngine still = crawl4(dir, true);
+        still.balance(2, 0.1, 1.5, 0.5);
+        int[] m = lifts(still, pick, WalkCommand.ZERO, 400, new boolean[2]);
+        for (int i = 0; i < 4; i++) check(m[i] == 0, "на месте разгруженная нога топчется: " + i);
+        System.out.println("loose: нога " + pick + " шагнула первой вместо " + early + " (" + n[pick] + " отрыв), на месте шагов нет");
     }
 }

@@ -60,6 +60,10 @@ public final class PlantManager {
         }
     }
 
+    public boolean held(int i) {
+        return plants[i] != null;
+    }
+
     public boolean failed() {
         return failed;
     }

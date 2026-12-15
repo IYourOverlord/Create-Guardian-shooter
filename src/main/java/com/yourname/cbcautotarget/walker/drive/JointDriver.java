@@ -7,6 +7,8 @@ public interface JointDriver {
 
     double speed();
 
+    double torque();
+
     void write(double target);
 
     boolean connected();

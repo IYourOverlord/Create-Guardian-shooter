@@ -67,7 +67,7 @@ public class GaitEngine {
     double pace = 1;
     boolean frozen;
     private double phase;
-    double shiftMax, tolerance, timeout, waited, live = Double.NaN;
+    double shiftMax, tolerance, timeout, contactWait, waited, live = Double.NaN;
     V3 com, gravity = UP, shift = ZERO;
     boolean[] grounded;
     char hold = '0', expired = '0';
@@ -204,9 +204,14 @@ public class GaitEngine {
     }
 
     public void balance(double shiftMax, double tolerance, double timeout) {
+        balance(shiftMax, tolerance, timeout, timeout);
+    }
+
+    public void balance(double shiftMax, double tolerance, double timeout, double contactTimeout) {
         this.shiftMax = shiftMax;
         this.tolerance = tolerance;
         this.timeout = timeout;
+        this.contactWait = Math.min(contactTimeout, timeout);
     }
 
     public void sense(V3 com, V3 up, boolean[] grounded) {
@@ -342,7 +347,7 @@ public class GaitEngine {
         hold = '0';
         if (timeout <= 0 || a < gap) return a;
         char why = blocker(gap);
-        if (why != '0' && waited < timeout) {
+        if (why != '0' && waited < (why == 'c' ? contactWait : timeout)) {
             waited += dt;
             hold = why;
             return Math.max(0, gap - EDGE);

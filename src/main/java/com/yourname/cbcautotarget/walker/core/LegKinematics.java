@@ -167,7 +167,7 @@ public final class LegKinematics {
             double cost = 0;
             for (int i = 0; i < q.length; i++) {
                 allowed &= q[i] >= joints.get(i).minAngle() - 1e-9 && q[i] <= joints.get(i).maxAngle() + 1e-9;
-                cost += Math.abs(wrap(q[i] - current[i]));
+                cost += Math.abs(wrap(q[i] - joints.get(i).zeroAngle()));
             }
             if (best == null || allowed && !bestAllowed || allowed == bestAllowed && cost < bestCost) {
                 best = q;

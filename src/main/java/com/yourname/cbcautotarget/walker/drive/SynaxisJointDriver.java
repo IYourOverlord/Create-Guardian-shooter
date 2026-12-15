@@ -50,6 +50,10 @@ public final class SynaxisJointDriver implements JointDriver {
         return motor.currentSpeed();
     }
 
+    public double torque() {
+        return motor.appliedTorque();
+    }
+
     public void write(double target) {
         motor.writePhysicsTarget(target, 0L);
     }

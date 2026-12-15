@@ -11,6 +11,9 @@ public final class FreeGait extends GaitEngine {
     public static final int MIN_LEGS = 4;
     private static final double MIN_ERROR = 0.25;
     private static final double SAME_ERROR = 0.8;
+    private static final double LOOSE_AFTER = 0.4;
+
+    private final double[] stood = new double[legs.length];
 
     private FreeGait(GaitEngine base) {
         super(base.c, List.of(base.legs));
@@ -52,7 +55,8 @@ public final class FreeGait extends GaitEngine {
         double h = active > 1 ? c.lift() / 1.4 : c.lift();
         for (int i = 0; i < legs.length; i++) fly(i, k * dt / swingSec, h);
         hold = '0';
-        int pending = frozen ? -1 : liftDue();
+        for (int i = 0; i < legs.length; i++) stood[i] = st[i].started ? 0 : stood[i] + dt;
+        int pending = frozen ? -1 : liftDue(moving);
         advance(k * dt / stanceSec);
         lean(pending);
         running = moving || airborne() > 0;
@@ -87,17 +91,21 @@ public final class FreeGait extends GaitEngine {
         s.lift = 0;
     }
 
-    private int liftDue() {
+    private boolean loose(int i, boolean moving) {
+        return moving && grounded != null && !grounded[i] && stood[i] > LOOSE_AFTER;
+    }
+
+    private int liftDue(boolean moving) {
         double[] error = new double[legs.length];
         List<Integer> due = new ArrayList<>();
         for (int i = 0; i < legs.length; i++) {
             if (st[i].started) continue;
             V3 to = goal(i, ux[i], uz[i]);
-            error[i] = Math.hypot(st[i].px - to.x(), st[i].pz - to.z());
+            error[i] = loose(i, moving) ? Double.MAX_VALUE : Math.hypot(st[i].px - to.x(), st[i].pz - to.z());
             if (error[i] > MIN_ERROR) due.add(i);
         }
         due.sort((a, b) -> Double.compare(error[b], error[a]));
-        boolean late = waited >= timeout;
+        boolean late = waited >= contactWait;
         int blocked = -1;
         for (int i : due) {
             if (airborne() >= legs.length / 2 || !late && error[i] < SAME_ERROR * error[due.get(0)]) break;

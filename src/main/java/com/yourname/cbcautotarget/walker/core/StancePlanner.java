@@ -13,9 +13,15 @@ public final class StancePlanner {
     private static final double LEVEL_CAP = 0.35;
     // ponytail: a fixed share of 2*maxStep counts as what the legs can level out; upgrade path is the real per-leg reach
     private static final double ABSORB = 0.75;
+    private static final double TWIST_RATE = 1;
+    private static final double TWIST_LEAK = 0.1;
+    private static final double TWIST_CAP = 0.4;
+    private static final double TWIST_STEP = 0.3;
+    private static final double GAP_MIN = -0.2;
+    private static final double GAP_MAX = 0.8;
 
     private final double maxStep;
-    private final double[] held, next, off;
+    private final double[] held, next, off, twist;
     private final boolean[] swing;
     private boolean wasRunning;
     private double settle = START_SETTLE;
@@ -27,6 +33,7 @@ public final class StancePlanner {
         held = new double[legs];
         next = new double[legs];
         off = new double[legs];
+        twist = new double[legs];
         swing = new boolean[legs];
         Arrays.fill(held, Double.NaN);
         Arrays.fill(next, Double.NaN);
@@ -41,6 +48,48 @@ public final class StancePlanner {
     public void level(double ex, double ez, double dt) {
         cx = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cx + LEVEL_GAIN * ex * dt));
         cz = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cz + LEVEL_GAIN * ez * dt));
+    }
+
+    public double twist(int i) {
+        return twist[i];
+    }
+
+    // ponytail: increments are orthogonal to height, roll and pitch only over the feet on the ground at that moment; upgrade path is projecting the whole twist vector onto the null space of all legs
+    public void twist(double[] gap, double gain, double dt) {
+        int n = off.length, m = 0;
+        double mx = 0, mz = 0, mg = 0;
+        boolean[] on = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            twist[i] *= 1 - Math.min(1, TWIST_LEAK * dt);
+            on[i] = x != null && gain > 0 && gap[i] >= GAP_MIN && gap[i] <= GAP_MAX;
+            if (!on[i]) continue;
+            m++;
+            mx += x[i];
+            mz += z[i];
+            mg += gap[i];
+        }
+        if (m < 4) return;
+        mx /= m;
+        mz /= m;
+        mg /= m;
+        double xx = 0, xz = 0, zz = 0, xg = 0, zg = 0;
+        for (int i = 0; i < n; i++)
+            if (on[i]) {
+                double a = x[i] - mx, b = z[i] - mz, h = gap[i] - mg;
+                xx += a * a;
+                xz += a * b;
+                zz += b * b;
+                xg += a * h;
+                zg += b * h;
+            }
+        double det = xx * zz - xz * xz;
+        if (det < 1e-9) return;
+        double gx = (xg * zz - zg * xz) / det, gz = (zg * xx - xg * xz) / det;
+        for (int i = 0; i < n; i++)
+            if (on[i]) {
+                double r = gap[i] - mg - gx * (x[i] - mx) - gz * (z[i] - mz);
+                twist[i] = Math.max(-TWIST_CAP, Math.min(TWIST_CAP, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, r)) * dt));
+            }
     }
 
     public double slopeX() {
@@ -95,7 +144,7 @@ public final class StancePlanner {
         for (int i = 0; i < off.length; i++) {
             double h = swing[i] ? (Double.isNaN(clear[i]) ? next[i] : Double.isNaN(next[i]) ? clear[i] : Math.max(next[i], clear[i])) : held[i];
             double rise = h - mean - (x == null ? 0 : sx * (x[i] - mx) + sz * (z[i] - mz));
-            double fix = x == null ? 0 : cx * (x[i] - mx) + cz * (z[i] - mz);
+            double fix = (x == null ? 0 : cx * (x[i] - mx) + cz * (z[i] - mz)) - twist[i];
             double goal = Math.max(-maxStep, Math.min(maxStep, (Double.isNaN(rise) ? 0 : rise) + fix));
             double up = swing[i] ? UP_RATE : STANCE_RATE, down = swing[i] ? DOWN_RATE : STANCE_RATE;
             off[i] += Math.max(-down * dt, Math.min(up * dt, goal - off[i]));
