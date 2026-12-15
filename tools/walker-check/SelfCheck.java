@@ -464,6 +464,7 @@ public final class SelfCheck {
         free(dir);
         poseRoundTrip(dir);
         twist();
+        footing(dir);
         contact(dir);
         loose(dir);
         footSpot(dir);
@@ -896,7 +897,7 @@ public final class SelfCheck {
                     double[] len = new double[4];
                     for (int i = 0; i < 4; i++) len[i] = base[i] + ext[i];
                     foot = rest(x, z, len, touch, c1);
-                    p.twist(foot, 2, dt);
+                    p.twist(foot, ALL, 2, dt);
                     double[] off = p.step(false, new boolean[4], new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN}, dt);
                     for (int i = 0; i < 4; i++) ext[i] += (-off[i] - ext[i]) * (1 - Math.exp(-dt / 0.3));
                 }
@@ -913,15 +914,65 @@ public final class SelfCheck {
         for (int t = 0; t < 400; t++) {
             double[] tilted = new double[4];
             for (int i = 0; i < 4; i++) tilted[i] = touch + 0.05 * x[i] + 0.03 * z[i];
-            p.twist(tilted, 2, dt);
+            p.twist(tilted, ALL, 2, dt);
             double[] swing = tilted.clone();
             swing[0] = Double.NaN;
-            p.twist(swing, 2, dt);
+            p.twist(swing, ALL, 2, dt);
         }
         for (int i = 0; i < 4; i++) check(Math.abs(p.twist(i)) < 1e-9, "наклонная земля или нога в переносе сдвинули стойку: " + p.twist(i));
-        p.twist(new double[]{0.15, 0.15, 0.15, 0.6}, 0, dt);
+        p.twist(new double[]{0.15, 0.15, 0.15, 0.6}, ALL, 0, dt);
         for (int i = 0; i < 4; i++) check(Math.abs(p.twist(i)) < 1e-9, "gain 0 не выключает: " + p.twist(i));
         System.out.println("twist: остаточный зазор " + worst + ", просадка корпуса " + sag);
+    }
+
+    static final boolean[] ALL = {true, true, true, true};
+
+    record Rk1(V3[] feet, V3 com, double bodyMass, double[] legMass, double stride) {}
+
+    static void footing(String dir) {
+        Rk1 f = new Gson().fromJson(read(dir, "rk1_rig.json"), Rk1.class);
+        com.yourname.cbcautotarget.walker.core.RigProfile p = com.yourname.cbcautotarget.walker.core.RigProfile.of(f.feet(), f.com(), f.bodyMass(), f.legMass(), f.stride());
+        check(Math.abs(p.legShare() - 0.65) < 0.02, "доля массы ног: " + p.legShare());
+        check(Math.abs(p.margin() - 2.15) < 0.1, "запас на четырёх стопах: " + p.margin());
+        for (int i = 0; i < 4; i++) {
+            check(Math.abs(p.margin3()[i]) < 0.1, "запас на трёх без ноги " + i + ": " + p.margin3()[i]);
+            check(Math.abs(p.need()[i] - 1.2) < 0.1, "сдвиг до центра треугольника без ноги " + i + ": " + p.need()[i]);
+        }
+        check(p.shift() > 1.6 && p.shift() < 2.0, "оценка weight_shift: " + p.shift());
+        check(Math.abs(p.tolerance() - 7.0 / 43 * 2) < 1e-9, "нижняя граница допуска: " + p.tolerance());
+        check(p.warns(1.0) && !p.warns(2.0), "предупреждение о weight_shift");
+        check(!com.yourname.cbcautotarget.walker.core.RigProfile.of(java.util.Arrays.copyOf(f.feet(), 3), f.com(), 15, new double[]{7, 7, 7}, 4).warns(0), "три ноги: оценки нет");
+
+        com.yourname.cbcautotarget.walker.core.Anchor spring = new com.yourname.cbcautotarget.walker.core.Anchor(2, false), rigid = new com.yourname.cbcautotarget.walker.core.Anchor(2, true);
+        check(spring.hold(0, false, 0) && spring.hold(0, true, 0) && spring.hold(0, false, 0), "один тик без контакта снял якорь");
+        check(!spring.hold(0, false, 0), "два тика без контакта не сняли якорь");
+        check(spring.hold(0, true, 0), "контакт не вернул якорь");
+        check(spring.hold(1, true, 0), "счётчик чужой ноги");
+        for (int t = 0; t < 40; t++) check(spring.hold(1, true, 5), "пружинный якорь снят за досягаемостью");
+        for (int t = 0; t < 11; t++) check(rigid.hold(0, true, 0.5), "жёсткий якорь снят раньше 12 тиков, тик " + t);
+        check(!rigid.hold(0, true, 0.5), "жёсткий якорь не снят за досягаемостью");
+        check(rigid.hold(0, true, 0.2), "якорь не вернулся при возврате в досягаемость");
+        for (int t = 0; t < 11; t++) rigid.hold(1, true, 0.5);
+        check(rigid.hold(1, true, 0.3) && rigid.hold(1, true, 0.5), "счётчик выхода не сбрасывается");
+
+        double[] x = {3, 3, -3, -3}, z = {-2, 2, -2, 2}, none = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        com.yourname.cbcautotarget.walker.core.StancePlanner hang = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 2);
+        hang.follow(x, z, 0.36);
+        boolean[] air3 = {true, true, true, false};
+        double[] before = hang.step(false, new boolean[4], none, 0.025);
+        for (int t = 0; t < 200; t++) {
+            hang.twist(new double[]{0.15, 0.15, 0.15, 0.6}, air3, 1, 0.025);
+            hang.step(false, new boolean[4], none, 0.025);
+        }
+        check(hang.twist(3) > 0.3 && hang.twist(3) <= 0.4 + 1e-9, "висящая стопа при трёх опорных не опустилась: " + hang.twist(3));
+        for (int i = 0; i < 3; i++) check(hang.twist(i) == 0, "опорная нога сдвинута: " + i);
+        double[] after = hang.step(false, new boolean[4], none, 0.025);
+        check(Math.abs(after[3] - before[3]) > 0.05 && Math.abs(after[0] - before[0]) < 1e-9, "смещение корпуса или не той ноги");
+        com.yourname.cbcautotarget.walker.core.StancePlanner two = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 2);
+        two.follow(x, z, 0.36);
+        for (int t = 0; t < 200; t++) two.twist(new double[]{0.15, 0.15, Double.NaN, 0.6}, new boolean[]{true, true, false, false}, 1, 0.025);
+        for (int i = 0; i < 4; i++) check(two.twist(i) == 0, "при двух опорных нога опущена: " + i + " " + two.twist(i));
+        System.out.println("footing: " + p.text());
     }
 
     static GaitEngine crawl4(String dir, boolean free) {

@@ -58,14 +58,22 @@ public final class StancePlanner {
         return twist[i];
     }
 
-    // ponytail: increments are orthogonal to height, roll and pitch only over the feet on the ground at that moment; upgrade path is projecting the whole twist vector onto the null space of all legs
-    public void twist(double[] gap, double gain, double dt) {
-        int n = off.length, m = 0;
+    // ponytail: a stance foot without contact lowers by its own gap while at least three other feet touch, the rest fit over the remaining feet; increments are orthogonal to height, roll and pitch only over the feet on the ground at that moment; upgrade path is projecting the whole twist vector onto the null space of all legs
+    public void twist(double[] gap, boolean[] contact, double gain, double dt) {
+        int n = off.length, m = 0, firm = 0;
         double mx = 0, mz = 0, mg = 0;
         boolean[] on = new boolean[n];
         for (int i = 0; i < n; i++) {
             twist[i] *= 1 - Math.min(1, TWIST_LEAK * dt);
             on[i] = x != null && gain > 0 && gap[i] >= GAP_MIN && gap[i] <= GAP_MAX;
+            if (on[i] && contact[i]) firm++;
+        }
+        for (int i = 0; i < n; i++) {
+            boolean hang = on[i] && !contact[i] && firm >= 3;
+            if (hang) twist[i] = Math.max(-TWIST_CAP, Math.min(TWIST_CAP, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, gap[i])) * dt));
+            on[i] &= !hang;
+        }
+        for (int i = 0; i < n; i++) {
             if (!on[i]) continue;
             m++;
             mx += x[i];

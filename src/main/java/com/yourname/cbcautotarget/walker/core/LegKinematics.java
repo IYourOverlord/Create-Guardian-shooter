@@ -54,9 +54,17 @@ public final class LegKinematics {
         return Math.abs(joints.get(i).axis().dot(joints.get(j).axis())) > PARALLEL;
     }
 
+    private int first() {
+        return scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
+    }
+
+    public V3 root(double[] q) {
+        return fk(q).points()[first()];
+    }
+
     public double reach() {
         int n = joints.size();
-        int first = scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
+        int first = first();
         double len = 0;
         V3 prev = joints.get(first).point();
         for (int i = first + 1; i < n; i++) {

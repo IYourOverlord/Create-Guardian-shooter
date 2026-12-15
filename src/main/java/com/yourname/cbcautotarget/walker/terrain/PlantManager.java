@@ -2,6 +2,7 @@ package com.yourname.cbcautotarget.walker.terrain;
 
 import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.compat.SableCompat;
+import com.yourname.cbcautotarget.walker.core.Anchor;
 import dev.ryanhcode.sable.api.physics.constraint.ConstraintJointAxis;
 import dev.ryanhcode.sable.api.physics.constraint.GenericConstraintConfiguration;
 import dev.ryanhcode.sable.api.physics.constraint.GenericConstraintHandle;
@@ -21,6 +22,7 @@ public final class PlantManager {
 
     private final Plant[] plants;
     private final boolean[] touching;
+    private final Anchor anchor;
     private final boolean rigid;
     private boolean failed;
 
@@ -28,20 +30,22 @@ public final class PlantManager {
         this.rigid = rigid;
         plants = new Plant[legs];
         touching = new boolean[legs];
+        anchor = new Anchor(legs, rigid);
     }
 
-    // ponytail: overload is detected as anchor slip of a force-capped spring instead of reading joint impulses; a rigid plant has no overload release at all
-    public void update(ServerLevel level, int i, boolean stance, boolean contact, boolean safe, FootProbe.Sole sole, double maxForce) {
+    // ponytail: overload is detected as anchor slip of a force-capped spring instead of reading joint impulses; a rigid plant is released only on lost contact or when the foot stays beyond leg reach, never by slip
+    public void update(ServerLevel level, int i, boolean stance, boolean contact, boolean safe, double over, FootProbe.Sole sole, double maxForce) {
         touching[i] = contact;
+        boolean held = anchor.hold(i, contact, over);
         Plant p = plants[i];
         if (p != null) {
             boolean alive = p.handle().isValid() && !p.sole().body().isRemoved()
                     && p.sole().body().getMassTracker() != null && p.sole().body().getMassTracker().getMass() > 0;
-            if (alive && stance && (rigid ? safe : SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP)) return;
+            if (alive && stance && held && (rigid ? safe : SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP)) return;
             release(i);
             return;
         }
-        if (failed || !stance || !contact || sole == null || (rigid && !safe)) return;
+        if (failed || !held || !stance || !contact || sole == null || (rigid && !safe)) return;
         try {
             Vec3 w = sole.world(), l = sole.plot();
             Quaterniond q = new Quaterniond();

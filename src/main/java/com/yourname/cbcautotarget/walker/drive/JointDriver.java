@@ -9,6 +9,8 @@ public interface JointDriver {
 
     double torque();
 
+    String drive();
+
     void write(double target);
 
     boolean connected();

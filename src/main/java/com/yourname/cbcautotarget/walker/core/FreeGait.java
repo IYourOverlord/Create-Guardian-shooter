@@ -96,7 +96,7 @@ public final class FreeGait extends GaitEngine {
     }
 
     private boolean loose(int i, boolean moving) {
-        return moving && grounded != null && !grounded[i] && stood[i] > LOOSE_AFTER && !spent[i];
+        return moving && grounded != null && !grounded[i] && stood[i] > LOOSE_AFTER && (!spent[i] || waited >= timeout);
     }
 
     private int liftDue(boolean moving) {
@@ -114,7 +114,7 @@ public final class FreeGait extends GaitEngine {
         for (int i : due) {
             if (airborne() >= legs.length / 2 || !late && error[i] < SAME_ERROR * error[due.get(0)]) break;
             boolean firm = margin(supports(i, true)) >= tolerance;
-            if (firm || late && margin(supports(i, false)) >= tolerance) {
+            if (firm || late && margin(supports(i, false)) >= tolerance && (supports(i, true).length >= 3 || supports(-1, true).length == 0)) {
                 if (!firm && timeout > 0) expired = 'c';
                 lift(i);
             } else if (blocked < 0) {

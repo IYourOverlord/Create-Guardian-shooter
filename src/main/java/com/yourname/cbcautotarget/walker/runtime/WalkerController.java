@@ -12,6 +12,7 @@ import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.HullAssist;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
+import com.yourname.cbcautotarget.walker.core.RigProfile;
 import com.yourname.cbcautotarget.walker.core.StancePlanner;
 import com.yourname.cbcautotarget.walker.core.V3;
 import com.yourname.cbcautotarget.walker.core.WalkerFsm;
@@ -35,7 +36,9 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -118,6 +121,7 @@ public final class WalkerController {
     private volatile WalkCommand command = WalkCommand.ZERO;
     private volatile Direction facing = Direction.SOUTH;
     private volatile String fault;
+    private volatile String profile = "";
     private double[] offsets = new double[0];
     private double airtime = AIR_GRACE;
     private double age, pace = 1, bellyAge, stallAge;
@@ -138,7 +142,9 @@ public final class WalkerController {
     }
 
     public WalkerStatus status() {
-        return fsm.status();
+        WalkerStatus s = fsm.status();
+        boolean up = s.state() == WalkerStatus.State.READY || s.state() == WalkerStatus.State.WALKING;
+        return up && !profile.isEmpty() ? new WalkerStatus(s.state(), profile) : s;
     }
 
     public void stop() {
@@ -150,6 +156,7 @@ public final class WalkerController {
         assisted = 0;
         lifted = 0;
         fault = null;
+        profile = "";
         last = null;
         stable = 0;
         scans = 0;
@@ -292,10 +299,53 @@ public final class WalkerController {
         return "";
     }
 
-    private static JointDriver driver(ServerLevel level, RigBuilder.Bind b) {
+    private static BlockPos at(RigBuilder.Bind b) {
         String[] c = b.id().substring(b.id().lastIndexOf(':') + 1).split(",");
-        BlockEntity be = SableCompat.findBlockEntityInSubLevels(level, new BlockPos(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2])));
+        return new BlockPos(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]));
+    }
+
+    private static JointDriver driver(ServerLevel level, RigBuilder.Bind b) {
+        BlockEntity be = SableCompat.findBlockEntityInSubLevels(level, at(b));
         return be == null ? null : SynaxisJointDriver.of(be);
+    }
+
+    private void report(ServerLevel level, BlockPos pos, Direction facing, Rig rig, GaitEngine engine, Leg[] legs, List<List<RigBuilder.Bind>> binds) {
+        Map<String, List<String>> drives = new LinkedHashMap<>();
+        for (int i = 0; i < legs.length; i++)
+            for (int j = 0; j < legs[i].drivers.length; j++)
+                drives.computeIfAbsent(legs[i].drivers[j].drive(), k -> new ArrayList<>()).add(rig.legs().get(i).slot().side() + "" + rig.legs().get(i).slot().index() + "." + (j + 1));
+        boolean mixed = drives.size() > 1;
+        if (mixed) LOG.warn("[walker] приводы ног различаются: {}", drives);
+        else LOG.info("[walker] приводы ног: {}", drives);
+        ServerSubLevel hull = SableCompat.getSubLevelForBlock(level, pos);
+        List<ServerSubLevel> bodies = SableCompat.structureBodies(level, pos);
+        V3 com = hull == null ? null : massCentre(hull, pos, facing, bodies);
+        if (com == null) return;
+        double total = 0;
+        for (ServerSubLevel b : bodies) total += mass(b);
+        if (total <= 0) return;
+        double[] legMass = new double[legs.length];
+        V3[] feet = new V3[legs.length];
+        for (int i = 0; i < legs.length; i++) {
+            java.util.Set<ServerSubLevel> own = new java.util.HashSet<>();
+            for (RigBuilder.Bind b : binds.get(i)) own.add(SableCompat.getSubLevelForBlock(level, at(b)));
+            FootProbe.Sole s = legs[i].foot == null ? null : FootProbe.sole(level, legs[i].foot);
+            if (s != null) own.add(s.body());
+            own.remove(hull);
+            own.remove(null);
+            for (ServerSubLevel b : own) legMass[i] += mass(b);
+            feet[i] = engine.stand(i);
+        }
+        double legs3 = Arrays.stream(legMass).sum();
+        RigProfile p = RigProfile.of(feet, com, total - legs3, legMass, engine.stepLength());
+        double shift = CBCAutoTargetConfig.WALKER_SHIFT.get();
+        LOG.info("[walker] профиль: {}", p.text());
+        if (p.warns(shift)) LOG.warn("[walker] weight_shift {} меньше оценки {}: корпус может не успеть сместить центр масс над опорой", shift, String.format(java.util.Locale.ROOT, "%.2f", p.shift()));
+        profile = p.brief(shift) + (mixed ? ", приводы разные" : "");
+    }
+
+    private static double mass(ServerSubLevel b) {
+        return b.isRemoved() || b.getMassTracker() == null ? 0 : b.getMassTracker().getMass();
     }
 
     private void build(ServerLevel level, BlockPos pos, Direction facing, RigBuilder.Output o) {
@@ -313,10 +363,12 @@ public final class WalkerController {
             GaitEngine engine = FreeGait.NAME.equals(CBCAutoTargetConfig.WALKER_PRESET.get()) && rig.legs().size() >= FreeGait.MIN_LEGS
                     ? FreeGait.of(rig, preset, speed, maxStep) : GaitEngine.of(rig, preset, speed, maxStep);
             Leg[] legs = new Leg[rig.legs().size()];
+            List<List<RigBuilder.Bind>> legBinds = new ArrayList<>();
             for (int i = 0; i < legs.length; i++) {
                 LegSpec spec = rig.legs().get(i);
                 List<RigBuilder.Bind> binds = new ArrayList<>(o.binds().stream().filter(b -> b.slot().equals(spec.slot())).toList());
                 binds.sort(Comparator.comparingInt(RigBuilder.Bind::joint));
+                legBinds.add(binds);
                 int n = spec.joints().size();
                 JointDriver[] drivers = new JointDriver[n];
                 JointLimiter[] limiters = new JointLimiter[n];
@@ -354,6 +406,12 @@ public final class WalkerController {
                     maxStep > 0 && CBCAutoTargetConfig.WALKER_BELLY.get() > 0 ? new BellyLift(CBCAutoTargetConfig.WALKER_BELLY.get(), maxStep) : null,
                     SableCompat.structureBodies(level, pos));
             engine.balance(CBCAutoTargetConfig.WALKER_SHIFT.get(), CBCAutoTargetConfig.WALKER_SUPPORT.get(), CBCAutoTargetConfig.WALKER_HOLD.get(), CBCAutoTargetConfig.WALKER_CONTACT.get());
+            profile = "";
+            try {
+                report(level, pos, facing, rig, engine, legs, legBinds);
+            } catch (RuntimeException e) {
+                LOG.warn("[walker] профиль конструкции не построен", e);
+            }
             fsm.ready();
         } catch (RuntimeException e) {
             fsm.fail(String.valueOf(e.getMessage()));
@@ -579,7 +637,7 @@ public final class WalkerController {
         r.engine().freeze(blocked && stallAge < STALL_TIMEOUT);
         if (airtime < AIR_GRACE && up.y() > LEVEL_MIN_UP)
             r.planner().level(up.x() / up.y() - r.planner().slopeX(), up.z() / up.y() - r.planner().slopeZ(), dt);
-        r.planner().twist(gap, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
+        r.planner().twist(gap, contact, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.belly() != null) {
             bellyAge += dt;
@@ -593,7 +651,11 @@ public final class WalkerController {
             int firm = 0;
             for (int i = 0; i < n; i++) if (r.planner().stance(i) && contact[i]) firm++;
             boolean safe = firm >= 3 && !(r.engine().support() < 0);
-            for (int i = 0; i < n; i++) r.plants().update(level, i, r.planner().stance(i), contact[i], safe, soles[i], r.force());
+            for (int i = 0; i < n; i++) {
+                Leg l = r.legs()[i];
+                double over = soles[i] == null ? Double.NaN : soles[i].world().distanceTo(FootProbe.toWorld(hull, pos, facing, l.kin.root(l.sent))) - l.kin.reach();
+                r.plants().update(level, i, r.planner().stance(i), contact[i], safe, over, soles[i], r.force());
+            }
         }
         airtime = grounded ? 0 : airtime + dt;
         assisted = 0;

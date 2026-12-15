@@ -54,6 +54,13 @@ public final class SynaxisJointDriver implements JointDriver {
         return motor.appliedTorque();
     }
 
+    public String drive() {
+        boolean joint = motor.driveBackend().name().equals("JOINT");
+        return String.format(java.util.Locale.ROOT, "%s kp=%.0f kd=%.0f g=%d lim=%d", joint ? "joint" : "force",
+                joint ? motor.jointGainP() : motor.gainP(), joint ? motor.jointGainD() : motor.gainD(),
+                (joint ? motor.jointEliminateGravity() : motor.eliminateGravity()) ? 1 : 0, motor.jointLimitEnabled() ? 1 : 0);
+    }
+
     public void write(double target) {
         motor.writePhysicsTarget(target, 0L);
     }

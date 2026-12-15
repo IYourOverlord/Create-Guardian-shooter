@@ -192,6 +192,10 @@ public class GaitEngine {
         return margin;
     }
 
+    public double stepLength() {
+        return c.stepLimit();
+    }
+
     public V3 stand(int i) {
         return legs[i].stand();
     }
