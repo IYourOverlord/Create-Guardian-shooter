@@ -15,6 +15,7 @@ import com.yourname.cbcautotarget.menu.MachineSoulMenu;
 import com.yourname.cbcautotarget.network.SyncMachineSoulStatusPacket;
 import com.yourname.cbcautotarget.signal.SoulDirectSignals;
 import com.yourname.cbcautotarget.util.HeadingPicker;
+import com.yourname.cbcautotarget.util.Ground;
 import com.yourname.cbcautotarget.util.PathPlanner;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
@@ -130,7 +131,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private static final long   EXTENT_INTERVAL = 100;
     private static final double CELL            = 2.0;
     private static final double PLAN_RANGE      = 48.0;
-    private static final int    PLAN_MAX_EXPAND = 600;
+    private static final int    PLAN_MAX_EXPAND = 2500;
     private static final long   PLAN_INTERVAL   = 40;
     private static final double PLAN_GOAL_SHIFT = 6.0;
     private static final double WP_REACH        = 1.5;
@@ -909,13 +910,15 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         double reach = Math.max(ext.front(), ext.halfWidth());
         double max   = Math.min(hDist, reach + PATH_LOOKAHEAD);
         double need  = Math.min(max, reach + PATH_MARGIN);
-        DoubleUnaryOperator run = yaw -> clearRun(terrain, center, yaw, max, ext);
+        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+        Ground gr = new Ground((x, y, z) -> solidAt(terrain, probe.set(x, y, z)), STEP_HEIGHT, ext.below() + ext.above());
+        DoubleUnaryOperator run = yaw -> clearRun(gr, center, yaw, max, ext);
         double lineMax = Math.min(hDist, PLAN_RANGE);
-        if (clearRun(terrain, center, targetYaw, lineMax, ext) >= lineMax) {
+        if (clearRun(gr, center, targetYaw, lineMax, ext) >= lineMax) {
             path = List.of();
             return new Steer(0, run.applyAsDouble(targetYaw) >= need && run.applyAsDouble(facingYaw) >= need, false, true);
         }
-        Vec3 wp = waypoint(terrain, center, fwd, ext, targetYaw, hDist, sl.getGameTime());
+        Vec3 wp = waypoint(gr, center, fwd, ext, targetYaw, hDist, sl.getGameTime());
         if (wp != null) {
             double wpDist = Math.hypot(wp.x - center.x, wp.z - center.z);
             double wpYaw = Math.toDegrees(Math.atan2(-(wp.x - center.x), wp.z - center.z));
@@ -930,7 +933,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     @Nullable
-    private Vec3 waypoint(ServerLevel terrain, Vec3 c, Vec3 fwd, SableCompat.Extent e, double targetYaw, double hDist, long now) {
+    private Vec3 waypoint(Ground terrain, Vec3 c, Vec3 fwd, SableCompat.Extent e, double targetYaw, double hDist, long now) {
         double rad = Math.toRadians(targetYaw), range = Math.min(hDist, PLAN_RANGE);
         Vec3 goal = new Vec3(c.x - Math.sin(rad) * range, c.y, c.z + Math.cos(rad) * range);
         boolean replan = path.isEmpty() || now - pathTime >= PLAN_INTERVAL
@@ -954,29 +957,17 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         return path.isEmpty() ? null : path.get(0);
     }
 
-    private static boolean wpClear(ServerLevel lv, Vec3 c, SableCompat.Extent e, Vec3 w) {
+    private static boolean wpClear(Ground lv, Vec3 c, SableCompat.Extent e, Vec3 w) {
         double d = Math.hypot(w.x - c.x, w.z - c.z);
         return d < 1.0 || clearRun(lv, c, Math.toDegrees(Math.atan2(-(w.x - c.x), w.z - c.z)), d, e) >= d;
     }
 
-    private List<Vec3> planPath(ServerLevel lv, Vec3 c, Vec3 fwd, SableCompat.Extent e, Vec3 goal) {
-        int r = Math.max(0, (int) Math.ceil((e.halfWidth() - CELL / 2) / CELL));
-        int y0 = (int) Math.floor(c.y - e.below() + STEP_HEIGHT), y1 = (int) Math.floor(c.y + e.above());
-        it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap solid = new it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap();
-        PathPlanner.Grid grid = (x, z) -> {
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    int cx = x + dx, cz = z + dz;
-                    long k = ((long) cx << 32) ^ (cz & 0xffffffffL);
-                    byte v = solid.get(k);
-                    if (v == 0) solid.put(k, v = (byte) (cellSolid(lv, cx, cz, y0, y1) ? 2 : 1));
-                    if (v == 2) return true;
-                }
-            }
-            return false;
-        };
-        List<int[]> cells = PathPlanner.plan(cell(c.x), cell(c.z), Math.atan2(fwd.z, fwd.x), cell(goal.x), cell(goal.z),
-                grid, PLAN_MAX_EXPAND, TURN_WEIGHT);
+    private List<Vec3> planPath(Ground gr, Vec3 c, Vec3 fwd, SableCompat.Extent e, Vec3 goal) {
+        int r = Math.max(0, (int) Math.ceil((e.halfWidth() - CELL / 2) / CELL)), size = (int) CELL;
+        double climb = STEP_HEIGHT, foot = c.y - e.below();
+        double start = gr.cellStep(cell(c.x), cell(c.z), size, foot, climb, 2 * climb, 0);
+        List<int[]> cells = PathPlanner.plan(cell(c.x), cell(c.z), Double.isNaN(start) ? foot : start, Math.atan2(fwd.z, fwd.x), cell(goal.x), cell(goal.z),
+                (fx, fz, fh, tx, tz) -> gr.cellStep(tx, tz, size, fh, climb, climb, r), PLAN_MAX_EXPAND, TURN_WEIGHT);
         List<Vec3> out = new ArrayList<>(cells.size());
         for (int[] p : cells) out.add(new Vec3(p[0] * CELL, c.y, p[1] * CELL));
         return out;
@@ -984,35 +975,22 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     private static int cell(double v) { return (int) Math.floor(v / CELL + 0.5); }
 
-    private static boolean cellSolid(ServerLevel lv, int cx, int cz, int y0, int y1) {
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        for (int bx = (int) (cx * CELL - 1); bx <= (int) (cx * CELL); bx++) {
-            for (int bz = (int) (cz * CELL - 1); bz <= (int) (cz * CELL); bz++) {
-                for (int y = y0; y <= y1; y++) {
-                    if (solidAt(lv, p.set(bx, y, bz))) return true;
-                }
-            }
-        }
-        return false;
-    }
-
     private static boolean solidAt(ServerLevel lv, BlockPos.MutableBlockPos p) {
         net.minecraft.world.level.chunk.LevelChunk ch = lv.getChunkSource().getChunkNow(p.getX() >> 4, p.getZ() >> 4);
         return ch != null && !ch.getBlockState(p).getCollisionShape(lv, p).isEmpty();
     }
 
-    private static double clearRun(ServerLevel lv, Vec3 c, double yawDeg, double max, SableCompat.Extent e) {
+    private static double clearRun(Ground gr, Vec3 c, double yawDeg, double max, SableCompat.Extent e) {
         double rad = Math.toRadians(yawDeg);
-        double fx = -Math.sin(rad), fz = Math.cos(rad);
-        double y0 = c.y - e.below() + STEP_HEIGHT, y1 = c.y + e.above();
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        double fx = -Math.sin(rad), fz = Math.cos(rad), h = c.y - e.below();
+        double s0 = gr.surface(c.x, c.z, h, 2 * STEP_HEIGHT, 4 * STEP_HEIGHT);
+        if (!Double.isNaN(s0)) h = s0;
         for (int d = 1; d <= max; d++) {
-            for (double w = -e.halfWidth(); w <= e.halfWidth(); w += 2.0) {
-                for (double y = y0; y <= y1; y += 2.0) {
-                    p.set(net.minecraft.util.Mth.floor(c.x + fx * d + fz * w), net.minecraft.util.Mth.floor(y), net.minecraft.util.Mth.floor(c.z + fz * d - fx * w));
-                    if (solidAt(lv, p)) return d - 1;
-                }
-            }
+            double s = gr.surface(c.x + fx * d, c.z + fz * d, h, STEP_HEIGHT, STEP_HEIGHT);
+            if (Double.isNaN(s)) return d - 1;
+            for (double w = -e.halfWidth(); w <= e.halfWidth(); w += 2.0)
+                if (!gr.free(c.x + fx * d + fz * w, c.z + fz * d - fx * w, s)) return d - 1;
+            h = s;
         }
         return max;
     }

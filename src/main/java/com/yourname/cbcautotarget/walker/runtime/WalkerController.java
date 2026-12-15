@@ -6,7 +6,7 @@ import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.BellyLift;
-import com.yourname.cbcautotarget.walker.core.FootSpot;
+import com.yourname.cbcautotarget.walker.core.FootPlan;
 import com.yourname.cbcautotarget.walker.core.FreeGait;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.HullAssist;
@@ -77,13 +77,17 @@ public final class WalkerController {
     private static final int BELLY_AHEAD = 1;
     private static final double BELLY_ABOVE = 1.5;
     private static final double TWIST_BOOST = 2;
+    private static final double SPOT_EVERY = 0.1;
+    private static final double SPOT_SLACK = 1;
+    private static final double SPOT_SPACE = 0.5;
 
     private static final class Leg {
         final LegKinematics kin;
         final JointDriver[] drivers;
         final JointLimiter[] limiters;
         double[] q, sent;
-        double lag, gap = Double.NaN;
+        double lag, gap = Double.NaN, pickAge;
+        FootPlan.Pick pick;
         BlockPos foot;
         char ik = '0';
         boolean grounded = true;
@@ -447,26 +451,19 @@ public final class WalkerController {
     }
 
     // ponytail: lead uses the current hull velocity and ignores turning; upgrade path is the hull pose integrated to touchdown
-    private double spot(ServerLevel level, ServerSubLevel hull, BlockPos pos, Direction facing, V3 up, Run r, int i, GaitEngine.Out[] out, Vector3d vel, double reach, Vec3 from, double[] clear) {
+    private double spot(ServerLevel level, ServerSubLevel hull, BlockPos pos, Direction facing, V3 up, Run r, int i, GaitEngine.Out[] out, Vector3d vel, double reach, Vec3 from, double[] clear, double dt) {
         GaitEngine.Out o = out[i];
         Leg l = r.legs()[i];
-        double raise = offsets.length > i ? offsets[i] : 0;
         Vec3 lead = new Vec3(vel.x, 0, vel.z).scale(r.engine().swingLeft(o.phase()));
-        double[] h = new double[FootSpot.RAYS];
-        for (int k = 0; k < h.length; k++) {
-            V3 at = o.land().add(new V3(FootSpot.dx(k, r.spot()), 0, FootSpot.dz(k, r.spot())));
-            h[k] = FootProbe.placement(level, FootProbe.toWorld(hull, pos, facing, at).add(lead), reach, reach);
+        if (l.pick == null || (l.pickAge += dt) >= SPOT_EVERY) {
+            l.pickAge = 0;
+            l.pick = plan(level, hull, pos, facing, up, r, i, out, lead, reach);
         }
-        FootSpot.Pick p = FootSpot.choose(h, r.spot(), c -> {
-            V3 at = o.land().add(new V3(FootSpot.dx(c, r.spot()), 0, FootSpot.dz(c, r.spot())));
-            for (int j = 0; c != 0 && j < out.length; j++)
-                if (j != i && (flat(at, out[j].tip()) < FOOT_GAP || flat(at, out[j].land()) < FOOT_GAP)) return false;
-            return l.kin.fit(at, 0, raise, up, up, l.q) != null;
-        });
+        FootPlan.Pick p = l.pick;
         l.spot = p.index();
-        double sx = FootSpot.dx(p.index(), r.spot()), sz = FootSpot.dz(p.index(), r.spot());
+        double sx = FootPlan.dx(p.index(), r.spot()), sz = FootPlan.dz(p.index(), r.spot());
         r.engine().aim(i, sx, sz);
-        l.slope = p.rough() <= FootSpot.FLAT ? new V3(-p.sx(), 0, -p.sz()) : new V3(0, 0, 0);
+        l.slope = p.rough() <= FootPlan.FLAT ? new V3(-p.sx(), 0, -p.sz()) : new V3(0, 0, 0);
         clear[i] = Double.NaN;
         if (r.engine().swingProgress(o.phase()) < CLEAR_UNTIL && !Double.isNaN(p.height())) {
             Vec3 end = FootProbe.toWorld(hull, pos, facing, o.land().add(new V3(sx, 0, sz))).add(lead);
@@ -478,6 +475,33 @@ public final class WalkerController {
             if (top > p.height() + 0.1 || top > from.y + STEP_UP) clear[i] = top + CLEAR_MARGIN;
         }
         return p.height();
+    }
+
+    private FootPlan.Pick plan(ServerLevel level, ServerSubLevel hull, BlockPos pos, Direction facing, V3 up, Run r, int i, GaitEngine.Out[] out, Vec3 lead, double reach) {
+        GaitEngine.Out o = out[i];
+        Leg l = r.legs()[i];
+        double rad = r.spot();
+        V3 st = r.engine().stand(i), sh = r.engine().shift();
+        double ulx = 2 * (st.x() - o.land().x() - sh.x()), ulz = 2 * (st.z() - o.land().z() - sh.z()), ul = Math.hypot(ulx, ulz);
+        double[] h = new double[FootPlan.CELLS];
+        for (int k = 0; k < h.length; k++) {
+            V3 at = o.land().add(new V3(FootPlan.dx(k, rad), 0, FootPlan.dz(k, rad)));
+            h[k] = FootProbe.placement(level, FootProbe.toWorld(hull, pos, facing, at).add(lead), reach, reach);
+        }
+        double ref = r.planner().mean();
+        return FootPlan.choose(h, rad, ref, r.maxStep(), ul < 1e-9 ? 0 : -ulx / ul, ul < 1e-9 ? 0 : -ulz / ul, c -> {
+            V3 at = o.land().add(new V3(FootPlan.dx(c, rad), 0, FootPlan.dz(c, rad)));
+            double near = Double.POSITIVE_INFINITY;
+            for (int j = 0; j < out.length; j++)
+                if (j != i) near = Math.min(near, Math.min(flat(at, out[j].tip()), flat(at, out[j].land())));
+            if (c != FootPlan.MID && near < FOOT_GAP) return Double.NaN;
+            double rise = Double.isNaN(ref) || Double.isNaN(h[c]) ? 0 : Math.max(-r.maxStep(), Math.min(r.maxStep(), h[c] - ref));
+            V3 lift = up.mul(rise), end = at.add(new V3(ulx, 0, ulz));
+            if (!l.kin.reaches(at.add(lift), up, l.q) || !l.kin.reaches(end.add(lift), up, l.q)) return Double.NaN;
+            double slack = 0;
+            for (double f : new double[]{0.25, 0.5}) if (l.kin.reaches(end.add(new V3(ulx * f, 0, ulz * f)).add(lift), up, l.q)) slack += 0.5;
+            return SPOT_SLACK * slack + SPOT_SPACE * Math.min(1, near / (2 * FOOT_GAP));
+        });
     }
 
     private static double flat(V3 a, V3 b) {
@@ -531,6 +555,7 @@ public final class WalkerController {
             Leg l = r.legs()[i];
             swinging[i] = out[i].swing();
             ground[i] = Double.NaN;
+            if (!swinging[i]) l.pick = null;
             soles[i] = l.foot == null ? null : FootProbe.sole(level, l.foot);
             l.grounded = soles[i] == null;
             if (soles[i] == null) continue;
@@ -538,7 +563,7 @@ public final class WalkerController {
             grounded |= contact[i];
             l.grounded = contact[i];
             if (swinging[i] && vel != null) {
-                ground[i] = spot(level, hull, pos, facing, up, r, i, out, vel, reach, soles[i].world(), clear);
+                ground[i] = spot(level, hull, pos, facing, up, r, i, out, vel, reach, soles[i].world(), clear, dt);
                 continue;
             }
             Vec3 at = swinging[i] ? FootProbe.toWorld(hull, pos, facing, out[i].land()) : soles[i].world();

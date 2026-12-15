@@ -14,6 +14,7 @@ public final class FreeGait extends GaitEngine {
     private static final double LOOSE_AFTER = 0.4;
 
     private final double[] stood = new double[legs.length];
+    private final boolean[] spent = new boolean[legs.length];
 
     private FreeGait(GaitEngine base) {
         super(base.c, List.of(base.legs));
@@ -55,7 +56,10 @@ public final class FreeGait extends GaitEngine {
         double h = active > 1 ? c.lift() / 1.4 : c.lift();
         for (int i = 0; i < legs.length; i++) fly(i, k * dt / swingSec, h);
         hold = '0';
-        for (int i = 0; i < legs.length; i++) stood[i] = st[i].started ? 0 : stood[i] + dt;
+        for (int i = 0; i < legs.length; i++) {
+            stood[i] = st[i].started ? 0 : stood[i] + dt;
+            if (grounded == null || grounded[i]) spent[i] = false;
+        }
         int pending = frozen ? -1 : liftDue(moving);
         advance(k * dt / stanceSec);
         lean(pending);
@@ -92,7 +96,7 @@ public final class FreeGait extends GaitEngine {
     }
 
     private boolean loose(int i, boolean moving) {
-        return moving && grounded != null && !grounded[i] && stood[i] > LOOSE_AFTER;
+        return moving && grounded != null && !grounded[i] && stood[i] > LOOSE_AFTER && !spent[i];
     }
 
     private int liftDue(boolean moving) {
@@ -132,6 +136,7 @@ public final class FreeGait extends GaitEngine {
 
     private void lift(int i) {
         State s = st[i];
+        spent[i] = grounded != null && !grounded[i];
         s.started = true;
         s.prev = 0;
         s.f0x = s.px;

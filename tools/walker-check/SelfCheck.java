@@ -1,4 +1,5 @@
 import com.google.gson.Gson;
+import com.yourname.cbcautotarget.walker.core.FootPlan;
 import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
 import com.yourname.cbcautotarget.walker.core.WalkerFsm;
@@ -557,41 +558,38 @@ public final class SelfCheck {
     }
 
     static void footSpot(String dir) {
-        com.yourname.cbcautotarget.walker.core.FootSpot.Pick p;
-        double[] h = new double[9];
-        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
-        check(p.index() == 0 && p.height() == 0 && p.sx() == 0 && p.sz() == 0, "ровное место сдвинуто");
-        for (int k = 1; k < 9; k++) h[k] = Math.cos(Math.PI * (k - 1) / 4) > 0.1 ? 1 : 0;
-        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
-        check(p.index() > 0 && com.yourname.cbcautotarget.walker.core.FootSpot.dx(p.index(), 1) < -0.5 && p.height() == 0, "край ступеньки не обойдён: " + p.index());
-        h = new double[9];
-        h[3] = 0.2;
-        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5).index() == 0, "мелкая неровность сдвигает стопу");
-        h = new double[9];
-        h[0] = Double.NaN;
-        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
-        check(p.index() > 0 && p.height() == 0, "яма в центре не обойдена");
-        h = new double[9];
-        h[0] = Double.NaN;
-        for (int k = 6; k <= 8; k++) h[k] = 0.4;
-        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
-        check(p.index() == 7 && Math.abs(p.height() - 0.4) < 1e-9, "из двух ровных площадок выбрана не верхняя: " + p);
-        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5, c -> c != 7).height() == 0, "недостижимая верхняя площадка выбрана");
+        FootPlan.Pick p;
+        java.util.function.IntToDoubleFunction any = c -> 0;
+        double[] h = new double[FootPlan.CELLS];
+        p = FootPlan.choose(h, 1, 0, 2, 0, 0, any);
+        check(p.index() == FootPlan.MID && p.height() == 0, "ровное место сдвинуто: " + p);
+        p = FootPlan.choose(h, 1, 0, 2, 1, 0, any);
+        check(p.index() % FootPlan.N == FootPlan.N - 1 && p.height() == 0, "шаг вперёд по ровному не дальний: " + p.index());
+        for (int k = 0; k < h.length; k++) h[k] = FootPlan.dx(k, 1) > 0.1 ? 1 : 0;
+        p = FootPlan.choose(h, 1, 0, 2, 1, 0, any);
+        check(p.height() == 1 && FootPlan.dx(p.index(), 1) > 0.1, "доступный верхний уступ не выбран: " + p);
+        p = FootPlan.choose(h, 1, 0, 0.5, 1, 0, any);
+        check(p.height() == 0 && FootPlan.dx(p.index(), 1) < -0.1, "недоступный уступ выбран: " + p);
+        h = new double[FootPlan.CELLS];
+        h[FootPlan.MID] = Double.NaN;
+        p = FootPlan.choose(h, 1, 0, 2, 0, 0, any);
+        check(p.index() != FootPlan.MID && p.height() == 0, "яма в центре не обойдена");
+        h = new double[FootPlan.CELLS];
+        check(FootPlan.choose(h, 1, 0, 2, 0, 0, c -> c == 3 ? 0 : Double.NaN).index() == 3, "запрещённая точка выбрана");
+        check(FootPlan.choose(h, 1, 0, 2, 0, 0, c -> Double.NaN).index() == FootPlan.MID, "без допустимых точек не центр");
+        check(FootPlan.choose(h, 1, 0, 2, 0, 0, c -> c == 3 ? 5 : 0).index() == 3, "запас досягаемости не учтён");
         java.util.Arrays.fill(h, Double.NaN);
-        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
-        check(p.index() == 0 && Double.isNaN(p.height()), "земли нет нигде");
-        h = new double[9];
-        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5, c -> c == 3).index() == 3, "запрещённая точка выбрана");
-        check(com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5, c -> false).index() == 0, "без допустимых точек не центр");
+        p = FootPlan.choose(h, 1, 0, 2, 0, 0, any);
+        check(p.index() == FootPlan.MID && Double.isNaN(p.height()), "земли нет нигде");
         for (double slope : new double[]{0.3, -0.3}) {
-            h = new double[9];
-            for (int k = 0; k < 9; k++) h[k] = slope * com.yourname.cbcautotarget.walker.core.FootSpot.dx(k, 0.5) + 0.1 * com.yourname.cbcautotarget.walker.core.FootSpot.dz(k, 0.5);
-            p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
-            check(p.index() == 0 && Math.abs(p.sx() - slope) < 1e-9 && Math.abs(p.sz() - 0.1) < 1e-9 && p.rough() < 1e-9, "склон: " + p);
+            h = new double[FootPlan.CELLS];
+            for (int k = 0; k < h.length; k++) h[k] = slope * FootPlan.dx(k, 1) + 0.1 * FootPlan.dz(k, 1);
+            p = FootPlan.choose(h, 1, Double.NaN, 2, 0, 0, any);
+            check(p.rough() < 1e-9 && Math.abs(p.sx() - slope) < 1e-9 && Math.abs(p.sz() - 0.1) < 1e-9, "склон: " + p);
         }
-        h = new double[9];
-        for (int k = 0; k < 9; k++) h[k] = 2 * com.yourname.cbcautotarget.walker.core.FootSpot.dx(k, 0.5);
-        p = com.yourname.cbcautotarget.walker.core.FootSpot.choose(h, 0.5);
+        h = new double[FootPlan.CELLS];
+        for (int k = 0; k < h.length; k++) h[k] = 4 * FootPlan.dx(k, 1);
+        p = FootPlan.choose(h, 1, Double.NaN, 9, 0, 0, any);
         check(Math.hypot(p.sx(), p.sz()) <= 0.6 + 1e-9, "наклон подошвы не ограничен: " + p);
 
         com.yourname.cbcautotarget.walker.core.StancePlanner sp = new com.yourname.cbcautotarget.walker.core.StancePlanner(2, 3);
@@ -702,6 +700,10 @@ public final class SelfCheck {
         check(!p.stance(1), "нет паузы после остановки");
         for (int i = 0; i < 20; i++) p.step(false, none, step, 0.05);
         check(p.stance(1), "опора не вернулась после паузы");
+        com.yourname.cbcautotarget.walker.core.StancePlanner h = new com.yourname.cbcautotarget.walker.core.StancePlanner(4, 3);
+        for (int i = 0; i < 80; i++) off = h.step(true, none, flat, 0.05);
+        for (int i = 0; i < 40; i++) off = h.step(true, none, new double[]{64, 64, 64, 62}, 0.05);
+        check(off[3] < -1, "стопа над землёй не опустилась: " + off[3]);
     }
 
     static void balance(String dir) {
@@ -997,6 +999,10 @@ public final class SelfCheck {
         still.balance(2, 0.1, 1.5, 0.5);
         int[] m = lifts(still, pick, WalkCommand.ZERO, 400, new boolean[2]);
         for (int i = 0; i < 4; i++) check(m[i] == 0, "на месте разгруженная нога топчется: " + i);
+        GaitEngine dead = crawl4(dir, true);
+        dead.balance(2, 0.1, 1.5, 0.5);
+        int[] d = lifts(dead, pick, new WalkCommand(1, 0, 0), 2400, new boolean[2]);
+        check(d[pick] <= 5, "нога без контакта лифтится без конца: " + d[pick]);
         System.out.println("loose: нога " + pick + " шагнула первой вместо " + early + " (" + n[pick] + " отрыв), на месте шагов нет");
     }
 

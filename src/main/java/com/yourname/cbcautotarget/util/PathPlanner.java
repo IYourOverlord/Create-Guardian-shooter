@@ -1,15 +1,16 @@
 package com.yourname.cbcautotarget.util;
 
-import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 
 public final class PathPlanner {
     public interface Grid { boolean blocked(int x, int z); }
+
+    public interface Terrain { double step(int fx, int fz, double fh, int tx, int tz); }
 
     private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 
@@ -18,7 +19,7 @@ public final class PathPlanner {
     private static final class Node {
         final int x, z;
         Node parent;
-        double g = Double.POSITIVE_INFINITY, heading;
+        double g = Double.POSITIVE_INFINITY, heading, h;
         boolean closed;
         Node(int x, int z) { this.x = x; this.z = z; }
     }
@@ -35,18 +36,20 @@ public final class PathPlanner {
 
     public static List<int[]> plan(int sx, int sz, double startHeading, int gx, int gz,
                                    Grid grid, int maxExpand, double turnWeight) {
-        Long2ObjectOpenHashMap<Node> nodes = new Long2ObjectOpenHashMap<>();
-        Long2ByteOpenHashMap blockedCache = new Long2ByteOpenHashMap();
-        Grid blocked = (x, z) -> {
-            if (Math.abs(x - sx) <= 1 && Math.abs(z - sz) <= 1) return false;
-            long k = key(x, z);
-            byte v = blockedCache.get(k);
-            if (v == 0) blockedCache.put(k, v = (byte) (grid.blocked(x, z) ? 2 : 1));
-            return v == 2;
+        return plan(sx, sz, 0, startHeading, gx, gz, (fx, fz, fh, tx, tz) -> grid.blocked(tx, tz) ? Double.NaN : 0, maxExpand, turnWeight);
+    }
+
+    public static List<int[]> plan(int sx, int sz, double sh, double startHeading, int gx, int gz,
+                                   Terrain terrain, int maxExpand, double turnWeight) {
+        Map<Long, Node> nodes = new HashMap<>();
+        Terrain step = (fx, fz, fh, tx, tz) -> {
+            double h = terrain.step(fx, fz, fh, tx, tz);
+            return Double.isNaN(h) && Math.abs(tx - sx) <= 1 && Math.abs(tz - sz) <= 1 ? fh : h;
         };
 
         Node start = new Node(sx, sz);
         start.g = 0;
+        start.h = sh;
         start.heading = startHeading;
         start.parent = start;
         nodes.put(key(sx, sz), start);
@@ -67,12 +70,19 @@ public final class PathPlanner {
 
             for (int[] d : DIRS) {
                 int nx = cur.x + d[0], nz = cur.z + d[1];
-                if (blocked.blocked(nx, nz)) continue;
-                if (d[0] != 0 && d[1] != 0 && (blocked.blocked(cur.x + d[0], cur.z) || blocked.blocked(cur.x, cur.z + d[1]))) continue;
+                double h = step.step(cur.x, cur.z, cur.h, nx, nz);
+                if (Double.isNaN(h)) continue;
+                if (d[0] != 0 && d[1] != 0 && (Double.isNaN(step.step(cur.x, cur.z, cur.h, cur.x + d[0], cur.z)) || Double.isNaN(step.step(cur.x, cur.z, cur.h, cur.x, cur.z + d[1])))) continue;
                 Node nb = nodes.computeIfAbsent(key(nx, nz), k -> new Node(nx, nz));
                 if (nb.closed) continue;
                 Node from = cur;
-                if (cur.parent != cur && clear(cur.parent, nb, blocked)) from = cur.parent;
+                if (cur.parent != cur) {
+                    double line = line(cur.parent, nb, step);
+                    if (!Double.isNaN(line)) {
+                        from = cur.parent;
+                        h = line;
+                    }
+                }
                 double ang = Math.atan2(nb.z - from.z, nb.x - from.x);
                 double ng = from.g + Math.hypot(nb.x - from.x, nb.z - from.z)
                         + turnWeight * Math.abs(wrap(ang - from.heading));
@@ -80,6 +90,7 @@ public final class PathPlanner {
                     nb.g = ng;
                     nb.parent = from;
                     nb.heading = ang;
+                    nb.h = h;
                     open.add(new Entry(nb, ng + Math.hypot(gx - nb.x, gz - nb.z)));
                 }
             }
@@ -87,13 +98,19 @@ public final class PathPlanner {
         return best == start ? List.of() : build(best);
     }
 
-    private static boolean clear(Node a, Node b, Grid blocked) {
-        int steps = (int) Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2);
+    private static double line(Node a, Node b, Terrain step) {
+        int steps = (int) Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2), px = a.x, pz = a.z;
+        double h = a.h;
         for (int i = 1; i <= steps; i++) {
             double t = (double) i / steps;
-            if (blocked.blocked((int) Math.round(a.x + (b.x - a.x) * t), (int) Math.round(a.z + (b.z - a.z) * t))) return false;
+            int x = (int) Math.round(a.x + (b.x - a.x) * t), z = (int) Math.round(a.z + (b.z - a.z) * t);
+            if (x == px && z == pz) continue;
+            h = step.step(px, pz, h, x, z);
+            if (Double.isNaN(h)) return h;
+            px = x;
+            pz = z;
         }
-        return true;
+        return h;
     }
 
     private static List<int[]> build(Node end) {

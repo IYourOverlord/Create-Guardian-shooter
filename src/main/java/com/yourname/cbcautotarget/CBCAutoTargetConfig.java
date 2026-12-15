@@ -63,7 +63,7 @@ public class CBCAutoTargetConfig {
         WALKER_STICK_FORCE = BUILDER.defineInRange("stick_force", 0.5, 0.05, 4.0);
         WALKER_STICK_RIGID = BUILDER.define("stick_rigid", false);
         WALKER_ASSIST = BUILDER.defineInRange("assist", 4.0, 0.0, 20.0);
-        WALKER_SPOT = BUILDER.defineInRange("spot_radius", 0.5, 0.0, 1.5);
+        WALKER_SPOT = BUILDER.defineInRange("spot_radius", 1.0, 0.0, 1.5);
         WALKER_MAX_TILT = BUILDER.defineInRange("max_tilt", 20.0, 0.0, 35.0);
         WALKER_LAG = BUILDER.defineInRange("lag", 1.0, 0.0, 8.0);
         WALKER_BELLY = BUILDER.defineInRange("belly_clearance", 1.0, 0.0, 3.0);

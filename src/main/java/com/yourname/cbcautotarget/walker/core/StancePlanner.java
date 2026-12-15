@@ -19,10 +19,13 @@ public final class StancePlanner {
     private static final double TWIST_STEP = 0.3;
     private static final double GAP_MIN = -0.2;
     private static final double GAP_MAX = 0.8;
+    private static final double REMEASURE = 0.15;
+    private static final double REMEASURE_AFTER = 0.3;
 
     private final double maxStep;
     private final double[] held, next, off, twist;
     private final boolean[] swing;
+    private final double[] low;
     private boolean wasRunning;
     private double settle = START_SETTLE;
     private double[] x, z;
@@ -35,6 +38,7 @@ public final class StancePlanner {
         off = new double[legs];
         twist = new double[legs];
         swing = new boolean[legs];
+        low = new double[legs];
         Arrays.fill(held, Double.NaN);
         Arrays.fill(next, Double.NaN);
     }
@@ -117,7 +121,7 @@ public final class StancePlanner {
                 if (seen) next[i] = ground[i];
             } else {
                 if (swing[i]) held[i] = next[i];
-                if (seen && (!running || Double.isNaN(held[i]))) held[i] = next[i] = ground[i];
+                if (seen && (!running || Double.isNaN(held[i]) || hover(i, held[i] - ground[i], dt))) held[i] = next[i] = ground[i];
             }
             swing[i] = swinging[i];
         }
@@ -151,6 +155,14 @@ public final class StancePlanner {
             out[i] = off[i];
         }
         return out;
+    }
+
+    // ponytail: a planted foot hanging over the measured ground for REMEASURE_AFTER takes the measured height; upgrade path is a per-leg contact estimator
+    private boolean hover(int i, double above, double dt) {
+        low[i] = above > REMEASURE ? low[i] + dt : 0;
+        if (low[i] < REMEASURE_AFTER) return false;
+        low[i] = 0;
+        return true;
     }
 
     public boolean stance(int i) {
@@ -189,7 +201,7 @@ public final class StancePlanner {
         sz += dz * step;
     }
 
-    private double mean() {
+    public double mean() {
         double sum = 0;
         int n = 0;
         for (double h : held)

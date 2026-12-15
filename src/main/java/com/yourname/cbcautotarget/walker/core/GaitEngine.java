@@ -45,6 +45,7 @@ public class GaitEngine {
     private static final double ACTIVE_LIFT_DIV = 1.4;
     private static final double LIFT_WANT = 1.75;
     static final double SHIFT_RATE = 2;
+    private static final double AIM_RATE = 6;
     // ponytail: fixed inset for the weight shift; upgrade path is a config value
     static final double INSET = 0.4;
     private static final double EDGE = 1e-6;
@@ -445,7 +446,7 @@ public class GaitEngine {
     }
 
     void slew(State s, int i) {
-        double dx = aimX[i] - s.sx, dz = aimZ[i] - s.sz, d = Math.hypot(dx, dz), m = SHIFT_RATE * dt, k = d > m ? m / d : 1;
+        double dx = aimX[i] - s.sx, dz = aimZ[i] - s.sz, d = Math.hypot(dx, dz), m = AIM_RATE * dt, k = d > m ? m / d : 1;
         s.sx += dx * k;
         s.sz += dz * k;
     }
