@@ -1,5 +1,6 @@
 package com.yourname.cbcautotarget.walker.runtime;
 
+import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
@@ -101,7 +102,9 @@ public final class WalkerController {
     private record Run(GaitEngine engine, Leg[] legs, StancePlanner planner, PlantManager plants, double maxStep, boolean stick, double force, double assist, double spot, double twist, BellyLift belly, List<ServerSubLevel> bodies) {}
 
     private final WalkerFsm fsm = new WalkerFsm();
-    private Rig last;
+    private static final Gson POSE = new GsonBuilder().serializeSpecialFloatingPointValues().create();
+
+    private Rig last, pose, stand;
     private int stable, scans, timer, logTimer;
     private double lastYaw;
     private volatile double yaw, tilt;
@@ -115,6 +118,20 @@ public final class WalkerController {
     private double airtime = AIR_GRACE;
     private double age, pace = 1, bellyAge, stallAge;
     private volatile double assisted, lifted;
+
+    public String savePose() {
+        Rig r = stand != null ? stand : pose;
+        return r == null ? "" : POSE.toJson(r);
+    }
+
+    public void loadPose(String json) {
+        try {
+            Rig r = json.isBlank() ? null : POSE.fromJson(json, Rig.class);
+            pose = r == null || r.legs().isEmpty() ? null : r;
+        } catch (RuntimeException e) {
+            pose = null;
+        }
+    }
 
     public WalkerStatus status() {
         return fsm.status();
@@ -252,7 +269,11 @@ public final class WalkerController {
         if (!same && last != null) problem = "поза меняется между сканами";
         last = rig;
         fsm.note(stable >= STABLE_SCANS ? "сканирование" : "сканирование: " + (problem.isEmpty() ? "ожидание стабильности " + stable + "/" + STABLE_SCANS : problem));
-        if (stable >= STABLE_SCANS) build(level, pos, facing, r.get().output());
+        if (stable < STABLE_SCANS) return;
+        RigBuilder.Output o = r.get().output();
+        if (pose != null && pose.fits(o.rig(), POS_TOL)) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
+        else pose = null;
+        build(level, pos, facing, o);
     }
 
     private String check(ServerLevel level, LegScanner.Result r) {
@@ -305,6 +326,7 @@ public final class WalkerController {
                 legs[i] = new Leg(new LegKinematics(spec), drivers, limiters, q);
             }
             fault = null;
+            stand = rig;
             LOG.info("[walker] {}", engine.info());
             if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[walker] rig {}", new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(rig));
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();

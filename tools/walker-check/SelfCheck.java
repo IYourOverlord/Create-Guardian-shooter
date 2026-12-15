@@ -461,6 +461,7 @@ public final class SelfCheck {
         slope();
         balance(dir);
         free(dir);
+        poseRoundTrip(dir);
         twist();
         contact(dir);
         loose(dir);
@@ -997,5 +998,14 @@ public final class SelfCheck {
         int[] m = lifts(still, pick, WalkCommand.ZERO, 400, new boolean[2]);
         for (int i = 0; i < 4; i++) check(m[i] == 0, "на месте разгруженная нога топчется: " + i);
         System.out.println("loose: нога " + pick + " шагнула первой вместо " + early + " (" + n[pick] + " отрыв), на месте шагов нет");
+    }
+
+    static void poseRoundTrip(String dir) {
+        com.google.gson.Gson gson = new com.google.gson.GsonBuilder().serializeSpecialFloatingPointValues().create();
+        Rig rig = RigBuilder.build(load(dir)).rig();
+        Rig back = gson.fromJson(gson.toJson(rig), Rig.class);
+        check(back.equals(rig), "поза после сериализации изменилась");
+        check(rig.fits(back, 0.1), "сохранённая поза не подходит к собственному скану");
+        System.out.println("pose: круговая сериализация и fits ok");
     }
 }

@@ -360,3 +360,9 @@
 - Файлы: `CBCAutoTargetConfig.java`, `walker/core/StancePlanner.java`, `GaitEngine.java`, `FreeGait.java`, `walker/drive/JointDriver.java`, `SynaxisJointDriver.java`, `walker/runtime/WalkerController.java`, `tools/walker-check/SelfCheck.java`, `tools/walker-check/trace_report.py`, `walker/01_FACTS.md` (раздел 21), `walker/02_PROGRESS.md`, `project-index`.
 - Проверить в игре: `./gradlew build` (минимум `JointDriver.torque`, `Run.twist`); затем сценарий A/B/C из отчёта; разбор логов `python3 tools/walker-check/trace_report.py latest.log`.
 - Известные проблемы: Minecraft-код не компилировался; усиление коррекции 1,0 и множитель 2 не подобраны под задержку цепочки лимитер, мотор (в модели задержка 0,3 с).
+
+### S10i, правка: восстановлены savePose и loadPose (2026-12-15)
+- Причина: архив S10i перезаписал локальный `WalkerController.java`, в котором были `savePose` и `loadPose`; `MachineSoulBlockEntity` (поле `WalkerPose` в NBT) и `Rig.fits`, `PlantManager.held` остались в репозитории без них, сборка падала.
+- Оригинал утерян, методы восстановлены по следам в коде, а не по исходнику: `savePose` отдаёт используемый `Rig` как JSON (Gson), `loadPose` его читает; при стабильном скане сохранённая поза подставляется вместо отсканированной только если `Rig.fits(скан, 0.1)`, иначе сбрасывается. Самопроверка `poseRoundTrip`: JSON туда и обратно даёт равный `Rig`.
+- Не сделано: `PlantManager.held(i)` по-прежнему нигде не вызывается (куда его подключал оригинал, неизвестно).
+- Проверить в игре: сохранить мир с включённым ходоком, перезагрузить; ходок должен встать в сохранённую стойку, а не принять сложенные ноги за стойку; пересобранный робот с другой цепью должен получить новый скан (в логе нет подмены).
