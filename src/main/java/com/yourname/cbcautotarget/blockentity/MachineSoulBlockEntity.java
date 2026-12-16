@@ -476,6 +476,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
         com.yourname.cbcautotarget.walker.WalkerDebug.tick(sl, pos, state);
         be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, be.walkerNative ? be.walkCommand(sl) : com.yourname.cbcautotarget.walker.model.WalkCommand.ZERO);
+        if (be.walker.takeCaptured()) be.setChanged();
 
         if (SableCompat.isAvailable()) {
             if (++be.subLevelCacheTimer >= SUBLEVEL_CACHE_INTERVAL) {

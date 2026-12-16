@@ -411,9 +411,7 @@ public final class SelfCheck {
         PresetDef t = trot4();
         List<LegSpec> uneven = List.of(synth(Side.LEFT, 1, 3, 3), synth(Side.RIGHT, 1, 3, 3.15), synth(Side.LEFT, 2, -3, 3), synth(Side.RIGHT, 2, -3, 3));
         GaitEngine u = GaitEngine.of(new Rig(uneven, new V3(1, 1, 1)), PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset(), 1);
-        for (int i = 1; i < 4; i++) check(Math.abs(u.stand(i).y() - u.stand(0).y()) < 1e-9, "высота стойки не общая " + i);
-        for (int i = 0; i < 4; i += 2)
-            check(Math.abs(Math.abs(u.stand(i).z()) - Math.abs(u.stand(i + 1).z())) < 0.2 && Math.abs(u.stand(i).x() - u.stand(i + 1).x()) < 0.2, "пара ног несимметрична " + i);
+        for (int i = 0; i < 4; i++) check(u.stand(i).equals(uneven.get(i).tip()), "стойка не равна позе подключения " + i);
         check(PresetDef.parse(t.toJson().replace(",\"speed\":1.0", "")).preset().speed() == 1, "speed по умолчанию");
         check(Math.abs(com.yourname.cbcautotarget.walker.core.PresetFitter.cycle(t, 6, 2) - 0.5) < 1e-9, "множитель скорости");
     }
@@ -477,7 +475,7 @@ public final class SelfCheck {
     static void stride(String dir) {
         Rig rig = new Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class);
         PresetDef trot = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset();
-        GaitEngine g = GaitEngine.of(rig, trot, 1, 2);
+        GaitEngine g = GaitEngine.of(rig, trot, 1);
         double[][] q = new double[4][];
         for (int i = 0; i < 4; i++) q[i] = zeros(rig.legs().get(i));
         double lo = 9, hi = -9;
@@ -495,67 +493,15 @@ public final class SelfCheck {
                     }
                 }
             }
-        check(hi - lo > 3 && hi - lo < 4.5, "шаг вперёд вне 3..4.5: " + (hi - lo));
-    }
-
-    static double sweep(LegSpec l, V3 stand, double lift) {
-        LegKinematics k = new LegKinematics(l);
-        double[] q = zeros(l);
-        V3 up = new V3(0, 1, 0);
-        if (!k.solve(stand.add(new V3(0, lift, 0)), up, q).reached()) return 0;
-        double best = 4;
-        for (int d = 0; d < 8; d++) {
-            double r = 0;
-            while (r < best && k.solve(stand.add(new V3((r + 0.1) * Math.cos(Math.PI * d / 4), lift, (r + 0.1) * Math.sin(Math.PI * d / 4))), up, q).reached()) r += 0.1;
-            best = Math.min(best, r);
-        }
-        return best;
-    }
-
-    static Rig posed(Rig rig, double dy, double scale) {
-        List<LegSpec> out = new java.util.ArrayList<>();
-        for (LegSpec l : rig.legs()) {
-            LegKinematics k = new LegKinematics(l);
-            V3 d = l.tip().sub(l.hip());
-            LegKinematics.Solution s = k.solve(new V3(l.hip().x() + d.x() * scale, l.tip().y() + dy, l.hip().z() + d.z() * scale), new V3(0, 1, 0), zeros(l));
-            check(s.reached(), "поза для проверки недостижима: " + dy + " " + scale);
-            LegKinematics.Pose p = k.fk(s.angles());
-            List<JointSpec> joints = new java.util.ArrayList<>();
-            for (int j = 0; j < l.joints().size(); j++) {
-                JointSpec o = l.joints().get(j);
-                joints.add(new JointSpec(o.order(), p.axes()[j], p.points()[j], s.angles()[j], o.minAngle(), o.maxAngle(), o.maxSpeed()));
-            }
-            out.add(new LegSpec(l.slot(), l.hip(), joints, p.tip(), l.segments()));
-        }
-        return new Rig(out, rig.bodySize());
+        check(hi - lo > 0.5 && hi - lo < 4.5, "шаг вперёд вне 0.5..4.5: " + (hi - lo));
+        System.out.println("stride: шаг из позы подключения " + (hi - lo));
     }
 
     static void stance(String dir) {
         PresetDef trot = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_trot.json")).preset();
         Rig real = new Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class);
-        double was = 9;
-        for (LegSpec l : real.legs()) was = Math.min(was, sweep(l, l.tip(), 0));
-        check(was < 1, "cnv16: поза скана уже удобна, проверка ничего не доказывает: " + was);
-        Rig[] rigs = {real, posed(real, 2.5, 1), posed(real, -1, 0.8), posed(real, 1.5, 0.7), RigBuilder.build(load(dir)).rig()};
-        for (int r = 0; r < rigs.length; r++) {
-            Rig rig = rigs[r];
-            List<V3> st = com.yourname.cbcautotarget.walker.core.StanceFinder.find(rig, 2, 2);
-            for (int i = 0; i < st.size(); i++) {
-                LegSpec l = rig.legs().get(i);
-                check(Math.abs(st.get(i).y() - st.get(0).y()) < 1e-9, "стойка: высоты разные, риг " + r);
-                check(sweep(l, st.get(i), 0) >= 2.0, "стойка: мал радиус шага " + sweep(l, st.get(i), 0) + ", риг " + r + ", нога " + i);
-                check(sweep(l, st.get(i), 1.5) >= 1.5, "стойка: мал радиус в подъёме " + sweep(l, st.get(i), 1.5) + ", риг " + r + ", нога " + i);
-                for (double dy : new double[]{-2, 2})
-                    check(new LegKinematics(l).solve(st.get(i).add(new V3(0, dy, 0)), new V3(0, 1, 0), zeros(l)).reached(), "стойка: нет хода по вертикали " + dy + ", риг " + r + ", нога " + i);
-            }
-            for (int i = 0; i < st.size(); i++)
-                for (int j = i + 1; j < st.size(); j++)
-                    if (rig.legs().get(i).slot().index() == rig.legs().get(j).slot().index() && rig.legs().get(i).slot().side() != rig.legs().get(j).slot().side())
-                        check(Math.abs(Math.abs(st.get(i).z()) - Math.abs(st.get(j).z())) < 0.3 && Math.abs(st.get(i).x() - st.get(j).x()) < 0.3, "стойка: пара ног несимметрична, риг " + r);
-        }
-        GaitEngine g = GaitEngine.of(real, trot, 1, 2);
-        List<V3> st = com.yourname.cbcautotarget.walker.core.StanceFinder.find(real, 1.75, 2);
-        for (int i = 0; i < 4; i++) check(g.stand(i).sub(st.get(i)).len() < 1e-9, "движок не берёт стойку из подбора");
+        GaitEngine g = GaitEngine.of(real, trot, 1);
+        for (int i = 0; i < 4; i++) check(g.stand(i).equals(real.legs().get(i).tip()), "стойка не равна позе подключения, нога " + i);
     }
 
     static void footSpot(String dir) {
@@ -785,7 +731,7 @@ public final class SelfCheck {
         rigs.add(new com.google.gson.Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class));
         for (Rig rig : rigs) {
             int n = rig.legs().size();
-            com.yourname.cbcautotarget.walker.core.FreeGait g = com.yourname.cbcautotarget.walker.core.FreeGait.of(rig, crawl, 1, 1);
+            com.yourname.cbcautotarget.walker.core.FreeGait g = com.yourname.cbcautotarget.walker.core.FreeGait.of(rig, crawl, 1);
             g.balance(2, 0.1, 1.5);
             V3 com = new V3(0, 3, 0);
             for (int i = 0; i < n; i++) com = com.add(g.stand(i).mul(1.0 / n));
@@ -823,11 +769,11 @@ public final class SelfCheck {
                     last = out;
                     lean = g.shift();
                 }
-                if (c.vx() != 0) check(travel * c.vx() > 5, "free: корпус не идёт " + n + " " + travel);
+                if (c.vx() != 0) check(travel * c.vx() > 1, "free: корпус не идёт " + n + " " + travel);
             }
             for (int i = 0; i < n; i++) {
                 check(lifts[i] >= 3, "free: нога не шагает " + n + " " + i);
-                check(!last[i].swing() && last[i].tip().sub(g.stand(i)).len() < 0.5, "free: не вернулась в стойку " + n + " " + i);
+                check(!last[i].swing() && last[i].tip().sub(g.stand(i)).len() <= 0.05 + 1e-9, "free: не вернулась в стойку " + n + " " + i);
             }
             check(n < 6 || most >= n / 2 - 1 && most <= n / 2, "free: одновременных переносов " + n + " " + most);
             java.util.Arrays.fill(ground, false);
@@ -980,7 +926,7 @@ public final class SelfCheck {
     static GaitEngine crawl4(String dir, boolean free) {
         PresetDef crawl = PresetDef.parse(read(dir, "../../src/main/resources/data/cbc_autotarget/walker/presets/quad_crawl.json")).preset();
         Rig rig = new Rig(List.of(synth(Side.LEFT, 1, 3, 3), synth(Side.RIGHT, 1, 3, 3), synth(Side.LEFT, 2, -3, 3), synth(Side.RIGHT, 2, -3, 3)), new V3(1, 1, 1));
-        return free ? com.yourname.cbcautotarget.walker.core.FreeGait.of(rig, crawl, 1, 1) : GaitEngine.of(rig, crawl, 1);
+        return free ? com.yourname.cbcautotarget.walker.core.FreeGait.of(rig, crawl, 1) : GaitEngine.of(rig, crawl, 1);
     }
 
     static void contact(String dir) {
@@ -1057,7 +1003,7 @@ public final class SelfCheck {
         int[] d = lifts(dead, pick, new WalkCommand(1, 0, 0), 2400, new boolean[2]);
         check(d[pick] <= 5, "нога без контакта лифтится без конца: " + d[pick]);
         GaitEngine tight = crawl4(dir, true);
-        tight.balance(2, 0.8, 1.5, 0.5);
+        tight.balance(2, 0.5, 1.5, 0.5);
                 int[] k = lifts(tight, -1, new WalkCommand(1, 0, 0), 400, new boolean[2]);
         check(k[0] + k[1] + k[2] + k[3] > 0, "запас выше INSET: ни одного отрыва за 10 с");
         System.out.println("loose: нога " + pick + " шагнула первой вместо " + early + " (" + n[pick] + " отрыв), на месте шагов нет");

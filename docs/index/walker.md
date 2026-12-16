@@ -1,0 +1,59 @@
+# Walker Shard (`docs/index/walker.md`)
+
+Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, scanner, joint driver, terrain probing, presets, and data models (37 `.java` files).
+
+## Runtime & Debug (`walker/`, `walker/runtime/`)
+
+- **WalkerController** `[runtime, 692L]` — Owns `WalkerFsm`, periodic leg rescan (`SCAN_EVERY = 10`, `STABLE_SCANS = 3`), rig/preset fitting, pose persistence (`savePose`/`loadPose`), and `physicsTick` loop (stance planning, `FootPlan`, `PlantManager`, `BellyLift`, `HullAssist`, `JointLimiter`, Synaxis drive).
+  - `api`: `serverTick(ServerLevel, BlockPos, Direction, boolean, WalkCommand)`, `physicsTick(ServerSubLevel, RigidBodyHandle, BlockPos, double)`, `stop()`, `status()`, `savePose()`, `loadPose(String)`
+- **WalkerDebug** `[debug, 24L]` — Every `200` ticks logs `LegScanner.scan` report & renames when `WALKER_DEBUG` is enabled and `synaxis` is loaded.
+  - `api`: `tick(ServerLevel, BlockPos, BlockState)`
+
+## Scan & Drive & Terrain & Presets (`walker/scan/`, `drive/`, `terrain/`, `preset/`)
+
+- **LegScanner** `[scan, 140L]` — Reads Sable/Synaxis physics joints and `LEG_FOOT` blocks (`SableCompat`) into hull-local `RigBuilder.Input` and delegates to `RigBuilder.build`.
+  - `api`: `Result`, `scan(ServerLevel, BlockPos, Direction)`
+- **RigBuilder** `[scan, 161L]` — Walks rotary joint chains from hull to `LEG_FOOT` tips, infers `LegSlot`s (`LEFT`/`RIGHT` + index), builds `Rig` + `ScanReport` + `Rename`s + `Bind`s.
+  - `api`: `JointRec`, `BodyRec`, `Input`, `Output`, `build(Input)`
+- **LegNames** `[scan, 67L]` — Parses/formats joint & foot names (`L1.1`, `R2.3`, or legacy `leg_1_hip`); `FOOT = 0`.
+  - `api`: `FOOT`, `parse(String)`, `format(Side, int, int)`
+- **ScanReport** `[scan, 26L]` — Structured scan diagnostics (`OK`, `NO_MOTOR`, `AMBIGUOUS`, `UNSUPPORTED_DOF`, `NO_FOOT`) and text formatter.
+  - `api`: `LegStatus`, `LegReport`, `count(LegStatus)`, `text()`
+- **JointDriver** `[drive, 17L]` — Abstraction over a rotary motor joint (`angle`, `speed`, `torque`, `drive`, `write`, `connected`).
+- **SynaxisJointDriver** `[drive, 71L]` — Reflection adapter to Synaxis `IRotaryMotor` BEs and `IChairInput` seat steering (`chairInput`).
+  - `api`: `available()`, `of(BlockEntity)`, `chairInput(ServerLevel, Predicate<BlockPos>)`, `write(double)`
+- **FootProbe** `[terrain, 76L]` — Converts body-local `V3` to world coords, locates `LEG_FOOT` soles (`sole`), and raycasts ground height (`placement`, `ground`).
+  - `api`: `Sole`, `toWorld(...)`, `sole(ServerLevel, BlockPos)`, `placement(...)`, `ground(...)`
+- **PlantManager** `[terrain, 87L]` — Controls `Anchor` hold state and creates/destroys Sable fixed/pin constraints between `LEG_FOOT` body and ground.
+  - `api`: `update(...)`, `held(int)`, `failed()`, `state(int)`, `releaseAll()`
+- **Presets** `[preset, 50L]` — `SimpleJsonResourceReloadListener` loading `data/<ns>/walker/presets/*.json` and selecting best match by leg count/name.
+  - `api`: `register(AddReloadListenerEvent)`, `pick(int, String)`
+
+## Core Kinematics, Gait & Balance (`walker/core/`)
+
+- **GaitEngine** `[core, 479L]` — Phase-driven periodic gait generator with reach-circle `span` estimation, CoM support-polygon margin (`balance`), weight shift, and swing/stance trajectory outputs (`Out[]`).
+  - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`, `sense(V3, V3, boolean[])`, `balance(...)`, `stand(int)`, `margin()`, `shift()`
+- **FreeGait** `[core, 212L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin.
+  - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`
+- **LegKinematics** `[core, 261L]` — Closed-form (`YAW_PITCH_PITCH`, `PITCH_PITCH`) and damped-Newton (`GENERAL`) IK/FK solver with joint clamping and `fit` step search.
+  - `api`: `Scheme`, `Pose`, `Solution`, `Fit`, `fk(double[])`, `solve(V3, V3, double[])`, `reaches(V3, V3, double[])`, `fit(...)`, `reach()`
+- **StancePlanner** `[core, 222L]` — Smoothly tracks terrain height per foot (`maxStep`), fits ground plane (`slopeX`/`slopeZ`), and computes foothold twist/hover flags.
+  - `api`: `step(...)`, `follow(...)`, `level(...)`, `twist(...)`, `stance(int)`, `swinging(int)`
+- **FootPlan** `[core, 85L]` — Evaluates `5x5` height grid (`CELLS = 25`, `FLAT = 0.2`) around nominal landing spot, scoring flatness, step height, and forward travel.
+  - `api`: `Pick`, `choose(...)`, `dx(int, double)`, `dz(int, double)`
+- **PresetFitter** `[core, 71L]` — Maps `LegSlot`s to preset phases, scales cycle time to reach/speed, and computes/insets 2D convex-hull support-polygon margin.
+  - `api`: `defaultName(int)`, `phase(PresetDef, LegSlot)`, `cycle(PresetDef, double, double)`, `margin(...)`, `edge(...)`, `push(...)`
+- **RigProfile** `[core, 58L]` — Computes leg-mass share, support margin, and minimum `shift`/`tolerance` recommendations from rig geometry & body mass.
+  - `api`: `of(V3[], V3, double, double[], double)`, `floor(double)`, `warns(double)`, `brief(double)`
+- **JointLimiter** `[core, 54L]` — Rate/acceleration-limited joint target filter with warmup ramp (`Limits.DEFAULT`).
+  - `api`: `Limits`, `step(double, double)`, `speed()`
+- **WalkerFsm** `[core, 46L]` — State machine transitioning `OFF -> SCANNING -> READY <-> WALKING | FAILED` with status reason.
+  - `api`: `status()`, `state()`, `enable(boolean)`, `ready()`, `moving(boolean)`, `fail(String)`, `rescan()`
+- **V3** `[core, 41L]` — Immutable 3D vector record (`add`, `sub`, `mul`, `dot`, `cross`, `unit`, `across`, `rotate`).
+- **Anchor** `[core, 23L]`, **BellyLift** `[core, 23L]`, **HullAssist** `[core, 22L]`, **Lowest** `[core, 13L]` — Contact pin timeout/hold (`Anchor`), belly-clearance lift (`BellyLift`), damped hull upright/yaw assist (`HullAssist`), lowest-foot tie mask (`Lowest`).
+- **UNWIRED (`walker/core/`)**: `FootSpot` (93L, 9-ray sole plane fitter), `PinRule` (16L, static pin thresholds `MAX_GAP`/`MIN_PINS`), `StanceFinder` (89L, coarse grid stance height/out-distance optimizer).
+
+## Models (`walker/model/`)
+
+- `WalkCommand` (5L, `vx, vz, omega`, `ZERO`), `WalkerStatus` (5L, `State`), `Rig` (32L, `fits`/`similar`), `LegSpec` (11L), `JointSpec` (5L), `LegSlot` (7L), `Side` (3L), `PresetDef` (78L, JSON codec + `validate()`).
+- **UNWIRED (`walker/model/`)**: `GaitParams` (3L, unused record).

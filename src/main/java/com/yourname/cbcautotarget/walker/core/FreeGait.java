@@ -12,17 +12,17 @@ public final class FreeGait extends GaitEngine {
     private static final double MIN_ERROR = 0.25;
     private static final double SAME_ERROR = 0.8;
     private static final double LOOSE_AFTER = 0.4;
+    private static final double REST_ERROR = 0.05;
 
     private final double[] stood = new double[legs.length];
     private final boolean[] spent = new boolean[legs.length];
 
     private FreeGait(GaitEngine base) {
         super(base.c, List.of(base.legs));
-        drop = base.drop;
     }
 
-    public static FreeGait of(Rig rig, PresetDef p, double speed, double climb) {
-        return new FreeGait(GaitEngine.of(rig, p, speed, climb));
+    public static FreeGait of(Rig rig, PresetDef p, double speed) {
+        return new FreeGait(GaitEngine.of(rig, p, speed));
     }
 
     @Override
@@ -105,8 +105,8 @@ public final class FreeGait extends GaitEngine {
         for (int i = 0; i < legs.length; i++) {
             if (st[i].started) continue;
             V3 to = goal(i, ux[i], uz[i]);
-            error[i] = loose(i, moving) ? Double.MAX_VALUE : Math.hypot(st[i].px - to.x(), st[i].pz - to.z());
-            if (error[i] > MIN_ERROR) due.add(i);
+            error[i] = loose(i, moving) ? Double.MAX_VALUE : moving ? Math.hypot(st[i].px - to.x(), st[i].pz - to.z()) : Math.hypot(st[i].px, st[i].pz);
+            if (error[i] > (moving ? MIN_ERROR : REST_ERROR)) due.add(i);
         }
         due.sort((a, b) -> Double.compare(error[b], error[a]));
         boolean late = waited >= contactWait;

@@ -63,7 +63,7 @@ public class GaitEngine {
     private final Axis[] axes;
     final double[] sign = new double[3], lang = new double[3];
     final double stanceSec, swingSec;
-    double drop, margin, dt;
+    double margin, dt;
     boolean running;
     double pace = 1;
     boolean frozen;
@@ -101,26 +101,19 @@ public class GaitEngine {
     }
 
     public static GaitEngine of(Rig rig, PresetDef p) {
-        return of(rig, p, 1, 0);
+        return of(rig, p, 1);
     }
 
     public static GaitEngine of(Rig rig, PresetDef p, double speed) {
-        return of(rig, p, speed, 0);
-    }
-
-    public static GaitEngine of(Rig rig, PresetDef p, double speed, double climb) {
         List<Leg> legs = new ArrayList<>();
         double r = Double.MAX_VALUE;
         for (LegSpec l : rig.legs()) r = Math.min(r, new LegKinematics(l).reach());
         double lift = Math.min(p.lift() * r, LIFT_WANT);
-        List<V3> stands = StanceFinder.find(rig, lift, climb);
-        double drop = 0;
-        for (int i = 0; i < stands.size(); i++) drop += (stands.get(i).y() - rig.legs().get(i).tip().y()) / stands.size();
-        for (int i = 0; i < stands.size(); i++) {
+        for (int i = 0; i < rig.legs().size(); i++) {
             LegSpec l = rig.legs().get(i);
             LegKinematics kin = new LegKinematics(l);
             double[] q0 = zero(l);
-            V3 st = stands.get(i);
+            V3 st = l.tip();
             String name = l.slot().side() + " " + l.slot().index();
             if (!kin.solve(st, UP, q0).reached()) throw new IllegalArgumentException("поза скана недостижима для IK, нога " + name);
             double base = radius(kin, st, q0, 0);
@@ -135,7 +128,6 @@ public class GaitEngine {
         double t = step * TURN_RATIO;
         Axis turn = new Axis(t, t / p.rampUpSeconds(), t / p.rampDownSeconds());
         GaitEngine g = new GaitEngine(new Config(PresetFitter.cycle(p, r, speed), 1 - p.duty(), lift, lift * LIFT_FULL_RATIO, step, f, f, turn), legs);
-        g.drop = drop;
         V3 com = new V3(0, 0, 0);
         for (LegSpec l : rig.legs()) com = com.add(l.hip().mul(1.0 / legs.size()));
         g.margin = PresetFitter.margin(legs.stream().map(Leg::stand).toList(), legs.stream().mapToDouble(Leg::phase).toArray(), 1 - p.duty(), com);
@@ -183,7 +175,7 @@ public class GaitEngine {
     }
 
     public String info() {
-        StringBuilder sb = new StringBuilder("lift=" + c.lift() + " drop=" + drop + " cycle=" + c.cycle() + " margin=" + margin);
+        StringBuilder sb = new StringBuilder("lift=" + c.lift() + " cycle=" + c.cycle() + " margin=" + margin);
         for (Leg l : legs) sb.append(" [stand=").append(l.stand()).append(" reach=").append(l.reach()).append(']');
         return sb.toString();
     }
@@ -322,6 +314,13 @@ public class GaitEngine {
     }
 
     void slide(V3 goal) {
+        for (int i = 0; i < legs.length; i++) {
+            for (int k = 0; k < 16; k++) {
+                double x = st[i].px - goal.x(), z = st[i].pz - goal.z();
+                if (Math.hypot(x, z) <= 2 * legs[i].reachAt(x, z)) break;
+                goal = goal.mul(0.8);
+            }
+        }
         V3 d = goal.sub(shift);
         double len = d.len(), max = SHIFT_RATE * dt;
         shift = len > max ? shift.add(d.mul(max / len)) : goal;

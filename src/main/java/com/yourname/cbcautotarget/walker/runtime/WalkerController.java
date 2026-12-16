@@ -111,7 +111,8 @@ public final class WalkerController {
     private final WalkerFsm fsm = new WalkerFsm();
     private static final Gson POSE = new GsonBuilder().serializeSpecialFloatingPointValues().create();
 
-    private Rig last, pose, stand;
+    private Rig last, pose;
+    private boolean captured;
     private int stable, scans, timer, logTimer;
     private double lastYaw;
     private volatile double yaw, tilt;
@@ -128,8 +129,7 @@ public final class WalkerController {
     private volatile double assisted, lifted;
 
     public String savePose() {
-        Rig r = stand != null ? stand : pose;
-        return r == null ? "" : POSE.toJson(r);
+        return pose == null ? "" : POSE.toJson(pose);
     }
 
     public void loadPose(String json) {
@@ -139,6 +139,12 @@ public final class WalkerController {
         } catch (RuntimeException e) {
             pose = null;
         }
+    }
+
+    public boolean takeCaptured() {
+        boolean c = captured;
+        captured = false;
+        return c;
     }
 
     public WalkerStatus status() {
@@ -366,7 +372,7 @@ public final class WalkerController {
             double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
             double speed = CBCAutoTargetConfig.WALKER_SPEED.get();
             GaitEngine engine = FreeGait.NAME.equals(CBCAutoTargetConfig.WALKER_PRESET.get()) && rig.legs().size() >= FreeGait.MIN_LEGS
-                    ? FreeGait.of(rig, preset, speed, maxStep) : GaitEngine.of(rig, preset, speed, maxStep);
+                    ? FreeGait.of(rig, preset, speed) : GaitEngine.of(rig, preset, speed);
             Leg[] legs = new Leg[rig.legs().size()];
             List<List<RigBuilder.Bind>> legBinds = new ArrayList<>();
             for (int i = 0; i < legs.length; i++) {
@@ -387,7 +393,8 @@ public final class WalkerController {
                 legs[i] = new Leg(new LegKinematics(spec), drivers, limiters, q);
             }
             fault = null;
-            stand = rig;
+            captured |= pose != rig;
+            pose = rig;
             LOG.info("[walker] {}", engine.info());
             if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[walker] rig {}", new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(rig));
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();
@@ -625,7 +632,7 @@ public final class WalkerController {
             contact[i] = !Double.isNaN(FootProbe.ground(level, soles[i].world(), CONTACT_ABOVE, CONTACT_BELOW));
             grounded |= contact[i];
             l.grounded = contact[i];
-            if (swinging[i] && vel != null) {
+            if (swinging[i] && running && vel != null) {
                 ground[i] = spot(level, hull, pos, facing, up, r, i, out, vel, reach, soles[i].world(), clear, dt);
                 continue;
             }
@@ -647,7 +654,7 @@ public final class WalkerController {
         if (r.belly() != null) {
             bellyAge += dt;
             if (bellyAge >= BELLY_EVERY) {
-                lifted = r.belly().step(clearance(level, hull, facing, r.belly().margin()), bellyAge);
+                lifted = r.belly().step(running ? clearance(level, hull, facing, r.belly().margin()) : Double.POSITIVE_INFINITY, bellyAge);
                 bellyAge = 0;
             }
             for (int i = 0; i < n; i++) off[i] -= lifted;
