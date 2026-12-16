@@ -933,14 +933,16 @@ public final class SelfCheck {
         Rk1 f = new Gson().fromJson(read(dir, "rk1_rig.json"), Rk1.class);
         com.yourname.cbcautotarget.walker.core.RigProfile p = com.yourname.cbcautotarget.walker.core.RigProfile.of(f.feet(), f.com(), f.bodyMass(), f.legMass(), f.stride());
         check(Math.abs(p.legShare() - 0.65) < 0.02, "доля массы ног: " + p.legShare());
-        check(Math.abs(p.margin() - 2.15) < 0.1, "запас на четырёх стопах: " + p.margin());
+        check(Math.abs(p.margin() - 2.14) < 0.1, "запас на четырёх стопах: " + p.margin());
         for (int i = 0; i < 4; i++) {
             check(Math.abs(p.margin3()[i]) < 0.1, "запас на трёх без ноги " + i + ": " + p.margin3()[i]);
             check(Math.abs(p.need()[i] - 1.2) < 0.1, "сдвиг до центра треугольника без ноги " + i + ": " + p.need()[i]);
         }
         check(p.shift() > 1.6 && p.shift() < 2.0, "оценка weight_shift: " + p.shift());
-        check(Math.abs(p.tolerance() - 7.0 / 43 * 2) < 1e-9, "нижняя граница допуска: " + p.tolerance());
+        check(Math.abs(p.tolerance() - 7.0 / 43 * 5.6 / 2) < 1e-9, "нижняя граница допуска: " + p.tolerance());
         check(p.warns(1.0) && !p.warns(2.0), "предупреждение о weight_shift");
+        check(p.floor(0.1) == p.tolerance() && p.floor(1.0) == 1.0 && p.floor(0.3) == p.tolerance(), "нижняя граница запаса: " + p.floor(0.1));
+        check(com.yourname.cbcautotarget.walker.core.RigProfile.of(f.feet(), f.com(), 1, new double[]{50, 50, 50, 50}, 12).floor(0.1) <= p.margin() / 2 + 1e-9, "граница запаса выше половины запаса на четырёх стопах");
         check(!com.yourname.cbcautotarget.walker.core.RigProfile.of(java.util.Arrays.copyOf(f.feet(), 3), f.com(), 15, new double[]{7, 7, 7}, 4).warns(0), "три ноги: оценки нет");
 
         com.yourname.cbcautotarget.walker.core.Anchor spring = new com.yourname.cbcautotarget.walker.core.Anchor(2, false), rigid = new com.yourname.cbcautotarget.walker.core.Anchor(2, true);
@@ -964,7 +966,7 @@ public final class SelfCheck {
             hang.twist(new double[]{0.15, 0.15, 0.15, 0.6}, air3, 1, 0.025);
             hang.step(false, new boolean[4], none, 0.025);
         }
-        check(hang.twist(3) > 0.3 && hang.twist(3) <= 0.4 + 1e-9, "висящая стопа при трёх опорных не опустилась: " + hang.twist(3));
+        check(hang.twist(3) > 0.55 && hang.twist(3) <= 0.8 + 1e-9, "висящая стопа при трёх опорных не опустилась ниже потолка перекоса: " + hang.twist(3));
         for (int i = 0; i < 3; i++) check(hang.twist(i) == 0, "опорная нога сдвинута: " + i);
         double[] after = hang.step(false, new boolean[4], none, 0.025);
         check(Math.abs(after[3] - before[3]) > 0.05 && Math.abs(after[0] - before[0]) < 1e-9, "смещение корпуса или не той ноги");
@@ -1054,6 +1056,10 @@ public final class SelfCheck {
         dead.balance(2, 0.1, 1.5, 0.5);
         int[] d = lifts(dead, pick, new WalkCommand(1, 0, 0), 2400, new boolean[2]);
         check(d[pick] <= 5, "нога без контакта лифтится без конца: " + d[pick]);
+        GaitEngine tight = crawl4(dir, true);
+        tight.balance(2, 0.8, 1.5, 0.5);
+                int[] k = lifts(tight, -1, new WalkCommand(1, 0, 0), 400, new boolean[2]);
+        check(k[0] + k[1] + k[2] + k[3] > 0, "запас выше INSET: ни одного отрыва за 10 с");
         System.out.println("loose: нога " + pick + " шагнула первой вместо " + early + " (" + n[pick] + " отрыв), на месте шагов нет");
     }
 

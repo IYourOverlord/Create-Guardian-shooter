@@ -70,7 +70,7 @@ public final class StancePlanner {
         }
         for (int i = 0; i < n; i++) {
             boolean hang = on[i] && !contact[i] && firm >= 3;
-            if (hang) twist[i] = Math.max(-TWIST_CAP, Math.min(TWIST_CAP, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, gap[i])) * dt));
+            if (hang) twist[i] = Math.max(-GAP_MAX, Math.min(GAP_MAX, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, gap[i])) * dt));
             on[i] &= !hang;
         }
         for (int i = 0; i < n; i++) {

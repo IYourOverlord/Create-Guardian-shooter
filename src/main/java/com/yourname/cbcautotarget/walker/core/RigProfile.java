@@ -37,6 +37,11 @@ public record RigProfile(double legShare, double margin, double[] margin3, doubl
         return Arrays.stream(margin3).min().orElse(Double.NaN);
     }
 
+    // ponytail: the floor is leg mass share times half a step, capped at half the four-foot margin; fitted to one rk1 trace where lifts at margin >= 0.46 never dropped below 0.1; upgrade path is measuring the margin drop per lift
+    public double floor(double configured) {
+        return Math.max(configured, Math.min(tolerance, margin / 2));
+    }
+
     public boolean warns(double configured) {
         return shift > configured;
     }

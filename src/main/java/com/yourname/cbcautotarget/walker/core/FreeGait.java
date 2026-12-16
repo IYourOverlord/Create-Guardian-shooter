@@ -96,7 +96,7 @@ public final class FreeGait extends GaitEngine {
     }
 
     private boolean loose(int i, boolean moving) {
-        return moving && grounded != null && !grounded[i] && stood[i] > LOOSE_AFTER && (!spent[i] || waited >= timeout);
+        return moving && grounded != null && !grounded[i] && stood[i] > LOOSE_AFTER && !spent[i];
     }
 
     private int liftDue(boolean moving) {
@@ -174,7 +174,7 @@ public final class FreeGait extends GaitEngine {
         V3[] on = supports(pending, false);
         V3 at = centre(on), goal = ZERO;
         if (at != null && shiftMax > 0 && (pending >= 0 || airborne() > 0)) {
-            goal = PresetFitter.push(on, on.length, at, INSET).sub(at);
+            goal = PresetFitter.push(on, on.length, at, Math.max(INSET, tolerance + 0.1)).sub(at);
             if (goal.len() > shiftMax) goal = goal.mul(shiftMax / goal.len());
         }
         slide(goal);

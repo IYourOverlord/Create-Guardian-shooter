@@ -331,7 +331,7 @@ public class GaitEngine {
         V3[] on = supports(quiet(0) ? gap() + EDGE : 0);
         V3 at = weight(on), goal = ZERO;
         if (at != null && shiftMax > 0) {
-            goal = PresetFitter.push(on, on.length, at, INSET).sub(at);
+            goal = PresetFitter.push(on, on.length, at, Math.max(INSET, tolerance + 0.1)).sub(at);
             if (goal.len() > shiftMax) goal = goal.mul(shiftMax / goal.len());
         }
         slide(goal);

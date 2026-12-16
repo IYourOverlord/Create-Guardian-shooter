@@ -417,7 +417,7 @@ Card catalog of all Java source files in `cbc_autotarget` (`src/main/java` and `
 **Anchor** [walker.core] class, 23L - Per-leg release rule for a planted foot: no contact for 2 ticks in a row, or (rigid only) a foot more than 0.35 block beyond leg reach for 12 ticks. `hold(i, contact, over)` is false when the anchor must go; the counters are the only state.
   usedBy: PlantManager
 
-**RigProfile** [walker.core] record, 53L - Report from stance feet, centre of mass, hull and leg masses and step length: leg mass share, margin on all feet, margin on the remaining feet when each leg lifts, shift of the centre to the middle of those feet, `weight_shift` estimate (shift over the share of mass that moves with the hull) and the lower bound of the support tolerance. `warns(configured)` is true when the config is below the estimate. Never changes behaviour.
+**RigProfile** [walker.core] record, 58L - Report from stance feet, centre of mass, hull and leg masses and step length: leg mass share, margin on all feet, margin on the remaining feet when each leg lifts, shift of the centre to the middle of those feet, `weight_shift` estimate (shift over the share of mass that moves with the hull) and the lower bound of the support tolerance. `warns(configured)` is true when the config is below the estimate. Never changes behaviour. `floor(configured)` returns the support margin raised to the leg-mass tolerance, capped at half the four-foot margin.
   uses: PresetFitter, V3
   usedBy: WalkerController
 

@@ -341,6 +341,11 @@ public final class WalkerController {
         double shift = CBCAutoTargetConfig.WALKER_SHIFT.get();
         LOG.info("[walker] профиль: {}", p.text());
         if (p.warns(shift)) LOG.warn("[walker] weight_shift {} меньше оценки {}: корпус может не успеть сместить центр масс над опорой", shift, String.format(java.util.Locale.ROOT, "%.2f", p.shift()));
+        double support = CBCAutoTargetConfig.WALKER_SUPPORT.get(), floor = p.warns(shift) ? support : p.floor(support);
+        if (engine instanceof FreeGait && floor > support) {
+            engine.balance(shift, floor, CBCAutoTargetConfig.WALKER_HOLD.get(), CBCAutoTargetConfig.WALKER_CONTACT.get());
+            LOG.info("[walker] support_margin {} поднят до {} по профилю конструкции", support, String.format(java.util.Locale.ROOT, "%.2f", floor));
+        }
         profile = p.brief(shift) + (mixed ? ", приводы разные" : "");
     }
 
