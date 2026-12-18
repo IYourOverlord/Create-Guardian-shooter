@@ -53,6 +53,7 @@ public final class WalkerController {
     private static final Logger LOG = LogUtils.getLogger();
     private static final int SCAN_EVERY = 10;
     private static final int STABLE_SCANS = 3;
+    private static final double SHIFT_CAP = 2.5;
     private static final int MAX_SCANS = 60;
     private static final double ANGLE_TOL = 0.05;
     private static final double POS_TOL = 0.1;
@@ -266,10 +267,7 @@ public final class WalkerController {
             fsm.fail("Synaxis не загружен");
             return;
         }
-        if (++scans > MAX_SCANS) {
-            fsm.fail("скан не стабилизировался: " + problem);
-            return;
-        }
+        if (++scans > MAX_SCANS) scans = 0;
         Optional<LegScanner.Result> r = facing.getAxis().isVertical() ? Optional.empty() : LegScanner.scan(level, pos, facing);
         if (facing.getAxis().isVertical()) problem = "Soul должен смотреть горизонтально";
         else if (r.isEmpty()) problem = "корпус ещё не доступен";
@@ -344,13 +342,14 @@ public final class WalkerController {
         }
         double legs3 = Arrays.stream(legMass).sum();
         RigProfile p = RigProfile.of(feet, com, total - legs3, legMass, engine.stepLength());
-        double shift = CBCAutoTargetConfig.WALKER_SHIFT.get();
+        double configured = CBCAutoTargetConfig.WALKER_SHIFT.get(), shift = p.shiftFor(configured, SHIFT_CAP);
         LOG.info("[walker] профиль: {}", p.text());
+        if (shift > configured) LOG.info("[walker] weight_shift {} поднят до {} по позе скана", configured, String.format(java.util.Locale.ROOT, "%.2f", shift));
         if (p.warns(shift)) LOG.warn("[walker] weight_shift {} меньше оценки {}: корпус может не успеть сместить центр масс над опорой", shift, String.format(java.util.Locale.ROOT, "%.2f", p.shift()));
         double support = CBCAutoTargetConfig.WALKER_SUPPORT.get(), floor = p.warns(shift) ? support : p.floor(support);
-        if (engine instanceof FreeGait && floor > support) {
+        if (shift > configured || engine instanceof FreeGait && floor > support) {
             engine.balance(shift, floor, CBCAutoTargetConfig.WALKER_HOLD.get(), CBCAutoTargetConfig.WALKER_CONTACT.get());
-            LOG.info("[walker] support_margin {} поднят до {} по профилю конструкции", support, String.format(java.util.Locale.ROOT, "%.2f", floor));
+            if (floor > support) LOG.info("[walker] support_margin {} поднят до {} по профилю конструкции", support, String.format(java.util.Locale.ROOT, "%.2f", floor));
         }
         profile = p.brief(shift) + (mixed ? ", приводы разные" : "");
     }

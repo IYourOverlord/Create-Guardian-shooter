@@ -42,6 +42,10 @@ public record RigProfile(double legShare, double margin, double[] margin3, doubl
         return Math.max(configured, Math.min(tolerance, margin / 2));
     }
 
+    public double shiftFor(double configured, double cap) {
+        return Double.isNaN(shift) ? configured : Math.max(configured, Math.min(shift, cap));
+    }
+
     public boolean warns(double configured) {
         return shift > configured;
     }
