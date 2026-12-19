@@ -12,9 +12,30 @@ public class GaitEngine {
 
     public record Config(double cycle, double swing, double lift, double liftFull, double stepLimit, Axis fwd, Axis side, Axis turn) {}
 
-    public record Leg(V3 stand, V3 center, double reach, double phase, double[] span) {
+    public record Leg(V3 stand, V3 center, double reach, double phase, double[] span, double[] ext) {
         public Leg(V3 stand, V3 center, double reach, double phase) {
-            this(stand, center, reach, phase, null);
+            this(stand, center, reach, phase, null, null);
+        }
+
+        public Leg(V3 stand, V3 center, double reach, double phase, double[] span) {
+            this(stand, center, reach, phase, span, null);
+        }
+
+        double[] bounds(double dx, double dz) {
+            double f = ((Math.atan2(dz, dx) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * EXT_DIRS, g = (f + EXT_DIRS / 2.0) % EXT_DIRS;
+            return new double[]{lerp(f), lerp(g)};
+        }
+
+        private double lerp(double f) {
+            int i = (int) f % EXT_DIRS;
+            return ext[i] + (ext[(i + 1) % EXT_DIRS] - ext[i]) * (f - Math.floor(f));
+        }
+
+        double bias(double dx, double dz) {
+            double l = Math.hypot(dx, dz);
+            if (ext == null || l < 1e-9) return 0;
+            double[] b = bounds(dx / l, dz / l);
+            return (b[0] - b[1]) / (2 * (b[0] + b[1]));
         }
 
         double reachAt(double dx, double dz) {
@@ -37,6 +58,11 @@ public class GaitEngine {
     private static final double RADIUS_CAP = 4;
     private static final double SPAN_CAP = 5;
     private static final int SPAN_DIRS = 8;
+    private static final int EXT_DIRS = 16;
+    // ponytail: inward cap keeps a yaw sweep clear of the hull and the neighbour leg; upgrade path is a collision check against the scanned blocks
+    private static final double EXT_CAP = 2.2;
+    private static final double EXT_LIFT = 0.4;
+    private static final double EXT_MARGIN = 0.7;
     private static final double SPAN_LIFT = 0.5;
     private static final double SPAN_SHARE = 0.5;
     private static final int DIRS = 8;
@@ -123,6 +149,11 @@ public class GaitEngine {
             lift = Math.max(0, Math.min(lift, lifted));
             legs.add(new Leg(st, st, MARGIN * radius(kin, st, q0, lift), PresetFitter.phase(p, l.slot()), span(kin, st, q0, lift * SPAN_LIFT)));
         }
+        for (int i = 0; i < legs.size(); i++) {
+            Leg o = legs.get(i);
+            LegSpec l = rig.legs().get(i);
+            legs.set(i, new Leg(o.stand(), o.center(), o.reach(), o.phase(), o.span(), extent(new LegKinematics(l), o.stand(), zero(l), lift)));
+        }
         double step = p.stepLength() * r;
         Axis f = new Axis(step, step / p.rampUpSeconds(), step / p.rampDownSeconds());
         double t = step * TURN_RATIO;
@@ -160,6 +191,20 @@ public class GaitEngine {
                 w = Math.min(w, r);
             }
             out[d] = MARGIN * SPAN_SHARE * w;
+        }
+        return out;
+    }
+
+    private static double[] extent(LegKinematics kin, V3 stand, double[] q0, double lift) {
+        double[] out = new double[EXT_DIRS], heights = {0, lift * EXT_LIFT, lift};
+        for (int d = 0; d < EXT_DIRS; d++) {
+            double a = 2 * Math.PI * d / EXT_DIRS, r = 0;
+            boolean ok = true;
+            while (ok && r < EXT_CAP) {
+                for (double h : heights) ok &= kin.reaches(new V3(stand.x() + (r + RADIUS_STEP) * Math.cos(a), stand.y() + h, stand.z() + (r + RADIUS_STEP) * Math.sin(a)), UP, q0);
+                if (ok) r += RADIUS_STEP;
+            }
+            out[d] = r;
         }
         return out;
     }
@@ -277,7 +322,7 @@ public class GaitEngine {
         for (int i = 0; i < legs.length; i++) {
             State s = st[i];
             V3 t = legs[i].stand().add(new V3(s.px, s.lift, s.pz)).sub(shift);
-            out[i] = new Out(t, s.prev < c.swing(), s.prev, legs[i].stand().add(new V3(-0.5 * s.ulx, 0, -0.5 * s.ulz)).sub(shift));
+            out[i] = new Out(t, s.prev < c.swing(), s.prev, legs[i].stand().add(new V3((legs[i].bias(s.ulx, s.ulz) - 0.5) * s.ulx, 0, (legs[i].bias(s.ulx, s.ulz) - 0.5) * s.ulz)).sub(shift));
         }
         phase = (phase + advance()) % 1;
         return out;
@@ -392,6 +437,12 @@ public class GaitEngine {
         for (int i = 0; i < legs.length; i++) {
             double dx = ux[i] * 0.5, dz = uz[i] * 0.5, dd = dx * dx + dz * dz;
             if (dd <= 1e-9) continue;
+            if (legs[i].ext != null) {
+                double l = 2 * Math.sqrt(dd);
+                double[] b = legs[i].bounds(ux[i] / l, uz[i] / l);
+                k = Math.min(k, EXT_MARGIN * (b[0] + b[1]) / l);
+                continue;
+            }
             V3 a = legs[i].stand().sub(legs[i].center());
             double aa = a.dot(a), rr = Math.pow(legs[i].reachAt(dx, dz), 2), ad = Math.abs(a.x() * dx + a.z() * dz);
             k = Math.min(k, aa >= rr ? 0 : (-ad + Math.sqrt(ad * ad - dd * (aa - rr))) / dd);
@@ -419,7 +470,7 @@ public class GaitEngine {
         }
         s.started = true;
         s.prev = p;
-        double tx = -0.5 * s.ulx, tz = -0.5 * s.ulz, ex = 0.5 * s.ulx, ez = 0.5 * s.ulz;
+        double o = legs[i].bias(s.ulx, s.ulz), tx = (o - 0.5) * s.ulx, tz = (o - 0.5) * s.ulz, ex = (o + 0.5) * s.ulx, ez = (o + 0.5) * s.ulz;
         if (p < c.swing()) slew(s, i);
         V3 a = legs[i].stand().sub(legs[i].center());
         double r = legs[i].reachAt(s.ulx, s.ulz), k = Math.min(room(a.x() + tx, a.z() + tz, s.sx, s.sz, r), room(a.x() + ex, a.z() + ez, s.sx, s.sz, r));

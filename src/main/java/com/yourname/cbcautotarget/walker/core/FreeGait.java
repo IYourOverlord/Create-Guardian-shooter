@@ -18,7 +18,7 @@ public final class FreeGait extends GaitEngine {
     private final boolean[] spent = new boolean[legs.length];
 
     private FreeGait(GaitEngine base) {
-        super(base.c, List.of(base.legs));
+        super(base.c, java.util.Arrays.stream(base.legs).map(l -> new Leg(l.stand(), l.center(), l.reach(), l.phase(), l.span())).toList());
     }
 
     public static FreeGait of(Rig rig, PresetDef p, double speed) {

@@ -493,7 +493,7 @@ public final class SelfCheck {
                     }
                 }
             }
-        check(hi - lo > 0.5 && hi - lo < 4.5, "шаг вперёд вне 0.5..4.5: " + (hi - lo));
+        check(hi - lo > 1.5 && hi - lo < 4.5, "шаг вперёд вне 1.5..4.5, центр хода не сдвинут внутрь рабочей зоны: " + (hi - lo));
         System.out.println("stride: шаг из позы подключения " + (hi - lo));
     }
 
