@@ -15,6 +15,12 @@ public final class FreeGait extends GaitEngine {
     private static final double LOOSE_AFTER = 0.4;
     private static final double REST_ERROR = 0.05;
     private static final double[] DROPS = {0, 0.5};
+    private static final double MIN_SWING = 1.6;
+    private static final double RISE = 0.3;
+    private static final double FALL = 0.3;
+    private static final double LAG_OK = 0.3;
+    private static final double LAG_STOP = 1.0;
+    private static final double MIN_TRACK = 0.1;
     private static final double HOME_CAP = 2;
     private static final double HOME_STEP = 0.2;
     private static final double HOME_CLEAR = 1.2;
@@ -26,6 +32,7 @@ public final class FreeGait extends GaitEngine {
 
     private final double[] stood = new double[legs.length];
     private final boolean[] spent = new boolean[legs.length];
+    private final double swingT = Math.max(swingSec, MIN_SWING);
     private final double[][] home;
     private boolean walking;
 
@@ -113,7 +120,7 @@ public final class FreeGait extends GaitEngine {
 
     @Override
     public double swingLeft(double phase) {
-        return (1 - phase) * swingSec / pace;
+        return (1 - phase) * swingT / pace;
     }
 
     @Override
@@ -131,7 +138,7 @@ public final class FreeGait extends GaitEngine {
         stride();
         double k = frozen ? 0 : pace;
         double h = active > 1 ? c.lift() / 1.4 : c.lift();
-        for (int i = 0; i < legs.length; i++) fly(i, k * dt / swingSec, h);
+        for (int i = 0; i < legs.length; i++) fly(i, k * dt / swingT * follow(i), h);
         hold = '0';
         for (int i = 0; i < legs.length; i++) {
             stood[i] = st[i].started ? 0 : stood[i] + dt;
@@ -149,6 +156,40 @@ public final class FreeGait extends GaitEngine {
             out[i] = new Out(tip, s.started, s.started ? s.prev : 0, land);
         }
         return out;
+    }
+
+    // ponytail: the foot waits for its own joints with a linear brake between LAG_OK and LAG_STOP blocks of lag; upgrade path is the real joint torque margin
+    private double follow(int i) {
+        return lag == null ? 1 : Math.max(MIN_TRACK, Math.min(1, (LAG_STOP - lag[i]) / (LAG_STOP - LAG_OK)));
+    }
+
+    private static double ease(double x) {
+        double t = Math.max(0, Math.min(1, x));
+        return t * t * (3 - 2 * t);
+    }
+
+    @Override
+    void swing(State s, double t, double tx, double tz, double h) {
+        double len = Math.hypot(tx - s.f0x, tz - s.f0z);
+        double top = Math.max(h * Math.min(1, len / c.liftFull()), LIFT_FLOOR * c.lift());
+        double v1x = s.ulx / stanceSec, v1z = s.ulz / stanceSec;
+        if (t < RISE) {
+            s.px = s.f0x + s.v0x * swingT * t;
+            s.pz = s.f0z + s.v0z * swingT * t;
+        } else if (t > 1 - FALL) {
+            s.px = tx + v1x * swingT * (t - 1);
+            s.pz = tz + v1z * swingT * (t - 1);
+        } else {
+            double dur = (1 - RISE - FALL) * swingT, q = (t - RISE) / (1 - RISE - FALL);
+            double q2 = q * q, q3 = q2 * q, q4 = q3 * q, q5 = q4 * q;
+            double hp0 = 1 - 10 * q3 + 15 * q4 - 6 * q5, hv0 = q - 6 * q3 + 8 * q4 - 3 * q5;
+            double hv1 = -4 * q3 + 7 * q4 - 3 * q5, hp1 = 10 * q3 - 15 * q4 + 6 * q5;
+            double ax = s.f0x + s.v0x * swingT * RISE, az = s.f0z + s.v0z * swingT * RISE;
+            double bx = tx - v1x * swingT * FALL, bz = tz - v1z * swingT * FALL;
+            s.px = ax * hp0 + s.v0x * dur * hv0 + v1x * dur * hv1 + bx * hp1;
+            s.pz = az * hp0 + s.v0z * dur * hv0 + v1z * dur * hv1 + bz * hp1;
+        }
+        s.lift = top * ease(t / RISE) * ease((1 - t) / FALL);
     }
 
     private V3 goal(int i, double x, double z) {
@@ -190,9 +231,9 @@ public final class FreeGait extends GaitEngine {
         int blocked = -1;
         for (int i : due) {
             if (airborne() >= legs.length / 2 || !late && error[i] < SAME_ERROR * error[due.get(0)]) break;
-            boolean firm = margin(supports(i, true)) >= tolerance;
-            if (firm || late && margin(supports(i, false)) >= tolerance && (supports(i, true).length >= 3 || supports(-1, true).length == 0)) {
-                if (!firm && timeout > 0) expired = 'c';
+            boolean firm = margin(supports(i, true)) >= tolerance, room = margin(supports(i, false)) >= tolerance;
+            if (firm || late && (room || timeout > 0 && waited >= timeout) && (supports(i, true).length >= 3 || supports(-1, true).length == 0)) {
+                if (!firm && timeout > 0) expired = room ? 'c' : 'm';
                 lift(i);
             } else if (blocked < 0) {
                 blocked = i;

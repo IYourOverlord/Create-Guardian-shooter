@@ -70,7 +70,7 @@ public class GaitEngine {
     private static final double LIFT_FULL_RATIO = 2.0 / 3;
     private static final double ACTIVE_LIFT_DIV = 1.4;
     // ponytail: terrain-blind floor and plateau so a foot beside a block clears it before moving sideways; upgrade path is the probe's real obstacle height
-    private static final double LIFT_FLOOR = 0.85;
+    static final double LIFT_FLOOR = 0.85;
     private static final double LIFT_RISE = 0.3;
     private static final double LIFT_HOLD = 0.2;
     private static final double LIFT_WANT = 1.75;
@@ -102,6 +102,7 @@ public class GaitEngine {
     double shiftMax, tolerance, timeout, contactWait, waited, live = Double.NaN;
     V3 com, gravity = UP, shift = ZERO;
     boolean[] grounded;
+    double[] lag;
     char hold = '0', expired = '0';
 
     public GaitEngine(Config config, List<Leg> legList) {
@@ -264,6 +265,10 @@ public class GaitEngine {
         this.tolerance = tolerance;
         this.timeout = timeout;
         this.contactWait = Math.min(contactTimeout, timeout);
+    }
+
+    public void track(double[] lag) {
+        this.lag = lag;
     }
 
     public void sense(V3 com, V3 up, boolean[] grounded) {

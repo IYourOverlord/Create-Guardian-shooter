@@ -471,12 +471,17 @@ public final class WalkerController {
         WalkCommand cmd = command;
         age += dt;
         double limit = CBCAutoTargetConfig.WALKER_LAG.get(), worst = 0;
-        for (Leg l : r.legs()) {
+        boolean free = r.engine() instanceof FreeGait;
+        double[] lags = new double[r.legs().length];
+        for (int i = 0; i < lags.length; i++) {
+            Leg l = r.legs()[i];
             double[] real = new double[l.drivers.length];
             for (int j = 0; j < real.length; j++) real[j] = l.drivers[j].angle();
             l.lag = l.kin.fk(real).tip().sub(l.kin.fk(l.sent).tip()).len();
-            worst = Math.max(worst, l.lag);
+            lags[i] = l.lag;
+            if (!(free && r.planner().swinging(i))) worst = Math.max(worst, l.lag);
         }
+        r.engine().track(lags);
         pace = age > LAG_WARMUP && limit > 0 && worst > limit ? LAG_PACE : 1;
         boolean airborne = false;
         for (int i = 0; i < r.legs().length; i++) airborne |= r.planner().swinging(i);
