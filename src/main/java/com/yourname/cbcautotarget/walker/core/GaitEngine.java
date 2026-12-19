@@ -69,6 +69,10 @@ public class GaitEngine {
     private static final double TURN_RATIO = 0.6;
     private static final double LIFT_FULL_RATIO = 2.0 / 3;
     private static final double ACTIVE_LIFT_DIV = 1.4;
+    // ponytail: terrain-blind floor and plateau so a foot beside a block clears it before moving sideways; upgrade path is the probe's real obstacle height
+    private static final double LIFT_FLOOR = 0.85;
+    private static final double LIFT_RISE = 0.3;
+    private static final double LIFT_HOLD = 0.2;
     private static final double LIFT_WANT = 1.75;
     static final double SHIFT_RATE = 2;
     private static final double AIM_RATE = 6;
@@ -93,6 +97,7 @@ public class GaitEngine {
     boolean running;
     double pace = 1;
     boolean frozen;
+    boolean tall;
     private double phase;
     double shiftMax, tolerance, timeout, contactWait, waited, live = Double.NaN;
     V3 com, gravity = UP, shift = ZERO;
@@ -159,6 +164,7 @@ public class GaitEngine {
         double t = step * TURN_RATIO;
         Axis turn = new Axis(t, t / p.rampUpSeconds(), t / p.rampDownSeconds());
         GaitEngine g = new GaitEngine(new Config(PresetFitter.cycle(p, r, speed), 1 - p.duty(), lift, lift * LIFT_FULL_RATIO, step, f, f, turn), legs);
+        g.tall = true;
         V3 com = new V3(0, 0, 0);
         for (LegSpec l : rig.legs()) com = com.add(l.hip().mul(1.0 / legs.size()));
         g.margin = PresetFitter.margin(legs.stream().map(Leg::stand).toList(), legs.stream().mapToDouble(Leg::phase).toArray(), 1 - p.duty(), com);
@@ -488,21 +494,32 @@ public class GaitEngine {
         }
     }
 
-    void swing(State s, double q, double tx, double tz, double h) {
+    void swing(State s, double t, double tx, double tz, double h) {
+        double q = tall ? clip((t - LIFT_HOLD) / (1 - LIFT_HOLD), 0, 1) : t, dur = tall ? (1 - LIFT_HOLD) * swingSec : swingSec;
         double q2 = q * q, q3 = q2 * q, q4 = q3 * q, q5 = q4 * q;
         double hp0 = 1 - 10 * q3 + 15 * q4 - 6 * q5, hv0 = q - 6 * q3 + 8 * q4 - 3 * q5;
         double hv1 = -4 * q3 + 7 * q4 - 3 * q5, hp1 = 10 * q3 - 15 * q4 + 6 * q5;
         double v1x = s.ulx / stanceSec, v1z = s.ulz / stanceSec;
-        s.px = s.f0x * hp0 + s.v0x * swingSec * hv0 + v1x * swingSec * hv1 + tx * hp1;
-        s.pz = s.f0z * hp0 + s.v0z * swingSec * hv0 + v1z * swingSec * hv1 + tz * hp1;
-        double len = Math.hypot(tx - s.f0x, tz - s.f0z), sn = Math.sin(Math.PI * q);
-        s.lift = h * clip(len / c.liftFull(), 0, 1) * sn * Math.sqrt(sn);
+        s.px = s.f0x * hp0 + s.v0x * dur * hv0 + v1x * dur * hv1 + tx * hp1;
+        s.pz = s.f0z * hp0 + s.v0z * dur * hv0 + v1z * dur * hv1 + tz * hp1;
+        double len = Math.hypot(tx - s.f0x, tz - s.f0z), sn = Math.sin(Math.PI * t), base = h * clip(len / c.liftFull(), 0, 1);
+        s.lift = tall ? Math.max(base, LIFT_FLOOR * c.lift()) * fast(t / LIFT_RISE) * rise((1 - t) / LIFT_RISE) : base * sn * Math.sqrt(sn);
     }
 
     void slew(State s, int i) {
         double dx = aimX[i] - s.sx, dz = aimZ[i] - s.sz, d = Math.hypot(dx, dz), m = AIM_RATE * dt, k = d > m ? m / d : 1;
         s.sx += dx * k;
         s.sz += dz * k;
+    }
+
+    private static double fast(double x) {
+        double t = 1 - clip(x, 0, 1);
+        return 1 - t * t;
+    }
+
+    private static double rise(double x) {
+        double t = clip(x, 0, 1);
+        return t * t * (3 - 2 * t);
     }
 
     static double room(double ex, double ez, double sx, double sz, double r) {

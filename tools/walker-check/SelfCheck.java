@@ -495,6 +495,13 @@ public final class SelfCheck {
             }
         check(hi - lo > 1.5 && hi - lo < 4.5, "шаг вперёд вне 1.5..4.5, центр хода не сдвинут внутрь рабочей зоны: " + (hi - lo));
         System.out.println("stride: шаг из позы подключения " + (hi - lo));
+        double[] top = new double[2];
+        com.yourname.cbcautotarget.walker.model.WalkCommand[] probe = {new com.yourname.cbcautotarget.walker.model.WalkCommand(1, 0, 0), new com.yourname.cbcautotarget.walker.model.WalkCommand(0, 0, 0.05)};
+        for (int k = 0; k < 2; k++) {
+            GaitEngine h = GaitEngine.of(rig, trot, 1);
+            for (int t = 0; t < 600; t++) top[k] = Math.max(top[k], h.step(probe[k], 0.025)[0].tip().y() - h.stand(0).y());
+        }
+        check(top[1] > 0.8 * top[0], "нога при малом шаге не поднимается над препятствием: " + top[1] + " / " + top[0]);
     }
 
     static void stance(String dir) {
