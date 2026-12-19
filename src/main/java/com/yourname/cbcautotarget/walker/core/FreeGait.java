@@ -1,5 +1,6 @@
 package com.yourname.cbcautotarget.walker.core;
 
+import com.yourname.cbcautotarget.walker.model.LegSpec;
 import com.yourname.cbcautotarget.walker.model.PresetDef;
 import com.yourname.cbcautotarget.walker.model.Rig;
 import com.yourname.cbcautotarget.walker.model.WalkCommand;
@@ -13,17 +14,91 @@ public final class FreeGait extends GaitEngine {
     private static final double SAME_ERROR = 0.8;
     private static final double LOOSE_AFTER = 0.4;
     private static final double REST_ERROR = 0.05;
+    private static final double[] DROPS = {0, 0.5};
+    private static final double HOME_CAP = 2;
+    private static final double HOME_STEP = 0.2;
+    private static final double HOME_CLEAR = 1.2;
+    private static final double HOME_NEED = 0.6;
+    private static final double HOME_PULL = 0.05;
+    private static final int HOME_DIRS = 8;
+    private static final double SPAN_KEEP = 0.8;
+    private static final double HOME_SEARCH = 1.6;
 
     private final double[] stood = new double[legs.length];
     private final boolean[] spent = new boolean[legs.length];
+    private final double[][] home;
+    private boolean walking;
 
-    private FreeGait(GaitEngine base) {
-        super(base.c, java.util.Arrays.stream(base.legs).map(l -> new Leg(l.stand(), l.center(), l.reach(), l.phase(), l.span())).toList());
+    private FreeGait(GaitEngine base, double[][] home, List<Leg> list) {
+        super(base.c, list);
         tall = base.tall;
+        this.home = home;
     }
 
     public static FreeGait of(Rig rig, PresetDef p, double speed) {
-        return new FreeGait(GaitEngine.of(rig, p, speed));
+        GaitEngine base = GaitEngine.of(rig, p, speed, false);
+        int n = base.legs.length;
+        double[][] home = new double[n][];
+        List<Leg> list = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Leg l = base.legs[i];
+            LegSpec spec = rig.legs().get(i);
+            LegKinematics kin = new LegKinematics(spec);
+            double[] q0 = zero(spec);
+            home[i] = home(kin, l.stand(), q0, base.c.lift());
+            V3 at = new V3(l.stand().x() + home[i][0], l.stand().y(), l.stand().z() + home[i][1]);
+            double[] low = span(kin, at, q0, -DROPS[DROPS.length - 1] / 2), sp = low.clone();
+            boolean homed = home[i][0] != 0 || home[i][1] != 0;
+            for (int d = 0; d < sp.length && !homed; d++) sp[d] = low[d] < SPAN_KEEP * l.span()[d] ? low[d] : l.span()[d];
+            list.add(new Leg(l.stand(), l.center(), l.reach(), l.phase(), sp));
+        }
+        return new FreeGait(base, home, list);
+    }
+
+    private static double clearance(LegKinematics kin, V3 stand, double[] q0, double lift, double x, double z) {
+        double best = HOME_CLEAR;
+        for (int d = 0; d < HOME_DIRS; d++) {
+            double a = 2 * Math.PI * d / HOME_DIRS, r = 0;
+            while (r < best && stance(kin, stand, q0, x + (r + RADIUS_STEP) * Math.cos(a), z + (r + RADIUS_STEP) * Math.sin(a))) r += RADIUS_STEP;
+            best = Math.min(best, r);
+            if (best <= 0) break;
+        }
+        return stance(kin, stand, q0, x, z) && kin.reaches(new V3(stand.x() + x, stand.y() + lift, stand.z() + z), new V3(0, 1, 0), q0) ? best : 0;
+    }
+
+    private static boolean stance(LegKinematics kin, V3 stand, double[] q0, double x, double z) {
+        for (double drop : DROPS)
+            if (!kin.reaches(new V3(stand.x() + x, stand.y() - drop, stand.z() + z), new V3(0, 1, 0), q0)) return false;
+        return true;
+    }
+
+    // ponytail: grid search of the point with the widest ground-level reach around it; upgrade path is the real reach polygon from the foot probe
+    static double[] home(LegKinematics kin, V3 stand, double[] q0, double lift) {
+        double here = clearance(kin, stand, q0, lift, 0, 0), best = here, bx = 0, bz = 0;
+        if (here >= HOME_NEED) return new double[]{0, 0};
+        int n = (int) Math.round(HOME_SEARCH / HOME_STEP);
+        for (int ix = -n; ix <= n; ix++)
+            for (int iz = -n; iz <= n; iz++) {
+                double x = ix * HOME_STEP, z = iz * HOME_STEP, len = Math.hypot(x, z);
+                if (len > HOME_SEARCH || len > HOME_CAP) continue;
+                double c = clearance(kin, stand, q0, lift, x, z) - HOME_PULL * len;
+                if (c > best + 1e-9) {
+                    best = c;
+                    bx = x;
+                    bz = z;
+                }
+            }
+        return new double[]{bx, bz};
+    }
+
+    @Override
+    double homeX(int i) {
+        return walking ? home[i][0] : 0;
+    }
+
+    @Override
+    double homeZ(int i) {
+        return walking ? home[i][1] : 0;
     }
 
     @Override
@@ -46,6 +121,7 @@ public final class FreeGait extends GaitEngine {
         this.dt = dt;
         double[] want = {clip(cmd.vx()), clip(cmd.vz()), clip(cmd.omega())};
         boolean moving = want[0] != 0 || want[1] != 0 || want[2] != 0;
+        walking = moving;
         int active = 0;
         for (int a = 0; a < 3; a++) {
             if (moving) motion(a, want[a], dt);
@@ -69,7 +145,7 @@ public final class FreeGait extends GaitEngine {
         for (int i = 0; i < legs.length; i++) {
             State s = st[i];
             V3 tip = legs[i].stand().add(new V3(s.px, s.lift, s.pz)).sub(shift);
-            V3 land = s.started ? legs[i].stand().add(new V3(-0.5 * s.ulx, 0, -0.5 * s.ulz)).sub(shift) : tip;
+            V3 land = s.started ? legs[i].stand().add(new V3(homeX(i) - 0.5 * s.ulx, 0, homeZ(i) - 0.5 * s.ulz)).sub(shift) : tip;
             out[i] = new Out(tip, s.started, s.started ? s.prev : 0, land);
         }
         return out;
@@ -77,9 +153,9 @@ public final class FreeGait extends GaitEngine {
 
     private V3 goal(int i, double x, double z) {
         State s = st[i];
-        double tx = -0.5 * x, tz = -0.5 * z;
+        double hx = homeX(i), hz = homeZ(i), tx = -0.5 * x, tz = -0.5 * z;
         double k = room(tx, tz, s.sx, s.sz, legs[i].reachAt(x, z));
-        return new V3(tx + k * s.sx, 0, tz + k * s.sz);
+        return new V3(hx + tx + k * s.sx, 0, hz + tz + k * s.sz);
     }
 
     private void fly(int i, double step, double h) {
@@ -154,8 +230,8 @@ public final class FreeGait extends GaitEngine {
         for (int i = 0; i < legs.length; i++) {
             State s = st[i];
             if (s.started) continue;
-            double x = s.px + ux[i] * f, z = s.pz + uz[i] * f, r = Math.hypot(x, z);
-            if (r > legs[i].reachAt(x, z) && r > Math.hypot(s.px, s.pz)) return;
+            double x = s.px + ux[i] * f - homeX(i), z = s.pz + uz[i] * f - homeZ(i), r = Math.hypot(x, z);
+            if (r > legs[i].reachAt(x, z) && r > Math.hypot(s.px - homeX(i), s.pz - homeZ(i))) return;
         }
         boolean air = airborne() > 0;
         double before = air ? margin(supports(-1, false)) : 0;

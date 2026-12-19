@@ -54,7 +54,7 @@ public class GaitEngine {
     private static final double MIN_RADIUS = 0.3;
     private static final double LIFT_KEEP = 0.6;
     private static final double LIFT_STEP = 0.25;
-    private static final double RADIUS_STEP = 0.1;
+    static final double RADIUS_STEP = 0.1;
     private static final double RADIUS_CAP = 4;
     private static final double SPAN_CAP = 5;
     private static final int SPAN_DIRS = 8;
@@ -136,6 +136,10 @@ public class GaitEngine {
     }
 
     public static GaitEngine of(Rig rig, PresetDef p, double speed) {
+        return of(rig, p, speed, true);
+    }
+
+    static GaitEngine of(Rig rig, PresetDef p, double speed, boolean strict) {
         List<Leg> legs = new ArrayList<>();
         double r = Double.MAX_VALUE;
         for (LegSpec l : rig.legs()) r = Math.min(r, new LegKinematics(l).reach());
@@ -148,7 +152,7 @@ public class GaitEngine {
             String name = l.slot().side() + " " + l.slot().index();
             if (!kin.solve(st, UP, q0).reached()) throw new IllegalArgumentException("поза скана недостижима для IK, нога " + name);
             double base = radius(kin, st, q0, 0);
-            if (base < MIN_RADIUS) throw new IllegalArgumentException("в позе скана нога " + name + " не может шагнуть: запас " + base);
+            if (strict && base < MIN_RADIUS) throw new IllegalArgumentException("в позе скана нога " + name + " не может шагнуть: запас " + base);
             double lifted = lift;
             while (lifted > 0 && !ring(kin, st, q0, lifted, LIFT_KEEP * base)) lifted -= LIFT_STEP;
             lift = Math.max(0, Math.min(lift, lifted));
@@ -187,7 +191,7 @@ public class GaitEngine {
     }
 
     // ponytail: half-width per direction through the stand, so the yaw motor's sweep is not cut to the weakest diagonal; upgrade path is a true polygon of the reachable area
-    private static double[] span(LegKinematics kin, V3 stand, double[] q0, double lift) {
+    static double[] span(LegKinematics kin, V3 stand, double[] q0, double lift) {
         double[] out = new double[SPAN_DIRS];
         for (int d = 0; d < SPAN_DIRS; d++) {
             double w = SPAN_CAP;
@@ -270,6 +274,10 @@ public class GaitEngine {
 
     public V3 shift() {
         return shift;
+    }
+
+    public V3 stride(int i) {
+        return new V3(st[i].ulx, 0, st[i].ulz);
     }
 
     public double support() {
@@ -364,11 +372,19 @@ public class GaitEngine {
         return com.sub(gravity.mul((com.y() - y) / gravity.y()));
     }
 
+    double homeX(int i) {
+        return 0;
+    }
+
+    double homeZ(int i) {
+        return 0;
+    }
+
     void slide(V3 goal) {
         for (int i = 0; i < legs.length; i++) {
             for (int k = 0; k < 16; k++) {
                 double x = st[i].px - goal.x(), z = st[i].pz - goal.z();
-                if (Math.hypot(x, z) <= 2 * legs[i].reachAt(x, z)) break;
+                if (Math.hypot(x - homeX(i), z - homeZ(i)) <= 2 * legs[i].reachAt(x, z)) break;
                 goal = goal.mul(0.8);
             }
         }

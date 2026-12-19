@@ -32,8 +32,8 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 ## Core Kinematics, Gait & Balance (`walker/core/`)
 
 - **GaitEngine** `[core, 479L]` — Phase-driven periodic gait generator with reach-circle `span` estimation, CoM support-polygon margin (`balance`), weight shift, and swing/stance trajectory outputs (`Out[]`).
-  - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`, `sense(V3, V3, boolean[])`, `balance(...)`, `stand(int)`, `margin()`, `shift()`
-- **FreeGait** `[core, 212L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin.
+  - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`, `sense(V3, V3, boolean[])`, `balance(...)`, `stand(int)`, `stride(int)`, `margin()`, `shift()`
+- **FreeGait** `[core, 212L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin. Legs scanned at the edge of their ground-level reach get a per-leg `home` (centre of the reachable area, used only while walking).
   - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`
 - **LegKinematics** `[core, 261L]` — Closed-form (`YAW_PITCH_PITCH`, `PITCH_PITCH`) and damped-Newton (`GENERAL`) IK/FK solver with joint clamping and `fit` step search.
   - `api`: `Scheme`, `Pose`, `Solution`, `Fit`, `fk(double[])`, `solve(V3, V3, double[])`, `reaches(V3, V3, double[])`, `fit(...)`, `reach()`

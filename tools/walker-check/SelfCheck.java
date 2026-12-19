@@ -736,6 +736,7 @@ public final class SelfCheck {
             rigs.add(new Rig(legs, new V3(1, 1, 1)));
         }
         rigs.add(new com.google.gson.Gson().fromJson(read(dir, "cnv16_rig.json"), Rig.class));
+        rigs.add(new com.google.gson.Gson().fromJson(read(dir, "rk3_rig.json"), Rig.class));
         for (Rig rig : rigs) {
             int n = rig.legs().size();
             com.yourname.cbcautotarget.walker.core.FreeGait g = com.yourname.cbcautotarget.walker.core.FreeGait.of(rig, crawl, 1);

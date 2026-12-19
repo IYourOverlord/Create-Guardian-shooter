@@ -57,7 +57,6 @@ public final class WalkerController {
     private static final int MAX_SCANS = 60;
     private static final double ANGLE_TOL = 0.05;
     private static final double POS_TOL = 0.1;
-    private static final double REST_SPEED = 0.3;
     private static final V3 BODY_UP = new V3(0, 1, 0);
     private static final double PROBE_MARGIN = 0.5;
     private static final double CONTACT_ABOVE = 0.25;
@@ -296,9 +295,7 @@ public final class WalkerController {
         if (!r.complete()) return "скан неполный";
         if (o.report().count(LegStatus.OK) != o.report().legs().size() || o.rig().legs().isEmpty()) return o.report().text();
         for (RigBuilder.Bind b : o.binds()) {
-            JointDriver d = driver(level, b);
-            if (d == null) return "нет мотора " + b.id();
-            if (Math.abs(d.speed()) > REST_SPEED) return "мотор " + d.deviceName() + " движется";
+            if (driver(level, b) == null) return "нет мотора " + b.id();
         }
         return "";
     }
@@ -550,8 +547,8 @@ public final class WalkerController {
         GaitEngine.Out o = out[i];
         Leg l = r.legs()[i];
         double rad = r.spot();
-        V3 st = r.engine().stand(i), sh = r.engine().shift();
-        double ulx = 2 * (st.x() - o.land().x() - sh.x()), ulz = 2 * (st.z() - o.land().z() - sh.z()), ul = Math.hypot(ulx, ulz);
+        V3 u = r.engine().stride(i);
+        double ulx = u.x(), ulz = u.z(), ul = Math.hypot(ulx, ulz);
         double[] h = new double[FootPlan.CELLS];
         for (int k = 0; k < h.length; k++) {
             V3 at = o.land().add(new V3(FootPlan.dx(k, rad), 0, FootPlan.dz(k, rad)));
