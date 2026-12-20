@@ -84,7 +84,7 @@ public class GaitEngine {
 
     static final class State {
         boolean started;
-        double prev, ulx, ulz, f0x, f0z, v0x, v0z, px, pz, lift, sx, sz;
+        double prev, ulx, ulz, f0x, f0z, v0x, v0z, px, pz, lift, sx, sz, dur;
     }
 
     final Config c;
@@ -315,6 +315,10 @@ public class GaitEngine {
 
     public double swingLeft(double phase) {
         return Math.max(0, c.swing() - phase) * c.cycle() / pace;
+    }
+
+    public double swingLeft(int i, double phase) {
+        return swingLeft(phase);
     }
 
     public Out[] step(WalkCommand cmd, double dt) {

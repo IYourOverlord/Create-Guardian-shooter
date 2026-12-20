@@ -24,6 +24,8 @@ public final class FreeGait extends GaitEngine {
     private static final double REST_ERROR = 0.05;
     private static final double[] DROPS = {0, 0.5};
     private static final double MIN_SWING = 1.6;
+    private static final double SWING_FULL_LEN = 1.0;
+    private static final double SWING_SHORT = 1.0;
     private static final double FREE_LIFT_CAP = 1.15;
     private static final double RISE = 0.3;
     private static final double FALL = 0.3;
@@ -147,6 +149,11 @@ public final class FreeGait extends GaitEngine {
     }
 
     @Override
+    public double swingLeft(int i, double phase) {
+        return (1 - phase) * (st[i].started ? st[i].dur : swingT) / pace;
+    }
+
+    @Override
     public Out[] step(WalkCommand cmd, double dt) {
         this.dt = dt;
         double[] want = {clip(cmd.vx()), clip(cmd.vz()), clip(cmd.omega())};
@@ -162,7 +169,7 @@ public final class FreeGait extends GaitEngine {
         double h = active > 1 ? c.lift() / 1.4 : c.lift();
         for (int i = 0; i < legs.length; i++) {
             double track = frozen ? 0 : Math.min(k, follow(i));
-            fly(i, track * dt / swingT, h);
+            fly(i, track * dt, h);
         }
         hold = '0';
         for (int i = 0; i < legs.length; i++) {
@@ -204,18 +211,18 @@ public final class FreeGait extends GaitEngine {
         double top = Math.min(FREE_LIFT_CAP, Math.max(h * Math.min(1, len / c.liftFull()), LIFT_FLOOR * c.lift()));
         double v1x = s.ulx / stanceSec, v1z = s.ulz / stanceSec;
         if (t < RISE) {
-            s.px = s.f0x + s.v0x * swingT * t;
-            s.pz = s.f0z + s.v0z * swingT * t;
+            s.px = s.f0x + s.v0x * s.dur * t;
+            s.pz = s.f0z + s.v0z * s.dur * t;
         } else if (t > 1 - FALL) {
-            s.px = tx + v1x * swingT * (t - 1);
-            s.pz = tz + v1z * swingT * (t - 1);
+            s.px = tx + v1x * s.dur * (t - 1);
+            s.pz = tz + v1z * s.dur * (t - 1);
         } else {
-            double dur = (1 - RISE - FALL) * swingT, q = (t - RISE) / (1 - RISE - FALL);
+            double dur = (1 - RISE - FALL) * s.dur, q = (t - RISE) / (1 - RISE - FALL);
             double q2 = q * q, q3 = q2 * q, q4 = q3 * q, q5 = q4 * q;
             double hp0 = 1 - 10 * q3 + 15 * q4 - 6 * q5, hv0 = q - 6 * q3 + 8 * q4 - 3 * q5;
             double hv1 = -4 * q3 + 7 * q4 - 3 * q5, hp1 = 10 * q3 - 15 * q4 + 6 * q5;
-            double ax = s.f0x + s.v0x * swingT * RISE, az = s.f0z + s.v0z * swingT * RISE;
-            double bx = tx - v1x * swingT * FALL, bz = tz - v1z * swingT * FALL;
+            double ax = s.f0x + s.v0x * s.dur * RISE, az = s.f0z + s.v0z * s.dur * RISE;
+            double bx = tx - v1x * s.dur * FALL, bz = tz - v1z * s.dur * FALL;
             s.px = ax * hp0 + s.v0x * dur * hv0 + v1x * dur * hv1 + bx * hp1;
             s.pz = az * hp0 + s.v0z * dur * hv0 + v1z * dur * hv1 + bz * hp1;
         }
@@ -232,7 +239,7 @@ public final class FreeGait extends GaitEngine {
     private void fly(int i, double step, double h) {
         State s = st[i];
         if (!s.started) return;
-        s.prev = Math.min(1, s.prev + step);
+        s.prev = Math.min(1, s.prev + step / s.dur);
         slew(s, i);
         V3 to = goal(i, s.ulx, s.ulz);
         swing(s, s.prev, to.x(), to.z(), h);
@@ -321,6 +328,8 @@ public final class FreeGait extends GaitEngine {
         s.v0x = ux[i] / stanceSec;
         s.v0z = uz[i] / stanceSec;
         s.sx = s.sz = aimX[i] = aimZ[i] = 0;
+        V3 to = goal(i, s.ulx, s.ulz);
+        s.dur = swingT * Math.max(SWING_SHORT, Math.min(1, Math.hypot(to.x() - s.f0x, to.z() - s.f0z) / SWING_FULL_LEN));
     }
 
     private void advance(double f) {

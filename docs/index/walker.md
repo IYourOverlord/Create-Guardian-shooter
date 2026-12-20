@@ -33,7 +33,7 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 
 - **GaitEngine** `[core, 479L]` — Phase-driven periodic gait generator with reach-circle `span` estimation, CoM support-polygon margin (`balance`), weight shift, and swing/stance trajectory outputs (`Out[]`).
   - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`, `sense(V3, V3, boolean[])`, `balance(...)`, `stand(int)`, `stride(int)`, `margin()`, `shift()`
-- **FreeGait** `[core, 212L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin. Legs scanned at the edge of their ground-level reach get a per-leg `home` (centre of the reachable area, used only while walking).
+- **FreeGait** `[core, 212L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin. Legs scanned at the edge of their ground-level reach get a per-leg `home` (centre of the reachable area, used only while walking). Swing time is per leg: `swingT` scaled by foot travel (`SWING_FULL_LEN` 1.0 block, floor `SWING_SHORT` 0.6), set at lift; `swingLeft(i, phase)` reads it.
   - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`
 - **LegKinematics** `[core, 260L]` — Closed-form (`YAW_PITCH_PITCH`, `PITCH_PITCH`) and damped-Newton (`GENERAL`) IK/FK solver with joint clamping and `fit` step search.
   - `api`: `Scheme`, `Pose`, `Solution`, `Fit`, `fk(double[])`, `solve(V3, V3, double[])`, `reaches(V3, V3, double[])`, `fit(...)`, `reach()`
@@ -57,5 +57,5 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 
 ## Models (`walker/model/`)
 
-- `WalkCommand` (5L, `vx, vz, omega`, `ZERO`), `WalkerStatus` (5L, `State`), `Rig` (32L, `fits`/`similar`), `LegSpec` (16L, `sole` = foot-block up normal in the rig frame, default `(0,1,0)`), `JointSpec` (5L), `LegSlot` (7L), `Side` (3L), `PresetDef` (78L, JSON codec + `validate()`).
+- `WalkCommand` (5L, `vx, vz, omega`, `ZERO`), `WalkerStatus` (5L, `State`), `Rig` (32L, `fits`/`similar`), `LegSpec` (16L, `sole` = foot-block up normal in the rig frame, default `(0,1,0)`), `JointSpec` (16L, `minAngle()`/`maxAngle()` clipped to `STOP` 2.4 rad, always containing `zeroAngle`), `LegSlot` (7L), `Side` (3L), `PresetDef` (78L, JSON codec + `validate()`).
 - **UNWIRED (`walker/model/`)**: `GaitParams` (3L, unused record).

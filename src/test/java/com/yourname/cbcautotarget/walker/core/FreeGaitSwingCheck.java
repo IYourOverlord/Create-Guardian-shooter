@@ -30,7 +30,31 @@ public final class FreeGaitSwingCheck {
         return g;
     }
 
+    private static double[] swings() {
+        double dt = 0.02, lo = 9, hi = 0, time = 0;
+        FreeGait g = engine();
+        WalkCommand go = new WalkCommand(1, 0, 0);
+        double[] start = new double[4];
+        boolean[] was = new boolean[4];
+        for (int t = 0; t < 1500; t++) {
+            GaitEngine.Out[] o = g.step(go, dt);
+            time += dt;
+            for (int i = 0; i < 4; i++) {
+                if (o[i].swing() && !was[i]) start[i] = time;
+                if (!o[i].swing() && was[i]) {
+                    lo = Math.min(lo, time - start[i]);
+                    hi = Math.max(hi, time - start[i]);
+                }
+                was[i] = o[i].swing();
+            }
+        }
+        return new double[]{lo, hi};
+    }
+
     public static void main(String[] a) {
+        V3 z = new V3(0, 0, 0);
+        assert new JointSpec(1, z, z, 0, -Math.PI, Math.PI, 0).maxAngle() == JointSpec.STOP : "joint stop not applied";
+        assert new JointSpec(1, z, z, 3, -Math.PI, Math.PI, 0).maxAngle() == 3 : "scanned angle outside the joint range";
         double dt = 0.02;
         FreeGait g = engine();
         WalkCommand go = new WalkCommand(1, 0, 0);
@@ -64,7 +88,10 @@ public final class FreeGaitSwingCheck {
         assert top > 1.0 : "foot not lifted high, top " + top;
         assert riseTop >= 0.97 * top : "foot not at full height when the rise stage ends: " + riseTop + " of " + top;
         assert drift < 0.05 : "foot moved sideways during the rise stage: " + drift;
-        assert time > 1.5 : "swing too fast for the motors: " + time;
+        assert time > 0.9 : "swing below the floor: " + time;
+        double[] sw = swings();
+        assert sw[0] < 1.2 : "short step not sped up: " + sw[0];
+        assert sw[1] > 1.5 : "full step too fast for the motors: " + sw[1];
 
         FreeGait slow = engine();
         slow.track(new double[]{3, 3, 3, 3});
@@ -79,6 +106,6 @@ public final class FreeGaitSwingCheck {
             if (t == 0) p0 = o[swinger].phase();
             p1 = o[swinger].phase();
         }
-        assert p1 - p0 < 0.12 * (50 * dt / g.swingLeft(0)) + 0.02 : "foot did not wait for lagging joints: " + (p1 - p0);
+        assert p1 - p0 < 0.12 * (50 * dt / slow.swingLeft(swinger, 0)) + 0.02 : "foot did not wait for lagging joints: " + (p1 - p0);
     }
 }

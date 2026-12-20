@@ -555,7 +555,7 @@ public final class WalkerController {
     private double spot(ServerLevel level, ServerSubLevel hull, BlockPos pos, Direction facing, V3 up, Run r, int i, GaitEngine.Out[] out, Vector3d vel, double reach, Vec3 from, double[] clear, double dt) {
         GaitEngine.Out o = out[i];
         Leg l = r.legs()[i];
-        Vec3 lead = new Vec3(vel.x, 0, vel.z).scale(r.engine().swingLeft(o.phase()));
+        Vec3 lead = new Vec3(vel.x, 0, vel.z).scale(r.engine().swingLeft(i, o.phase()));
         l.pickAge += dt;
         boolean moved = l.lastLand == null || l.lastLand.sub(o.land()).len() >= SPOT_MOVE;
         if (l.pick == null || (moved && l.pickAge >= SPOT_EVERY) || l.pickAge >= SPOT_STALE) {
@@ -593,11 +593,16 @@ public final class WalkerController {
             h[k] = FootProbe.placement(level, FootProbe.toWorld(hull, pos, facing, at).add(lead), reach, reach);
         }
         double ref = r.planner().mean();
+        boolean turning = command.omega() != 0;
+        V3 shift = r.engine().shift();
         return FootPlan.choose(h, rad, ref, r.maxStep(), ul < 1e-9 ? 0 : -ulx / ul, ul < 1e-9 ? 0 : -ulz / ul, c -> {
             V3 at = o.land().add(new V3(FootPlan.dx(c, rad), 0, FootPlan.dz(c, rad)));
             double near = Double.POSITIVE_INFINITY;
-            for (int j = 0; j < out.length; j++)
-                if (j != i) near = Math.min(near, Math.min(flat(at, out[j].tip()), flat(at, out[j].land())));
+            for (int j = 0; j < out.length; j++) {
+                if (j == i) continue;
+                double d = Math.min(flat(at, out[j].tip()), flat(at, out[j].land()));
+                near = Math.min(near, turning ? Math.min(d, flat(at, r.engine().stand(j).sub(shift))) : d);
+            }
             if (c != FootPlan.MID && near < FOOT_GAP) return Double.NaN;
             double rise = Double.isNaN(ref) || Double.isNaN(h[c]) ? 0 : Math.max(-r.maxStep(), Math.min(r.maxStep(), h[c] - ref));
             V3 lift = up.mul(rise), end = at.add(new V3(ulx, 0, ulz));
