@@ -4,7 +4,7 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 
 ## Runtime & Debug (`walker/`, `walker/runtime/`)
 
-- **WalkerController** `[runtime, 692L]` — Owns `WalkerFsm`, periodic leg rescan (`SCAN_EVERY = 10`, `STABLE_SCANS = 3`), rig/preset fitting, pose persistence (`savePose`/`loadPose`), and `physicsTick` loop (stance planning, `FootPlan`, `PlantManager`, `BellyLift`, `HullAssist`, `JointLimiter`, Synaxis drive).
+- **WalkerController** `[runtime, 748L]` — Owns `WalkerFsm`, periodic leg rescan (`SCAN_EVERY = 10`, `STABLE_SCANS = 3`), rig/preset fitting, pose persistence (`savePose`/`loadPose`), and `physicsTick` loop (stance planning, `FootPlan`, `PlantManager`, `BellyLift`, `HullAssist`, `JointLimiter`, Synaxis drive).
   - `api`: `serverTick(ServerLevel, BlockPos, Direction, boolean, WalkCommand)`, `physicsTick(ServerSubLevel, RigidBodyHandle, BlockPos, double)`, `stop()`, `status()`, `savePose()`, `loadPose(String)`
 - **WalkerDebug** `[debug, 24L]` — Every `200` ticks logs `LegScanner.scan` report & renames when `WALKER_DEBUG` is enabled and `synaxis` is loaded.
   - `api`: `tick(ServerLevel, BlockPos, BlockState)`
@@ -31,9 +31,9 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 
 ## Core Kinematics, Gait & Balance (`walker/core/`)
 
-- **GaitEngine** `[core, 479L]` — Phase-driven periodic gait generator with reach-circle `span` estimation, CoM support-polygon margin (`balance`), weight shift, and swing/stance trajectory outputs (`Out[]`).
+- **GaitEngine** `[core, 484L]` — Phase-driven periodic gait generator with reach-circle `span` estimation, CoM support-polygon margin (`balance`), weight shift, and swing/stance trajectory outputs (`Out[]`).
   - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`, `sense(V3, V3, boolean[])`, `balance(...)`, `stand(int)`, `stride(int)`, `margin()`, `shift()`
-- **FreeGait** `[core, 212L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin. Legs scanned at the edge of their ground-level reach get a per-leg `home` (centre of the reachable area, used only while walking). Swing time is per leg: `swingT` scaled by foot travel (`SWING_FULL_LEN` 1.0 block, floor `SWING_SHORT` 0.6), set at lift; `swingLeft(i, phase)` reads it.
+- **FreeGait** `[core, 424L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin. Legs scanned at the edge of their ground-level reach get a per-leg `home` (centre of the reachable area, used only while walking). Lifting is gated on body tilt relative to the terrain plane (`align`, `TILT_ALIGNED` 18°) or world tilt under 10°; a leg blocked for `FORCE_AFTER * hold_timeout` lifts regardless of tilt, and a leg without ground contact may lift with fewer than three supports. Swing time is per leg: `swingT` scaled by foot travel (`SWING_FULL_LEN` 1.0 block, floor `SWING_SHORT` 0.6), set at lift; `swingLeft(i, phase)` reads it.
   - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`
 - **LegKinematics** `[core, 260L]` — Closed-form (`YAW_PITCH_PITCH`, `PITCH_PITCH`) and damped-Newton (`GENERAL`) IK/FK solver with joint clamping and `fit` step search.
   - `api`: `Scheme`, `Pose`, `Solution`, `Fit`, `fk(double[])`, `solve(V3, V3, double[])`, `reaches(V3, V3, double[])`, `fit(...)`, `reach()`
@@ -41,7 +41,7 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
   - `api`: `Aligned`, `align(Rig)`, `tilted(Rig)`, `LEVEL`
 - **StancePlanner** `[core, 222L]` — Smoothly tracks terrain height per foot (`maxStep`), fits ground plane (`slopeX`/`slopeZ`), and computes foothold twist/hover flags.
   - `api`: `step(...)`, `follow(...)`, `level(...)`, `twist(...)`, `stance(int)`, `swinging(int)`
-- **FootPlan** `[core, 85L]` — Evaluates `5x5` height grid (`CELLS = 25`, `FLAT = 0.2`) around nominal landing spot, scoring flatness, step height, and forward travel.
+- **FootPlan** `[core, 87L]` — Evaluates `5x5` height grid (`CELLS = 25`, `FLAT = 0.2`) around nominal landing spot, scoring flatness, step height, and forward travel. `Pick.found` is false when no cell passed the climb limit and caller filter (fallback is the centre cell); `WalkerController.plan` then retries with relaxed reach (`PLAN_PASSES = 3`, last pass takes the cell nearest the hip).
   - `api`: `Pick`, `choose(...)`, `dx(int, double)`, `dz(int, double)`
 - **PresetFitter** `[core, 71L]` — Maps `LegSlot`s to preset phases, scales cycle time to reach/speed, and computes/insets 2D convex-hull support-polygon margin.
   - `api`: `defaultName(int)`, `phase(PresetDef, LegSlot)`, `cycle(PresetDef, double, double)`, `margin(...)`, `edge(...)`, `push(...)`

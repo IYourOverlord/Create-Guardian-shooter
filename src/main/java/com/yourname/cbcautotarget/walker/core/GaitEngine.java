@@ -102,6 +102,7 @@ public class GaitEngine {
     private double phase;
     double shiftMax, tolerance, timeout, contactWait, waited, live = Double.NaN;
     V3 com, gravity = UP, shift = ZERO;
+    double aligned = Double.POSITIVE_INFINITY;
     boolean[] grounded;
     double[] lag;
     char hold = '0', expired = '0';
@@ -266,6 +267,10 @@ public class GaitEngine {
         this.tolerance = tolerance;
         this.timeout = timeout;
         this.contactWait = Math.min(contactTimeout, timeout);
+    }
+
+    public void align(double degrees) {
+        aligned = degrees;
     }
 
     public void track(double[] lag) {

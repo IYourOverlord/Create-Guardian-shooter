@@ -14,6 +14,8 @@ public final class FreeGait extends GaitEngine {
     private static final double ANTICIPATE = 0.6;
     private static final double LOOSE_ERROR = 10;
     private static final double TILT_LIFT_COS = Math.cos(Math.toRadians(10));
+    private static final double TILT_ALIGNED = 18;
+    private static final double FORCE_AFTER = 2;
     private static final double SAME_ERROR = 0.8;
     private static final double DIAG_BONUS = 0.35;
     private static final double END_SWITCH_BONUS = 0.1;
@@ -276,7 +278,8 @@ public final class FreeGait extends GaitEngine {
         }
         due.sort((a, b) -> Double.compare(score[b], score[a]));
         boolean late = waited >= contactWait;
-        boolean level = gravity.y() >= TILT_LIFT_COS;
+        boolean level = level();
+        boolean forced = timeout > 0 && waited >= FORCE_AFTER * timeout;
         int blocked = -1;
         for (int i : due) {
             if (airborne() >= maxAir || !late && error[i] < SAME_ERROR * error[due.get(0)]) break;
@@ -284,7 +287,7 @@ public final class FreeGait extends GaitEngine {
             boolean firm = margin(firmN) >= tolerance;
             int roomN = fillSupports(i, false);
             boolean room = margin(roomN) >= tolerance;
-            if (firm || late && level && (room || timeout > 0 && waited >= timeout) && (firmN >= 3 || fillSupports(-1, true) == 0)) {
+            if (firm || late && (level || forced) && (room || timeout > 0 && waited >= timeout) && (firmN >= 3 || idle(i) || fillSupports(-1, true) == 0)) {
                 if (!firm && timeout > 0) expired = room ? 'c' : 'm';
                 lift(i);
             } else if (blocked < 0) {
@@ -364,7 +367,7 @@ public final class FreeGait extends GaitEngine {
     }
 
     private void lean(int pending) {
-        int focus = pending >= 0 ? pending : airborne() == 0 && gravity.y() >= TILT_LIFT_COS ? preShift : -1;
+        int focus = pending >= 0 ? pending : airborne() == 0 && level() ? preShift : -1;
         int n = fillSupports(focus, false);
         V3 at = centre(n), goal = ZERO;
         if (at != null && shiftMax > 0 && (focus >= 0 || airborne() > 0)) {
@@ -374,6 +377,14 @@ public final class FreeGait extends GaitEngine {
         slide(goal);
         double m = margin(fillSupports(-1, false));
         live = m == Double.NEGATIVE_INFINITY ? Double.NaN : m;
+    }
+
+    private boolean level() {
+        return gravity.y() >= TILT_LIFT_COS || aligned <= TILT_ALIGNED;
+    }
+
+    private boolean idle(int i) {
+        return grounded != null && !grounded[i];
     }
 
     private int airborne() {

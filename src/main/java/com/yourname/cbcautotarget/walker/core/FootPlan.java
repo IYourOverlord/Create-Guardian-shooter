@@ -16,7 +16,7 @@ public final class FootPlan {
     private static final double HIGH_GAIN = 2;
     private static final double HIGH_CAP = 0.5;
 
-    public record Pick(int index, double height, double sx, double sz, double rough) {}
+    public record Pick(int index, double height, double sx, double sz, double rough, boolean found) {}
 
     private FootPlan() {}
 
@@ -53,7 +53,7 @@ public final class FootPlan {
                     top = Math.max(top, res);
                 }
             if (!seen) continue;
-            picks[c] = new Pick(c, h[c] + top, sx, sz, rough);
+            picks[c] = new Pick(c, h[c] + top, sx, sz, rough, true);
             if (level(picks[c])) low = Math.min(low, picks[c].height());
         }
         Pick best = null;
@@ -71,7 +71,9 @@ public final class FootPlan {
                 best = p;
             }
         }
-        return best != null ? best : picks[MID] != null ? picks[MID] : new Pick(MID, Double.NaN, 0, 0, Double.NaN);
+        if (best != null) return best;
+        Pick mid = picks[MID];
+        return mid != null ? new Pick(MID, mid.height(), mid.sx(), mid.sz(), mid.rough(), false) : new Pick(MID, Double.NaN, 0, 0, Double.NaN, false);
     }
 
     private static boolean level(Pick p) {

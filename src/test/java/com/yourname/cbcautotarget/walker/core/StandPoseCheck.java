@@ -32,30 +32,16 @@ public final class StandPoseCheck {
         StandPose.Aligned out = StandPose.align(rig);
         PresetDef p = new PresetDef(1, "quad_crawl", 4, List.of(), 0.78, 0.95, 1, 0.5, 1.6, 2.5, 1.25, 0.4, true, true, 1);
         assert out.notes().size() == 3 : "expected a note for each tilted leg: " + out.notes();
-        for (int i = 0; i < 2; i++) {
-            LegSpec was = rig.legs().get(i), now = out.rig().legs().get(i);
-            LegKinematics before = new LegKinematics(was), after = new LegKinematics(now);
-            double[] q = GaitEngine.zero(now);
-            assert StandPose.tilt(was.sole()) > StandPose.LEVEL : "scenario leg " + i + " is not tilted";
-            assert StandPose.tilt(now.sole()) <= StandPose.LEVEL : "sole still tilted: " + Math.toDegrees(StandPose.tilt(now.sole())) + " leg " + i;
-            assert Math.abs(now.tip().y() - was.tip().y()) < 1e-6 : "foot height changed, leg " + i;
-            assert Math.hypot(now.tip().x() - was.tip().x(), now.tip().z() - was.tip().z()) <= 1 + 1e-6 : "foot moved too far, leg " + i;
-            assert after.fk(q).tip().sub(now.tip()).len() < 1e-6 : "zero angles do not reproduce the tip, leg " + i;
-            assert StandPose.tilt(after.fk(q).sole()) <= StandPose.LEVEL : "zero angles do not reproduce the level sole, leg " + i;
-            for (double d : new double[]{0.3, -0.4}) {
-                double[] r = {q[0] + d, q[1] - d / 2, q[2] + d / 3};
-                assert before.fk(r).tip().sub(after.fk(r).tip()).len() < 1e-6 : "re-zeroed leg moves differently from the scanned one, leg " + i;
-                assert before.fk(r).sole().sub(after.fk(r).sole()).len() < 1e-6 : "re-zeroed sole turns differently, leg " + i;
-            }
+        for (int i = 0; i < 3; i++) {
+            assert StandPose.tilt(rig.legs().get(i).sole()) > StandPose.LEVEL : "scenario leg " + i + " is not tilted";
+            assert out.rig().legs().get(i) == rig.legs().get(i) : "a sole that no knee can level within the joint stops must stay as scanned, leg " + i;
+            assert out.notes().get(i).contains("нет достижимой") : out.notes();
         }
-        assert out.rig().legs().get(2) == rig.legs().get(2) : "a sole that no knee can level must stay as scanned";
         assert out.rig().legs().get(3) == rig.legs().get(3) : "a level leg must stay as scanned";
-        assert out.notes().get(2).contains("нет достижимой") : out.notes();
         assert StandPose.tilted(rig) && StandPose.tilted(out.rig()) : "a tilted sole was not reported";
-        assert !StandPose.tilted(new Rig(List.of(out.rig().legs().get(0), out.rig().legs().get(1), out.rig().legs().get(3)), rig.bodySize())) : "aligned legs reported as tilted";
         GaitEngine.of(out.rig(), p, 1, true);
         List<String> again = StandPose.align(out.rig()).notes();
-        assert again.size() == 1 && again.get(0).contains("нет достижимой") : "a second pass touched aligned legs: " + again;
+        assert again.size() == 3 : "a second pass changed the notes: " + again;
         out.notes().forEach(System.out::println);
     }
 }

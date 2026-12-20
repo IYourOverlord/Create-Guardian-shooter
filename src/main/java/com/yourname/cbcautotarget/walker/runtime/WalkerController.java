@@ -89,6 +89,7 @@ public final class WalkerController {
     private static final double SPOT_MOVE = 0.1;
     private static final double SPOT_SLACK = 1;
     private static final double SPOT_SPACE = 0.5;
+    private static final int PLAN_PASSES = 3;
 
     private static final class Leg {
         final LegKinematics kin;
@@ -518,6 +519,7 @@ public final class WalkerController {
         if (!airborne && r.maxStep() > 0) wantPace = Math.min(wantPace, Math.max(LAG_PACE, Math.min(1, (TILT_STOP - error) / (TILT_STOP - TILT_SLOW))));
         pace += (wantPace - pace) * Math.min(1, PACE_RATE * dt);
         r.engine().pace(pace);
+        r.engine().align(r.maxStep() > 0 ? error : Double.POSITIVE_INFINITY);
         boolean[] grounded = new boolean[r.legs().length];
         for (int i = 0; i < grounded.length; i++) grounded[i] = r.legs()[i].grounded;
         r.engine().sense(massCentre(hull, pos, f, r.bodies()), up, grounded);
@@ -594,23 +596,30 @@ public final class WalkerController {
         }
         double ref = r.planner().mean();
         boolean turning = command.omega() != 0;
-        V3 shift = r.engine().shift();
-        return FootPlan.choose(h, rad, ref, r.maxStep(), ul < 1e-9 ? 0 : -ulx / ul, ul < 1e-9 ? 0 : -ulz / ul, c -> {
-            V3 at = o.land().add(new V3(FootPlan.dx(c, rad), 0, FootPlan.dz(c, rad)));
-            double near = Double.POSITIVE_INFINITY;
-            for (int j = 0; j < out.length; j++) {
-                if (j == i) continue;
-                double d = Math.min(flat(at, out[j].tip()), flat(at, out[j].land()));
-                near = Math.min(near, turning ? Math.min(d, flat(at, r.engine().stand(j).sub(shift))) : d);
-            }
-            if (c != FootPlan.MID && near < FOOT_GAP) return Double.NaN;
-            double rise = Double.isNaN(ref) || Double.isNaN(h[c]) ? 0 : Math.max(-r.maxStep(), Math.min(r.maxStep(), h[c] - ref));
-            V3 lift = up.mul(rise), end = at.add(new V3(ulx, 0, ulz));
-            if (!l.kin.reaches(at.add(lift), up, l.q) || !l.kin.reaches(end.add(lift), up, l.q)) return Double.NaN;
-            double slack = 0;
-            for (double f : new double[]{0.25, 0.5}) if (l.kin.reaches(end.add(new V3(ulx * f, 0, ulz * f)).add(lift), up, l.q)) slack += 0.5;
-            return SPOT_SLACK * slack + SPOT_SPACE * Math.min(1, near / (2 * FOOT_GAP));
-        });
+        V3 shift = r.engine().shift(), root = l.kin.root(l.sent);
+        double dirX = ul < 1e-9 ? 0 : -ulx / ul, dirZ = ul < 1e-9 ? 0 : -ulz / ul;
+        FootPlan.Pick pick = null;
+        for (int pass = 0; pass < PLAN_PASSES && (pick == null || !pick.found()); pass++) {
+            int mode = pass;
+            pick = FootPlan.choose(h, rad, ref, r.maxStep(), dirX, dirZ, c -> {
+                V3 at = o.land().add(new V3(FootPlan.dx(c, rad), 0, FootPlan.dz(c, rad)));
+                double near = Double.POSITIVE_INFINITY;
+                for (int j = 0; j < out.length; j++) {
+                    if (j == i) continue;
+                    double d = Math.min(flat(at, out[j].tip()), flat(at, out[j].land()));
+                    near = Math.min(near, turning ? Math.min(d, flat(at, r.engine().stand(j).sub(shift))) : d);
+                }
+                if (c != FootPlan.MID && near < FOOT_GAP) return Double.NaN;
+                if (mode == PLAN_PASSES - 1) return -flat(at, root);
+                double rise = Double.isNaN(ref) || Double.isNaN(h[c]) ? 0 : Math.max(-r.maxStep(), Math.min(r.maxStep(), h[c] - ref));
+                V3 lift = up.mul(rise), end = at.add(new V3(ulx, 0, ulz));
+                if (!l.kin.reaches(at.add(lift), up, l.q) || mode == 0 && !l.kin.reaches(end.add(lift), up, l.q)) return Double.NaN;
+                double slack = 0;
+                for (double f : new double[]{0.25, 0.5}) if (l.kin.reaches(end.add(new V3(ulx * f, 0, ulz * f)).add(lift), up, l.q)) slack += 0.5;
+                return SPOT_SLACK * slack + SPOT_SPACE * Math.min(1, near / (2 * FOOT_GAP));
+            });
+        }
+        return pick;
     }
 
     private static double flat(V3 a, V3 b) {
