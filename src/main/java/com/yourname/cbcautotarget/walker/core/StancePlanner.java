@@ -10,7 +10,8 @@ public final class StancePlanner {
     private static final double START_SETTLE = 3;
     private static final double PLANE_RATE = 0.5;
     private static final double LEVEL_GAIN = 0.5;
-    private static final double LEVEL_CAP = 0.35;
+    private static final double LEVEL_LEAK = 0.15;
+    private static final double LEVEL_CAP = 0.15;
     // ponytail: a fixed share of 2*maxStep counts as what the legs can level out; upgrade path is the real per-leg reach
     private static final double ABSORB = 0.75;
     private static final double TWIST_RATE = 1;
@@ -50,8 +51,9 @@ public final class StancePlanner {
     }
 
     public void level(double ex, double ez, double dt) {
-        cx = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cx + LEVEL_GAIN * ex * dt));
-        cz = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cz + LEVEL_GAIN * ez * dt));
+        double decay = 1 - Math.min(1, LEVEL_LEAK * dt);
+        cx = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cx * decay + LEVEL_GAIN * ex * dt));
+        cz = Math.max(-LEVEL_CAP, Math.min(LEVEL_CAP, cz * decay + LEVEL_GAIN * ez * dt));
     }
 
     public double twist(int i) {

@@ -74,7 +74,7 @@ public final class LegScanner {
             }
         }
 
-        java.util.Map<BodyId, List<V3>> feet = new java.util.HashMap<>();
+        java.util.Map<BodyId, List<V3>> feet = new java.util.HashMap<>(), soles = new java.util.HashMap<>();
         for (BlockPos p : SableCompat.footBlocks(level, soulPos)) {
             Optional<BodyId> id = SynaxisPhysics.bodyAt(level, p);
             Optional<PhysicsBodyView> v = id.flatMap(i -> SynaxisPhysics.runtime().read(i));
@@ -82,7 +82,9 @@ public final class LegScanner {
                 complete = false;
                 continue;
             }
-            feet.computeIfAbsent(id.get(), k -> new ArrayList<>()).add(soleOf(v.get(), p, frame));
+            Sole sole = soleOf(v.get(), p, frame);
+            feet.computeIfAbsent(id.get(), k -> new ArrayList<>()).add(sole.point());
+            soles.computeIfAbsent(id.get(), k -> new ArrayList<>()).add(sole.normal());
             bodyIds.add(id.get());
         }
 
@@ -93,7 +95,7 @@ public final class LegScanner {
                 complete = false;
                 continue;
             }
-            bodies.add(new RigBuilder.BodyRec(id.id().toString(), feet.getOrDefault(id, List.of())));
+            bodies.add(new RigBuilder.BodyRec(id.id().toString(), feet.getOrDefault(id, List.of()), soles.getOrDefault(id, List.of())));
         }
         RigBuilder.Input in = new RigBuilder.Input(hullId.get().id().toString(), size(hullView.get(), frame), joints, bodies);
         return Optional.of(new Result(RigBuilder.build(in), complete));
@@ -119,14 +121,16 @@ public final class LegScanner {
         return pts;
     }
 
-    private static V3 soleOf(PhysicsBodyView view, BlockPos p, Frame frame) {
+    private record Sole(V3 point, V3 normal) {}
+
+    private static Sole soleOf(PhysicsBodyView view, BlockPos p, Frame frame) {
         Vec3 c = p.getCenter();
-        V3 low = null;
+        V3 mid = frame.rig(view.modelToWorldPosition(new Vector3d(c.x, c.y, c.z))), low = null;
         for (Direction d : Direction.values()) {
             V3 q = frame.rig(view.modelToWorldPosition(new Vector3d(c.x + d.getStepX() * 0.5, c.y + d.getStepY() * 0.5, c.z + d.getStepZ() * 0.5)));
             if (low == null || q.y() < low.y()) low = q;
         }
-        return low;
+        return new Sole(low, mid.sub(low).unit());
     }
 
     private static V3 size(PhysicsBodyView view, Frame frame) {

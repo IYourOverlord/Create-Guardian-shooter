@@ -1,3 +1,4 @@
+
 plugins {
     id 'java-library'
     id 'maven-publish'
@@ -6,11 +7,7 @@ plugins {
 }
 
 version = mod_version
-group = 'com.com.yourname'
-
-repositories {
-    mavenLocal()
-}
+group = mod_group_id
 
 base {
     archivesName = 'create-guardian-shooter'
@@ -22,8 +19,21 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-neoForge {
+repositories {
+    mavenLocal()
 
+    maven {
+        url = 'https://maven.createmod.net'
+    }
+
+    maven {
+        url = 'https://maven.realrobotix.me/createbigcannons'
+    }
+
+    mavenCentral()
+}
+
+neoForge {
     version = project.neo_version
 
     parchment {
@@ -40,20 +50,29 @@ neoForge {
 
         server {
             server()
+
             programArgument '--nogui'
+
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
+
         gameTestServer {
-            type = "gameTestServer"
+            type = 'gameTestServer'
+
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         data {
             data()
-            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+
+            programArguments.addAll(
+                    '--mod', project.mod_id,
+                    '--all',
+                    '--output', file('src/generated/resources/').getAbsolutePath(),
+                    '--existing', file('src/main/resources/').getAbsolutePath()
+            )
         }
 
-        // applies to all the run configs above
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             logLevel = org.slf4j.event.Level.DEBUG
@@ -61,7 +80,6 @@ neoForge {
     }
 
     mods {
-
         "${mod_id}" {
             sourceSet(sourceSets.main)
         }
@@ -69,54 +87,67 @@ neoForge {
 }
 
 
-sourceSets.main.resources { srcDir 'src/generated/resources' }
-
-repositories {
-    maven { url = "https://maven.createmod.net" }  // уже есть
-    maven { url = "https://maven.realrobotix.me/createbigcannons" } // для CBC
-    mavenCentral()
-}
-
 dependencies {
-    additionalRuntimeClasspath fileTree(dir: 'libs', include: ['create-1.21.1-6.0.10.jar'])
-    additionalRuntimeClasspath fileTree(dir: 'libs', include: ['createbigcannons-5.11.3-*.jar'])
-    additionalRuntimeClasspath fileTree(dir: 'libs', include: ['sable-neoforge-1.21.1-2.0.6.jar'])
-    compileOnly fileTree(dir: 'libs', include: ['create-aeronautics-bundled-*.jar'])
-    compileOnly fileTree(dir: 'libs', include: ['create-1.21.1-6.0.10.jar'])
-    compileOnly fileTree(dir: 'libs', include: ['createbigcannons-*.jar'])
+    // Mods: compile-time dependencies only.
+    compileOnly fileTree(dir: 'libs', include: [
+            'create-1.21.1-6.0.10.jar',
+            'createbigcannons-*.jar',
+            'create-aeronautics-bundled-*.jar',
+            'sable-neoforge-1.21.1-*.jar',
+            'sable-companion-common-*.jar',
+            'synaxis-*.jar'
+    ])
 
-    compileOnly fileTree(dir: 'libs', include: ['sable-neoforge-1.21.1-*.jar'])
-    compileOnly fileTree(dir: 'libs', include: ['synaxis-*.jar'])
-    // MC pins org.joml:joml:1.10.5 which has no org.joml.primitives; Synaxis ships joml-primitives:1.10.0 via JarJar at runtime
-    compileOnly "org.joml:joml-primitives:1.10.0"
-    // Ponder — только для компиляции, точная версия из .pom
-    compileOnly "net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1"
-    compileOnly fileTree(dir: 'libs', include: ['sable-companion-common-*.jar'])
+    // Compile-time libraries
+    compileOnly 'org.joml:joml-primitives:1.10.0'
+
+    // Ponder
+    compileOnly 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'
 }
 
-var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
-    var replaceProperties = [minecraft_version      : minecraft_version,
-                             minecraft_version_range: minecraft_version_range,
-                             neo_version            : neo_version,
-                             neo_version_range      : neo_version_range,
-                             loader_version_range   : loader_version_range,
-                             mod_id                 : mod_id,
-                             mod_name               : mod_name,
-                             mod_license            : mod_license,
-                             mod_version            : mod_version,
-                             mod_authors            : mod_authors,
-                             mod_description        : mod_description]
+
+// ==========================================
+// GENERATED RESOURCES
+// ==========================================
+
+sourceSets.main.resources {
+    srcDir 'src/generated/resources'
+}
+
+def generateModMetadata = tasks.register(
+        'generateModMetadata',
+        ProcessResources
+) {
+    def replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description
+    ]
+
     inputs.properties replaceProperties
-    expand replaceProperties
-    from "src/main/templates"
-    into "build/generated/sources/modMetadata"
-}
 
+    from 'src/main/templates'
+
+    into 'build/generated/sources/modMetadata'
+
+    expand replaceProperties
+}
 
 sourceSets.main.resources.srcDir generateModMetadata
 
 neoForge.ideSyncTask generateModMetadata
 
+// ==========================================
+// MAVEN PUBLISHING
+// ==========================================
 
 publishing {
     publications {
@@ -124,13 +155,17 @@ publishing {
             from components.java
         }
     }
+
     repositories {
         maven {
-            url "file://${project.projectDir}/repo"
+            url = uri("${project.projectDir}/repo")
         }
     }
 }
 
+// ==========================================
+// INTELLIJ IDEA
+// ==========================================
 
 idea {
     module {

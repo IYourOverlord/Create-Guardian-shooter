@@ -1,6 +1,6 @@
 # PROJECT_INDEX — Create: Guardian-Shooter (`cbc_autotarget`)
 
-- **Verified**: 2026-12-16 | **Git**: `80d7033` | **Sources**: 149 Java (`146 main + 3 test`), 111 resources/templates (`260` total in `src/`)
+- **Verified**: 2026-12-16 | **Git**: `80d7033` | **Sources**: 151 Java (`147 main + 4 test`), 111 resources/templates (`262` total in `src/`)
 - **Stack**: MC `1.21.1` / NeoForge `21.1.227` / Java `21` / Parchment `1.21.11-2025.12.20` / Create `6.0.10` / CBC `5.11.7` / opt. Sable & Synaxis | **Root**: `com.yourname.cbcautotarget`
 
 ## Shards (`docs/index/*.md`)
@@ -9,7 +9,7 @@
 | :--- | :--- | :--- | :--- |
 | [core.md](docs/index/core.md) | root registries, `api/`, `block/`, `CartridgeCollector*`, `compat/`, `event/` | 22 | Registration, public API, block interactions, Sable compat, events |
 | [targeting.md](docs/index/targeting.md) | `Controller*`, `Commander*`, `MachineSoul*`, `filter/`, `signal/`, `util/`, `test/` | 18 | Turret aim/ballistics, LoS, pathing, filters, direct redstone signals |
-| [walker.md](docs/index/walker.md) | `walker/**` (runtime, core, scan, drive, terrain, preset, model) | 37 | Synaxis walker scanning, IK, gaits, balance, pinning, presets |
+| [walker.md](docs/index/walker.md) | `walker/**` (runtime, core, scan, drive, terrain, preset, model) | 38 | Synaxis walker scanning, IK, gaits, balance, pinning, presets |
 | [ui.md](docs/index/ui.md) | `client/**`, `client/renderer/**`, `menu/**` | 32 | Screens, BERs, menus, ghost frequency slots, hidden-block render |
 | [network.md](docs/index/network.md) | `network/**` (`ModPackets` + 35 payloads) | 36 | Client-server packets, tab switching, filter/whitelist sync |
 | [resources.md](docs/index/resources.md) | `CBCAutoTargetConfig`, `mixin/`, `resources/`, `templates/` | 4 + 111 | Server config, mixins, recipes, tags, loot tables, assets, walker JSON |

@@ -14,6 +14,7 @@ import com.yourname.cbcautotarget.walker.core.JointLimiter;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
 import com.yourname.cbcautotarget.walker.core.RigProfile;
 import com.yourname.cbcautotarget.walker.core.StancePlanner;
+import com.yourname.cbcautotarget.walker.core.StandPose;
 import com.yourname.cbcautotarget.walker.core.V3;
 import com.yourname.cbcautotarget.walker.core.WalkerFsm;
 import com.yourname.cbcautotarget.walker.drive.JointDriver;
@@ -66,7 +67,10 @@ public final class WalkerController {
     private static final double AIR_GRACE = 0.5;
     private static final double LAG_WARMUP = 2.5;
     private static final double LAG_PACE = 0.3;
+    private static final double LAG_STALL_TIMEOUT = 2.5;
+    private static final double PACE_RATE = 4;
     private static final double TILT_SLOW = 8;
+    private static final double TILT_SLOW_COS = Math.cos(Math.toRadians(TILT_SLOW));
     private static final double TILT_STOP = 18;
     private static final double LEVEL_MIN_UP = 0.7;
     private static final double FOOT_GAP = 0.6;
@@ -81,6 +85,8 @@ public final class WalkerController {
     private static final double BELLY_ABOVE = 1.5;
     private static final double TWIST_BOOST = 2;
     private static final double SPOT_EVERY = 0.1;
+    private static final double SPOT_STALE = 0.5;
+    private static final double SPOT_MOVE = 0.1;
     private static final double SPOT_SLACK = 1;
     private static final double SPOT_SPACE = 0.5;
 
@@ -91,6 +97,7 @@ public final class WalkerController {
         double[] q, sent;
         double lag, gap = Double.NaN, pickAge;
         FootPlan.Pick pick;
+        V3 lastLand;
         BlockPos foot;
         char ik = '0';
         boolean grounded = true;
@@ -125,7 +132,7 @@ public final class WalkerController {
     private volatile String profile = "";
     private double[] offsets = new double[0];
     private double airtime = AIR_GRACE;
-    private double age, pace = 1, bellyAge, stallAge;
+    private double age, pace = 1, bellyAge, stallAge, lagStall;
     private volatile double assisted, lifted;
 
     public String savePose() {
@@ -159,6 +166,7 @@ public final class WalkerController {
         run = null;
         airtime = AIR_GRACE;
         stallAge = 0;
+        lagStall = 0;
         assisted = 0;
         lifted = 0;
         fault = null;
@@ -233,6 +241,14 @@ public final class WalkerController {
                 r.planner().slopeX(), r.planner().slopeZ(),
                 Arrays.stream(r.legs()).map(l -> String.format(java.util.Locale.ROOT, "%.2f", l.lag)).toList(), pace,
                 r.engine().shift().x(), r.engine().shift().z(), r.engine().support(), r.engine().hold(), String.format(java.util.Locale.ROOT, "%.2f", stallAge));
+        StringBuilder joints = new StringBuilder();
+        for (int i = 0; i < r.legs().length; i++) {
+            Leg l = r.legs()[i];
+            joints.append(i > 0 ? " | " : "").append(r.planner().swinging(i) ? "S " : "");
+            for (int j = 0; j < l.drivers.length; j++)
+                joints.append(j > 0 ? " " : "").append(String.format(java.util.Locale.ROOT, "%.2f>%.2f/%.1f/%.0f", l.drivers[j].angle(), l.sent[j], l.drivers[j].speed(), l.drivers[j].torque()));
+        }
+        LOG.info("[walker] {} joints real>sent/speed/torque {}", pos, joints);
     }
 
     private void logGround(ServerLevel level, BlockPos pos, Direction facing) {
@@ -285,8 +301,13 @@ public final class WalkerController {
         fsm.note(stable >= STABLE_SCANS ? "сканирование" : "сканирование: " + (problem.isEmpty() ? "ожидание стабильности " + stable + "/" + STABLE_SCANS : problem));
         if (stable < STABLE_SCANS) return;
         RigBuilder.Output o = r.get().output();
-        if (pose != null && pose.fits(o.rig(), POS_TOL)) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
-        else pose = null;
+        if (pose != null && pose.fits(o.rig(), POS_TOL) && !StandPose.tilted(o.rig())) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
+        else {
+            pose = null;
+            StandPose.Aligned aligned = StandPose.align(o.rig());
+            aligned.notes().forEach(n -> LOG.info("[walker] {}", n));
+            o = new RigBuilder.Output(aligned.rig(), o.report(), o.renames(), o.binds());
+        }
         build(level, pos, facing, o);
     }
 
@@ -482,11 +503,20 @@ public final class WalkerController {
             if (!(free && r.planner().swinging(i))) worst = Math.max(worst, l.lag);
         }
         r.engine().track(lags);
-        pace = age > LAG_WARMUP && limit > 0 && worst > limit ? LAG_PACE : 1;
+        double wantPace = 1;
+        if (age > LAG_WARMUP && limit > 0) {
+            lagStall = worst > limit ? lagStall + dt : 0;
+            double lo = 0.5 * limit;
+            if (worst > lo && lagStall < LAG_STALL_TIMEOUT)
+                wantPace = Math.max(LAG_PACE, 1 - (1 - LAG_PACE) * Math.min(1, (worst - lo) / (limit - lo)));
+        } else {
+            lagStall = 0;
+        }
         boolean airborne = false;
         for (int i = 0; i < r.legs().length; i++) airborne |= r.planner().swinging(i);
         double error = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, up.dot(new V3(r.planner().slopeX(), 1, r.planner().slopeZ()).unit())))));
-        if (!airborne && r.maxStep() > 0) pace = Math.min(pace, Math.max(LAG_PACE, Math.min(1, (TILT_STOP - error) / (TILT_STOP - TILT_SLOW))));
+        if (!airborne && r.maxStep() > 0) wantPace = Math.min(wantPace, Math.max(LAG_PACE, Math.min(1, (TILT_STOP - error) / (TILT_STOP - TILT_SLOW))));
+        pace += (wantPace - pace) * Math.min(1, PACE_RATE * dt);
         r.engine().pace(pace);
         boolean[] grounded = new boolean[r.legs().length];
         for (int i = 0; i < grounded.length; i++) grounded[i] = r.legs()[i].grounded;
@@ -526,8 +556,11 @@ public final class WalkerController {
         GaitEngine.Out o = out[i];
         Leg l = r.legs()[i];
         Vec3 lead = new Vec3(vel.x, 0, vel.z).scale(r.engine().swingLeft(o.phase()));
-        if (l.pick == null || (l.pickAge += dt) >= SPOT_EVERY) {
+        l.pickAge += dt;
+        boolean moved = l.lastLand == null || l.lastLand.sub(o.land()).len() >= SPOT_MOVE;
+        if (l.pick == null || (moved && l.pickAge >= SPOT_EVERY) || l.pickAge >= SPOT_STALE) {
             l.pickAge = 0;
+            l.lastLand = o.land();
             l.pick = plan(level, hull, pos, facing, up, r, i, out, lead, reach);
         }
         FootPlan.Pick p = l.pick;
@@ -626,7 +659,10 @@ public final class WalkerController {
             Leg l = r.legs()[i];
             swinging[i] = out[i].swing();
             ground[i] = Double.NaN;
-            if (!swinging[i]) l.pick = null;
+            if (!swinging[i]) {
+                l.pick = null;
+                l.lastLand = null;
+            }
             soles[i] = l.foot == null ? null : FootProbe.sole(level, l.foot);
             l.grounded = soles[i] == null;
             if (soles[i] == null) continue;
@@ -648,15 +684,19 @@ public final class WalkerController {
         stallAge = blocked ? stallAge + dt : 0;
         if (blocked && stallAge >= STALL_TIMEOUT && stallAge - dt < STALL_TIMEOUT) LOG.info("[walker] {} нога не поднялась над препятствием за {} с, шаг продолжен", pos, STALL_TIMEOUT);
         r.engine().freeze(blocked && stallAge < STALL_TIMEOUT);
-        if (airtime < AIR_GRACE && up.y() > LEVEL_MIN_UP)
+        int contactCount = 0;
+        for (int i = 0; i < n; i++) if (contact[i]) contactCount++;
+        if (airtime < AIR_GRACE && up.y() > TILT_SLOW_COS && contactCount >= 3)
             r.planner().level(up.x() / up.y() - r.planner().slopeX(), up.z() / up.y() - r.planner().slopeZ(), dt);
         r.planner().twist(gap, contact, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.belly() != null) {
-            bellyAge += dt;
-            if (bellyAge >= BELLY_EVERY) {
-                lifted = r.belly().step(running ? clearance(level, hull, facing, r.belly().margin()) : Double.POSITIVE_INFINITY, bellyAge);
-                bellyAge = 0;
+            if (up.y() >= LEVEL_MIN_UP) {
+                bellyAge += dt;
+                if (bellyAge >= BELLY_EVERY) {
+                    lifted = r.belly().step(running ? clearance(level, hull, facing, r.belly().margin()) : Double.POSITIVE_INFINITY, bellyAge);
+                    bellyAge = 0;
+                }
             }
             for (int i = 0; i < n; i++) off[i] -= lifted;
         }
@@ -672,14 +712,15 @@ public final class WalkerController {
         }
         airtime = grounded ? 0 : airtime + dt;
         assisted = 0;
-        if (r.assist() > 0 && airtime < AIR_GRACE && handle.isValid()) {
+        if (r.assist() > 0 && airtime < AIR_GRACE && contactCount > 0 && handle.isValid()) {
             Vector3d u = hull.logicalPose().orientation().transform(new Vector3d(0, 1, 0));
             Vector3d o = handle.getAngularVelocity(new Vector3d());
             Vector3d ahead = hull.logicalPose().orientation().transform(new Vector3d(facing.getStepX(), 0, facing.getStepZ()));
             V3 front = new V3(ahead.x, 0, ahead.z).unit();
             double gx = r.planner().slopeX(), gz = r.planner().slopeZ();
             V3 goal = new V3(-gx * front.x() + gz * front.z(), 1, -gx * front.z() - gz * front.x()).unit();
-            V3 d = HullAssist.spin(new V3(u.x, u.y, u.z), goal, new V3(o.x, o.y, o.z), r.assist(), dt);
+            double gain = r.assist() * (contactCount >= 3 ? 1 : 0.35);
+            V3 d = HullAssist.spin(new V3(u.x, u.y, u.z), goal, new V3(o.x, o.y, o.z), gain, dt);
             assisted = d.len() / dt;
             if (assisted > 0) handle.addLinearAndAngularVelocity(new Vector3d(), new Vector3d(d.x(), d.y(), d.z()));
         }

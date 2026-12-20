@@ -1,6 +1,6 @@
 # Walker Shard (`docs/index/walker.md`)
 
-Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, scanner, joint driver, terrain probing, presets, and data models (37 `.java` files).
+Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, scanner, joint driver, terrain probing, presets, and data models (38 `.java` files).
 
 ## Runtime & Debug (`walker/`, `walker/runtime/`)
 
@@ -11,9 +11,9 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 
 ## Scan & Drive & Terrain & Presets (`walker/scan/`, `drive/`, `terrain/`, `preset/`)
 
-- **LegScanner** `[scan, 140L]` — Reads Sable/Synaxis physics joints and `LEG_FOOT` blocks (`SableCompat`) into hull-local `RigBuilder.Input` and delegates to `RigBuilder.build`.
+- **LegScanner** `[scan, 144L]` — Reads Sable/Synaxis physics joints and `LEG_FOOT` blocks (`SableCompat`; sole point + sole normal per block) into hull-local `RigBuilder.Input` and delegates to `RigBuilder.build`.
   - `api`: `Result`, `scan(ServerLevel, BlockPos, Direction)`
-- **RigBuilder** `[scan, 161L]` — Walks rotary joint chains from hull to `LEG_FOOT` tips, infers `LegSlot`s (`LEFT`/`RIGHT` + index), builds `Rig` + `ScanReport` + `Rename`s + `Bind`s.
+- **RigBuilder** `[scan, 170L]` — Walks rotary joint chains from hull to `LEG_FOOT` tips, infers `LegSlot`s (`LEFT`/`RIGHT` + index), takes the summed foot-block sole normal into `LegSpec.sole`, builds `Rig` + `ScanReport` + `Rename`s + `Bind`s.
   - `api`: `JointRec`, `BodyRec`, `Input`, `Output`, `build(Input)`
 - **LegNames** `[scan, 67L]` — Parses/formats joint & foot names (`L1.1`, `R2.3`, or legacy `leg_1_hip`); `FOOT = 0`.
   - `api`: `FOOT`, `parse(String)`, `format(Side, int, int)`
@@ -35,8 +35,10 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
   - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`, `sense(V3, V3, boolean[])`, `balance(...)`, `stand(int)`, `stride(int)`, `margin()`, `shift()`
 - **FreeGait** `[core, 212L]` — Event-driven stability-first gait (`NAME = "free"`, `MIN_LEGS = 4`) lifting legs only when remaining support polygon holds safe margin. Legs scanned at the edge of their ground-level reach get a per-leg `home` (centre of the reachable area, used only while walking).
   - `api`: `of(Rig, PresetDef, double)`, `step(WalkCommand, double)`
-- **LegKinematics** `[core, 261L]` — Closed-form (`YAW_PITCH_PITCH`, `PITCH_PITCH`) and damped-Newton (`GENERAL`) IK/FK solver with joint clamping and `fit` step search.
+- **LegKinematics** `[core, 260L]` — Closed-form (`YAW_PITCH_PITCH`, `PITCH_PITCH`) and damped-Newton (`GENERAL`) IK/FK solver with joint clamping and `fit` step search.
   - `api`: `Scheme`, `Pose`, `Solution`, `Fit`, `fk(double[])`, `solve(V3, V3, double[])`, `reaches(V3, V3, double[])`, `fit(...)`, `reach()`
+- **StandPose** `[core, 91L]` — On a fresh scan, re-poses every leg whose sole is tilted more than `LEVEL` (3°) so the foot block stands flat: searches a `0.1` grid within `1` block of the scanned foot (same height) for a reachable spot with a level sole and step room `>= GaitEngine.MIN_RADIUS`, then re-zeroes the joints there. Legs already level, or with no such spot (sole rolled sideways of the knee axis), stay as scanned. `WalkerController.scanStep` uses it unless a saved pose still fits and no sole is tilted more than `KEEP` (8°).
+  - `api`: `Aligned`, `align(Rig)`, `tilted(Rig)`, `LEVEL`
 - **StancePlanner** `[core, 222L]` — Smoothly tracks terrain height per foot (`maxStep`), fits ground plane (`slopeX`/`slopeZ`), and computes foothold twist/hover flags.
   - `api`: `step(...)`, `follow(...)`, `level(...)`, `twist(...)`, `stance(int)`, `swinging(int)`
 - **FootPlan** `[core, 85L]` — Evaluates `5x5` height grid (`CELLS = 25`, `FLAT = 0.2`) around nominal landing spot, scoring flatness, step height, and forward travel.
@@ -55,5 +57,5 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 
 ## Models (`walker/model/`)
 
-- `WalkCommand` (5L, `vx, vz, omega`, `ZERO`), `WalkerStatus` (5L, `State`), `Rig` (32L, `fits`/`similar`), `LegSpec` (11L), `JointSpec` (5L), `LegSlot` (7L), `Side` (3L), `PresetDef` (78L, JSON codec + `validate()`).
+- `WalkCommand` (5L, `vx, vz, omega`, `ZERO`), `WalkerStatus` (5L, `State`), `Rig` (32L, `fits`/`similar`), `LegSpec` (16L, `sole` = foot-block up normal in the rig frame, default `(0,1,0)`), `JointSpec` (5L), `LegSlot` (7L), `Side` (3L), `PresetDef` (78L, JSON codec + `validate()`).
 - **UNWIRED (`walker/model/`)**: `GaitParams` (3L, unused record).

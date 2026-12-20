@@ -23,7 +23,7 @@ public final class RigBuilder {
 
     public record JointRec(String id, String name, String owner, String companion, boolean rotary, V3 anchor, V3 axis, double angle) {}
 
-    public record BodyRec(String id, List<V3> feet) {}
+    public record BodyRec(String id, List<V3> feet, List<V3> soles) {}
 
     public record Input(String hull, V3 bodySize, List<JointRec> joints, List<BodyRec> bodies) {}
 
@@ -40,8 +40,11 @@ public final class RigBuilder {
     public static Output build(Input in) {
         Map<String, List<JointRec>> byOwner = new HashMap<>();
         for (JointRec j : in.joints()) byOwner.computeIfAbsent(j.owner(), k -> new ArrayList<>()).add(j);
-        Map<String, List<V3>> feet = new HashMap<>();
-        for (BodyRec b : in.bodies()) feet.put(b.id(), b.feet());
+        Map<String, List<V3>> feet = new HashMap<>(), soles = new HashMap<>();
+        for (BodyRec b : in.bodies()) {
+            feet.put(b.id(), b.feet());
+            soles.put(b.id(), b.soles());
+        }
         List<String> warnings = new ArrayList<>();
 
         List<Chain> chains = new ArrayList<>();
@@ -83,7 +86,8 @@ public final class RigBuilder {
                 String canonical = LegNames.format(slot.side(), slot.index(), i + 1);
                 if (!canonical.equals(j.name())) renames.add(new Rename(j.id(), canonical));
             }
-            legs.add(new LegSpec(slot, hip, specs, c.tip(), segments));
+            V3 up = gather(c.joints().get(n - 1).companion(), byOwner, soles, in.hull()).stream().reduce(new V3(0, 0, 0), V3::add);
+            legs.add(new LegSpec(slot, hip, specs, c.tip(), segments, up.len() < 1e-9 ? null : up.unit()));
             reports.add(new LegReport(slot, LegStatus.OK, c.joints().get(0).name() + ": моторов " + n + ", звенья " + segments));
         }
         legs.sort(Comparator.comparing((LegSpec l) -> l.slot().side()).thenComparingInt(l -> l.slot().index()));
@@ -136,16 +140,21 @@ public final class RigBuilder {
         chains.set(chains.indexOf(old), now);
     }
 
-    private static V3 tipOf(String start, Map<String, List<JointRec>> byOwner, Map<String, List<V3>> feet, String hull) {
+    private static List<V3> gather(String start, Map<String, List<JointRec>> byOwner, Map<String, List<V3>> by, String hull) {
         Set<String> seen = new HashSet<>(List.of(hull));
         ArrayDeque<String> queue = new ArrayDeque<>(List.of(start));
         List<V3> all = new ArrayList<>();
         while (!queue.isEmpty()) {
             String body = queue.poll();
             if (!seen.add(body)) continue;
-            all.addAll(feet.getOrDefault(body, List.of()));
+            all.addAll(by.getOrDefault(body, List.of()));
             for (JointRec j : byOwner.getOrDefault(body, List.of())) if (j.companion() != null) queue.add(j.companion());
         }
+        return all;
+    }
+
+    private static V3 tipOf(String start, Map<String, List<JointRec>> byOwner, Map<String, List<V3>> feet, String hull) {
+        List<V3> all = gather(start, byOwner, feet, hull);
         if (all.isEmpty()) return null;
         return new V3(all.stream().mapToDouble(V3::x).average().orElse(0), all.stream().mapToDouble(V3::y).min().orElse(0), all.stream().mapToDouble(V3::z).average().orElse(0));
     }

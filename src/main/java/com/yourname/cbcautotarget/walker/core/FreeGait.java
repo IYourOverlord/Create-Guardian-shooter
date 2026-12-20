@@ -11,16 +11,27 @@ public final class FreeGait extends GaitEngine {
     public static final String NAME = "free";
     public static final int MIN_LEGS = 4;
     private static final double MIN_ERROR = 0.25;
+    private static final double ANTICIPATE = 0.6;
+    private static final double LOOSE_ERROR = 10;
+    private static final double TILT_LIFT_COS = Math.cos(Math.toRadians(10));
     private static final double SAME_ERROR = 0.8;
+    private static final double DIAG_BONUS = 0.35;
+    private static final double END_SWITCH_BONUS = 0.1;
+    private static final double SAME_END_PENALTY = 0.35;
+    private static final double SAME_LEG_PENALTY = 0.6;
+    private static final double MARGIN_WEIGHT = 0.25;
     private static final double LOOSE_AFTER = 0.4;
     private static final double REST_ERROR = 0.05;
     private static final double[] DROPS = {0, 0.5};
     private static final double MIN_SWING = 1.6;
+    private static final double FREE_LIFT_CAP = 1.15;
     private static final double RISE = 0.3;
     private static final double FALL = 0.3;
-    private static final double LAG_OK = 0.3;
-    private static final double LAG_STOP = 1.0;
+    private static final double LAG_OK = 0.5;
+    private static final double LAG_STOP = 1.4;
     private static final double MIN_TRACK = 0.1;
+    private static final double SWING_MAX = 2.4;
+    private static final double SWING_RECOVER = 1.0;
     private static final double HOME_CAP = 2;
     private static final double HOME_STEP = 0.2;
     private static final double HOME_CLEAR = 1.2;
@@ -31,15 +42,27 @@ public final class FreeGait extends GaitEngine {
     private static final double HOME_SEARCH = 1.6;
 
     private final double[] stood = new double[legs.length];
+    private final double[] airTime = new double[legs.length];
     private final boolean[] spent = new boolean[legs.length];
+    private final V3[] supportBuf = new V3[legs.length];
+    private final int maxAir = Math.max(1, (legs.length - 1) / 2);
     private final double swingT = Math.max(swingSec, MIN_SWING);
     private final double[][] home;
+    private final double cx, cz;
     private boolean walking;
+    private int preShift = -1, lastLift = -1;
 
     private FreeGait(GaitEngine base, double[][] home, List<Leg> list) {
         super(base.c, list);
         tall = base.tall;
         this.home = home;
+        double sx = 0, sz = 0;
+        for (Leg l : legs) {
+            sx += l.stand().x() / legs.length;
+            sz += l.stand().z() / legs.length;
+        }
+        cx = sx;
+        cz = sz;
     }
 
     public static FreeGait of(Rig rig, PresetDef p, double speed) {
@@ -57,7 +80,7 @@ public final class FreeGait extends GaitEngine {
             double[] low = span(kin, at, q0, -DROPS[DROPS.length - 1] / 2), sp = low.clone();
             boolean homed = home[i][0] != 0 || home[i][1] != 0;
             for (int d = 0; d < sp.length && !homed; d++) sp[d] = low[d] < SPAN_KEEP * l.span()[d] ? low[d] : l.span()[d];
-            list.add(new Leg(l.stand(), l.center(), l.reach(), l.phase(), sp));
+            list.add(new Leg(l.stand(), l.center(), l.reach(), l.phase(), sp, l.ext()));
         }
         return new FreeGait(base, home, list);
     }
@@ -128,26 +151,29 @@ public final class FreeGait extends GaitEngine {
         this.dt = dt;
         double[] want = {clip(cmd.vx()), clip(cmd.vz()), clip(cmd.omega())};
         boolean moving = want[0] != 0 || want[1] != 0 || want[2] != 0;
-        walking = moving;
         int active = 0;
         for (int a = 0; a < 3; a++) {
-            if (moving) motion(a, want[a], dt);
-            else sign[a] = lang[a] = 0;
+            motion(a, want[a], dt);
             if (lang[a] > 0) active++;
         }
+        walking = moving || active > 0;
         stride();
         double k = frozen ? 0 : pace;
         double h = active > 1 ? c.lift() / 1.4 : c.lift();
-        for (int i = 0; i < legs.length; i++) fly(i, k * dt / swingT * follow(i), h);
+        for (int i = 0; i < legs.length; i++) {
+            double track = frozen ? 0 : Math.min(k, follow(i));
+            fly(i, track * dt / swingT, h);
+        }
         hold = '0';
         for (int i = 0; i < legs.length; i++) {
             stood[i] = st[i].started ? 0 : stood[i] + dt;
+            airTime[i] = st[i].started ? airTime[i] + dt : 0;
             if (grounded == null || grounded[i]) spent[i] = false;
         }
         int pending = frozen ? -1 : liftDue(moving);
         advance(k * dt / stanceSec);
         lean(pending);
-        running = moving || airborne() > 0;
+        running = walking || airborne() > 0;
         Out[] out = new Out[legs.length];
         for (int i = 0; i < legs.length; i++) {
             State s = st[i];
@@ -160,7 +186,11 @@ public final class FreeGait extends GaitEngine {
 
     // ponytail: the foot waits for its own joints with a linear brake between LAG_OK and LAG_STOP blocks of lag; upgrade path is the real joint torque margin
     private double follow(int i) {
-        return lag == null ? 1 : Math.max(MIN_TRACK, Math.min(1, (LAG_STOP - lag[i]) / (LAG_STOP - LAG_OK)));
+        if (lag == null) return 1;
+        double base = Math.max(MIN_TRACK, Math.min(1, (LAG_STOP - lag[i]) / (LAG_STOP - LAG_OK)));
+        if (airTime[i] <= SWING_MAX) return base;
+        double escape = Math.min(1, (airTime[i] - SWING_MAX) / SWING_RECOVER);
+        return base + (1 - base) * escape;
     }
 
     private static double ease(double x) {
@@ -171,7 +201,7 @@ public final class FreeGait extends GaitEngine {
     @Override
     void swing(State s, double t, double tx, double tz, double h) {
         double len = Math.hypot(tx - s.f0x, tz - s.f0z);
-        double top = Math.max(h * Math.min(1, len / c.liftFull()), LIFT_FLOOR * c.lift());
+        double top = Math.min(FREE_LIFT_CAP, Math.max(h * Math.min(1, len / c.liftFull()), LIFT_FLOOR * c.lift()));
         double v1x = s.ulx / stanceSec, v1z = s.ulz / stanceSec;
         if (t < RISE) {
             s.px = s.f0x + s.v0x * swingT * t;
@@ -219,20 +249,35 @@ public final class FreeGait extends GaitEngine {
 
     private int liftDue(boolean moving) {
         double[] error = new double[legs.length];
+        double[] score = new double[legs.length];
         List<Integer> due = new ArrayList<>();
+        preShift = -1;
+        double threshold = moving ? MIN_ERROR : REST_ERROR;
+        double preThreshold = ANTICIPATE * threshold;
+        double preBest = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < legs.length; i++) {
             if (st[i].started) continue;
             V3 to = goal(i, ux[i], uz[i]);
-            error[i] = loose(i, moving) ? Double.MAX_VALUE : moving ? Math.hypot(st[i].px - to.x(), st[i].pz - to.z()) : Math.hypot(st[i].px, st[i].pz);
-            if (error[i] > (moving ? MIN_ERROR : REST_ERROR)) due.add(i);
+            error[i] = loose(i, moving) ? LOOSE_ERROR : moving ? Math.hypot(st[i].px - to.x(), st[i].pz - to.z()) : Math.hypot(st[i].px, st[i].pz);
+            double s = error[i] + orderBias(i) + MARGIN_WEIGHT * Math.max(-0.5, Math.min(1, margin(fillSupports(i, false))));
+            score[i] = s;
+            if (error[i] > threshold) due.add(i);
+            if (error[i] > preThreshold && s > preBest) {
+                preBest = s;
+                preShift = i;
+            }
         }
-        due.sort((a, b) -> Double.compare(error[b], error[a]));
+        due.sort((a, b) -> Double.compare(score[b], score[a]));
         boolean late = waited >= contactWait;
+        boolean level = gravity.y() >= TILT_LIFT_COS;
         int blocked = -1;
         for (int i : due) {
-            if (airborne() >= legs.length / 2 || !late && error[i] < SAME_ERROR * error[due.get(0)]) break;
-            boolean firm = margin(supports(i, true)) >= tolerance, room = margin(supports(i, false)) >= tolerance;
-            if (firm || late && (room || timeout > 0 && waited >= timeout) && (supports(i, true).length >= 3 || supports(-1, true).length == 0)) {
+            if (airborne() >= maxAir || !late && error[i] < SAME_ERROR * error[due.get(0)]) break;
+            int firmN = fillSupports(i, true);
+            boolean firm = margin(firmN) >= tolerance;
+            int roomN = fillSupports(i, false);
+            boolean room = margin(roomN) >= tolerance;
+            if (firm || late && level && (room || timeout > 0 && waited >= timeout) && (firmN >= 3 || fillSupports(-1, true) == 0)) {
                 if (!firm && timeout > 0) expired = room ? 'c' : 'm';
                 lift(i);
             } else if (blocked < 0) {
@@ -247,13 +292,25 @@ public final class FreeGait extends GaitEngine {
             waited = 0;
         } else {
             waited += dt;
-            hold = margin(supports(blocked, false)) >= tolerance ? 'c' : 'm';
+            hold = margin(fillSupports(blocked, false)) >= tolerance ? 'c' : 'm';
         }
         return blocked;
     }
 
+    private double orderBias(int i) {
+        if (lastLift < 0) return 0;
+        if (i == lastLift) return -SAME_LEG_PENALTY;
+        V3 a = legs[lastLift].stand(), b = legs[i].stand();
+        boolean sameEnd = (a.x() - cx) * (b.x() - cx) > 0;
+        boolean sameSide = (a.z() - cz) * (b.z() - cz) > 0;
+        if (!sameEnd && !sameSide) return DIAG_BONUS;
+        if (!sameEnd) return END_SWITCH_BONUS;
+        return -SAME_END_PENALTY;
+    }
+
     private void lift(int i) {
         State s = st[i];
+        lastLift = i;
         spent[i] = grounded != null && !grounded[i];
         s.started = true;
         s.prev = 0;
@@ -275,9 +332,18 @@ public final class FreeGait extends GaitEngine {
             if (r > legs[i].reachAt(x, z) && r > Math.hypot(s.px - homeX(i), s.pz - homeZ(i))) return;
         }
         boolean air = airborne() > 0;
-        double before = air ? margin(supports(-1, false)) : 0;
-        move(f);
-        if (air && margin(supports(-1, false)) < Math.min(tolerance, before) - 1e-9) move(-f);
+        if (!air) {
+            move(f);
+            return;
+        }
+        double floor = Math.min(tolerance, margin(fillSupports(-1, false))) - 1e-9;
+        double step = f;
+        for (int k = 0; k < 4; k++) {
+            move(step);
+            if (margin(fillSupports(-1, false)) >= floor) return;
+            move(-step);
+            step *= 0.5;
+        }
     }
 
     private void move(double f) {
@@ -289,14 +355,15 @@ public final class FreeGait extends GaitEngine {
     }
 
     private void lean(int pending) {
-        V3[] on = supports(pending, false);
-        V3 at = centre(on), goal = ZERO;
-        if (at != null && shiftMax > 0 && (pending >= 0 || airborne() > 0)) {
-            goal = PresetFitter.push(on, on.length, at, Math.max(INSET, tolerance + 0.1)).sub(at);
+        int focus = pending >= 0 ? pending : airborne() == 0 && gravity.y() >= TILT_LIFT_COS ? preShift : -1;
+        int n = fillSupports(focus, false);
+        V3 at = centre(n), goal = ZERO;
+        if (at != null && shiftMax > 0 && (focus >= 0 || airborne() > 0)) {
+            goal = PresetFitter.push(supportBuf, n, at, Math.max(INSET, tolerance + 0.1)).sub(at);
             if (goal.len() > shiftMax) goal = goal.mul(shiftMax / goal.len());
         }
         slide(goal);
-        double m = margin(supports(-1, false));
+        double m = margin(fillSupports(-1, false));
         live = m == Double.NEGATIVE_INFINITY ? Double.NaN : m;
     }
 
@@ -307,24 +374,31 @@ public final class FreeGait extends GaitEngine {
         return n;
     }
 
-    private V3[] supports(int without, boolean contact) {
-        List<V3> on = new ArrayList<>();
+    private int fillSupports(int without, boolean contact) {
+        int n = 0;
         for (int i = 0; i < legs.length; i++)
             if (i != without && !st[i].started && (!contact || grounded == null || grounded[i]))
-                on.add(legs[i].stand().add(new V3(st[i].px, 0, st[i].pz)));
-        return on.toArray(new V3[0]);
+                supportBuf[n++] = legs[i].stand().add(new V3(st[i].px, 0, st[i].pz));
+        return n;
     }
 
-    private V3 centre(V3[] on) {
-        if (on.length < 3) return null;
-        if (com != null) return weight(on);
+    private V3 centre(int n) {
+        if (n < 3) return null;
+        if (com != null) return weight(n);
         V3 sum = ZERO;
         for (Leg l : legs) sum = sum.add(l.stand().mul(1.0 / legs.length));
         return sum;
     }
 
-    private double margin(V3[] on) {
-        V3 at = centre(on);
-        return at == null ? Double.NEGATIVE_INFINITY : PresetFitter.edge(on, on.length, at.add(shift))[0];
+    private V3 weight(int n) {
+        if (com == null || n < 3 || gravity.y() < 0.5) return null;
+        double y = 0;
+        for (int i = 0; i < n; i++) y += supportBuf[i].y() / n;
+        return com.sub(gravity.mul((com.y() - y) / gravity.y()));
+    }
+
+    private double margin(int n) {
+        V3 at = centre(n);
+        return at == null ? Double.NEGATIVE_INFINITY : PresetFitter.edge(supportBuf, n, at.add(shift))[0];
     }
 }

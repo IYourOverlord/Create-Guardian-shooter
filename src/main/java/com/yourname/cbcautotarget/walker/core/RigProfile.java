@@ -6,6 +6,7 @@ import java.util.Locale;
 public record RigProfile(double legShare, double margin, double[] margin3, double[] need, double shift, double tolerance) {
     // ponytail: half of the leg mass is counted as moving with the hull when the hull shifts over planted feet; upgrade path is per-link positions
     private static final double LEG_MOVES = 0.5;
+    private static final double FLOOR_CAP = 0.25;
 
     public static RigProfile of(V3[] feet, V3 com, double bodyMass, double[] legMass, double stride) {
         int n = feet.length;
@@ -39,7 +40,7 @@ public record RigProfile(double legShare, double margin, double[] margin3, doubl
 
     // ponytail: the floor is leg mass share times half a step, capped at half the four-foot margin; fitted to one rk1 trace where lifts at margin >= 0.46 never dropped below 0.1; upgrade path is measuring the margin drop per lift
     public double floor(double configured) {
-        return Math.max(configured, Math.min(tolerance, margin / 2));
+        return Math.max(configured, Math.min(FLOOR_CAP, Math.min(tolerance, margin / 2)));
     }
 
     public double shiftFor(double configured, double cap) {

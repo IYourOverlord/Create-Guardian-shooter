@@ -51,7 +51,7 @@ public class GaitEngine {
     // ponytail: fixed ratios because PresetDef v1 has no fields for them; upgrade path is PresetDef v2 and the GUI
     private static final V3 UP = new V3(0, 1, 0);
     private static final double MARGIN = 0.9;
-    private static final double MIN_RADIUS = 0.3;
+    static final double MIN_RADIUS = 0.3;
     private static final double LIFT_KEEP = 0.6;
     private static final double LIFT_STEP = 0.25;
     static final double RADIUS_STEP = 0.1;
@@ -75,6 +75,7 @@ public class GaitEngine {
     private static final double LIFT_HOLD = 0.2;
     private static final double LIFT_WANT = 1.75;
     static final double SHIFT_RATE = 2;
+    private static final double SHIFT_GAIN = 4;
     private static final double AIM_RATE = 6;
     // ponytail: fixed inset for the weight shift; upgrade path is a config value
     static final double INSET = 0.4;
@@ -220,7 +221,7 @@ public class GaitEngine {
         return out;
     }
 
-    private static double radius(LegKinematics kin, V3 stand, double[] q0, double lift) {
+    static double radius(LegKinematics kin, V3 stand, double[] q0, double lift) {
         double best = Double.MAX_VALUE;
         for (int d = 0; d < DIRS; d++) {
             double a = 2 * Math.PI * d / DIRS, r = 0;
@@ -394,7 +395,7 @@ public class GaitEngine {
             }
         }
         V3 d = goal.sub(shift);
-        double len = d.len(), max = SHIFT_RATE * dt;
+        double len = d.len(), max = Math.min(SHIFT_RATE, SHIFT_GAIN * len) * dt;
         shift = len > max ? shift.add(d.mul(max / len)) : goal;
     }
 

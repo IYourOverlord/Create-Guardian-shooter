@@ -26,8 +26,7 @@ public final class LegKinematics {
     private final Scheme scheme;
 
     public LegKinematics(LegSpec leg) {
-        // ponytail: assumes the sole was level with the hull when scanned; S09 foot block can supply its real normal
-        this(leg, new V3(0, 1, 0));
+        this(leg, leg.sole());
     }
 
     public LegKinematics(LegSpec leg, V3 soleAtScan) {
