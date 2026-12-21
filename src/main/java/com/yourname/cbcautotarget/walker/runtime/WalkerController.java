@@ -12,6 +12,7 @@ import com.yourname.cbcautotarget.walker.core.GaitEngine;
 import com.yourname.cbcautotarget.walker.core.HullAssist;
 import com.yourname.cbcautotarget.walker.core.JointLimiter;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
+import com.yourname.cbcautotarget.walker.core.PinRule;
 import com.yourname.cbcautotarget.walker.core.RigProfile;
 import com.yourname.cbcautotarget.walker.core.StancePlanner;
 import com.yourname.cbcautotarget.walker.core.StandPose;
@@ -97,7 +98,7 @@ public final class WalkerController {
         final JointDriver[] drivers;
         final JointLimiter[] limiters;
         double[] q, sent;
-        double lag, gap = Double.NaN, pickAge;
+        double lag, gap = Double.NaN, pickAge, liftY = Double.NaN;
         FootPlan.Pick pick;
         V3 lastLand;
         BlockPos foot;
@@ -390,7 +391,11 @@ public final class WalkerController {
         try {
             double maxStep = preset.adaptTerrain() && CBCAutoTargetConfig.WALKER_TERRAIN.get() ? CBCAutoTargetConfig.WALKER_MAX_STEP.get() : 0;
             double speed = CBCAutoTargetConfig.WALKER_SPEED.get();
-            GaitEngine engine = FreeGait.NAME.equals(CBCAutoTargetConfig.WALKER_PRESET.get()) && rig.legs().size() >= FreeGait.MIN_LEGS
+            boolean free = FreeGait.NAME.equals(CBCAutoTargetConfig.WALKER_PRESET.get()) && rig.legs().size() >= FreeGait.MIN_LEGS;
+            ServerSubLevel hull = SableCompat.getSubLevelForBlock(level, pos);
+            V3 com = free && hull != null ? massCentre(hull, pos, facing, SableCompat.structureBodies(level, pos)) : null;
+            if (com != null) rig = StandPose.symmetric(rig, com);
+            GaitEngine engine = free
                     ? FreeGait.of(rig, preset, speed) : GaitEngine.of(rig, preset, speed);
             Leg[] legs = new Leg[rig.legs().size()];
             List<List<RigBuilder.Bind>> legBinds = new ArrayList<>();
@@ -410,10 +415,11 @@ public final class WalkerController {
                     limiters[j] = new JointLimiter(q[j], js.minAngle(), js.maxAngle(), JointLimiter.Limits.DEFAULT);
                 }
                 legs[i] = new Leg(new LegKinematics(spec), drivers, limiters, q);
+                if (engine instanceof FreeGait gait) gait.start(i, legs[i].kin.fk(q).tip());
             }
             fault = null;
-            captured |= pose != rig;
-            pose = rig;
+            captured |= pose != o.rig();
+            pose = o.rig();
             LOG.info("[walker] {}", engine.info());
             if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[walker] rig {}", new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(rig));
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();
@@ -500,7 +506,9 @@ public final class WalkerController {
             Leg l = r.legs()[i];
             double[] real = new double[l.drivers.length];
             for (int j = 0; j < real.length; j++) real[j] = l.drivers[j].angle();
-            l.lag = l.kin.fk(real).tip().sub(l.kin.fk(l.sent).tip()).len();
+            V3 foot = l.kin.fk(real).tip();
+            if (r.engine() instanceof FreeGait gait) gait.measure(i, foot);
+            l.lag = foot.sub(l.kin.fk(l.sent).tip()).len();
             lags[i] = l.lag;
             if (!(free && r.planner().swinging(i))) worst = Math.max(worst, l.lag);
         }
@@ -579,7 +587,7 @@ public final class WalkerController {
                 double g = FootProbe.ground(level, from.add(end.subtract(from).scale(t)), reach, reach);
                 if (!Double.isNaN(g)) top = Math.max(top, g);
             }
-            if (top > p.height() + 0.1 || top > from.y + STEP_UP) clear[i] = top + CLEAR_MARGIN;
+            if (top > p.height() + 0.1 || top > l.liftY + STEP_UP) clear[i] = top + CLEAR_MARGIN;
         }
         return p.height();
     }
@@ -688,6 +696,7 @@ public final class WalkerController {
             soles[i] = l.foot == null ? null : FootProbe.sole(level, l.foot);
             l.grounded = soles[i] == null;
             if (soles[i] == null) continue;
+            if (!swinging[i]) l.liftY = soles[i].world().y;
             contact[i] = !Double.isNaN(FootProbe.ground(level, soles[i].world(), CONTACT_ABOVE, CONTACT_BELOW));
             grounded |= contact[i];
             l.grounded = contact[i];
@@ -714,7 +723,9 @@ public final class WalkerController {
         boolean[] stuck = new boolean[n];
         double lagMax = 0.5 * CBCAutoTargetConfig.WALKER_LAG.get();
         for (int i = 0; i < n; i++) stuck[i] = lagMax > 0 && r.legs()[i].lag > lagMax;
-        r.planner().twist(gap, contact, stuck, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
+        boolean[] footed = new boolean[n];
+        for (int i = 0; i < n; i++) footed[i] = contact[i] && !(gap[i] > PinRule.MAX_GAP);
+        r.planner().twist(gap, footed, stuck, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.belly() != null) {
             if (up.y() >= LEVEL_MIN_UP) {
@@ -729,11 +740,11 @@ public final class WalkerController {
         if (r.stick()) {
             int firm = 0;
             for (int i = 0; i < n; i++) if (r.planner().stance(i) && contact[i]) firm++;
-            boolean safe = firm >= 3 && !(r.engine().support() < 0);
+            boolean safe = firm >= 3;
             for (int i = 0; i < n; i++) {
                 Leg l = r.legs()[i];
                 double over = soles[i] == null ? Double.NaN : soles[i].world().distanceTo(FootProbe.toWorld(hull, pos, facing, l.kin.root(l.sent))) - l.kin.reach();
-                r.plants().update(level, i, r.planner().stance(i), contact[i], safe, over, soles[i], r.force());
+                r.plants().update(level, i, r.planner().stance(i), contact[i], safe && !(gap[i] > PinRule.MAX_GAP), over, soles[i], r.force());
             }
         }
         airtime = grounded ? 0 : airtime + dt;

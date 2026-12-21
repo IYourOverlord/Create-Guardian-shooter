@@ -73,7 +73,7 @@ public final class StancePlanner {
         }
         for (int i = 0; i < n; i++) {
             boolean hang = x != null && gain > 0 && gap[i] >= GAP_MIN && !contact[i] && firm >= 3;
-            if (hang && !stuck[i]) twist[i] = Math.max(-GAP_MAX, Math.min(GAP_MAX, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, gap[i])) * dt));
+            if (hang && !stuck[i]) twist[i] = Math.max(-maxStep, Math.min(maxStep, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, gap[i])) * dt));
             on[i] &= !hang;
         }
         for (int i = 0; i < n; i++) {

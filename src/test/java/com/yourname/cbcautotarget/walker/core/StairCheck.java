@@ -29,6 +29,8 @@ public final class StairCheck {
         t.follow(new double[]{3, 3, -3, -3}, new double[]{-3, 3, -3, 3}, 0.4);
         for (int i = 0; i < 20; i++) t.twist(new double[]{0, 0, 0, 2.18}, new boolean[]{true, true, true, false}, new boolean[4], 1, 0.05);
         assert t.twist(3) > 0 : "hanging foot ignored beyond the gap limit";
+        for (int i = 0; i < 200; i++) t.twist(new double[]{0, 0, 0, 2.18}, new boolean[]{true, true, true, false}, new boolean[4], 1, 0.05);
+        assert t.twist(3) > 1.2 : "hanging foot stops short of the ground: " + t.twist(3);
         StancePlanner w = new StancePlanner(4, 2);
         w.follow(new double[]{3, 3, -3, -3}, new double[]{-3, 3, -3, 3}, 0.4);
         for (int i = 0; i < 20; i++) w.twist(new double[]{0, 0, 0, 2.18}, new boolean[]{true, true, true, false}, new boolean[]{false, false, false, true}, 1, 0.05);

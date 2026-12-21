@@ -5,6 +5,7 @@ import com.yourname.cbcautotarget.walker.model.PresetDef;
 import com.yourname.cbcautotarget.walker.model.Rig;
 import com.yourname.cbcautotarget.walker.model.WalkCommand;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public final class FreeGait extends GaitEngine {
@@ -49,6 +50,7 @@ public final class FreeGait extends GaitEngine {
     private final double[] airTime = new double[legs.length];
     private final boolean[] spent = new boolean[legs.length];
     private final V3[] supportBuf = new V3[legs.length];
+    private final V3[] real = new V3[legs.length];
     private final int maxAir = Math.max(1, (legs.length - 1) / 2);
     private final double swingT = Math.max(swingSec, MIN_SWING);
     private final double[][] home;
@@ -87,6 +89,28 @@ public final class FreeGait extends GaitEngine {
             list.add(new Leg(l.stand(), l.center(), l.reach(), l.phase(), sp, l.ext()));
         }
         return new FreeGait(base, home, list);
+    }
+
+    public void measure(int i, V3 foot) {
+        real[i] = foot;
+    }
+
+    private boolean balanced(int without) {
+        V3[] on = new V3[legs.length];
+        int n = 0;
+        for (int i = 0; i < legs.length; i++) {
+            if (i == without || st[i].started || grounded != null && !grounded[i]) continue;
+            if (real[i] == null) return true;
+            on[n++] = real[i];
+        }
+        V3[] used = Arrays.copyOf(on, n);
+        V3 at = weight(used);
+        return at == null || PresetFitter.edge(used, n, at)[0] >= 0;
+    }
+
+    public void start(int i, V3 foot) {
+        st[i].px = foot.x() - legs[i].stand().x();
+        st[i].pz = foot.z() - legs[i].stand().z();
     }
 
     private static double clearance(LegKinematics kin, V3 stand, double[] q0, double lift, double x, double z) {
@@ -169,8 +193,9 @@ public final class FreeGait extends GaitEngine {
         stride();
         double k = frozen ? 0 : pace;
         double h = active > 1 ? c.lift() / 1.4 : c.lift();
+        boolean steady = balanced(-1);
         for (int i = 0; i < legs.length; i++) {
-            double track = frozen ? 0 : Math.min(k, follow(i));
+            double track = frozen ? 0 : Math.min(steady ? k : 1, follow(i));
             fly(i, track * dt, h);
         }
         hold = '0';
@@ -287,7 +312,7 @@ public final class FreeGait extends GaitEngine {
             boolean firm = margin(firmN) >= tolerance;
             int roomN = fillSupports(i, false);
             boolean room = margin(roomN) >= tolerance;
-            if (firm || late && (level || forced) && (room || timeout > 0 && waited >= timeout) && (firmN >= 3 || idle(i) || fillSupports(-1, true) == 0)) {
+            if ((idle(i) || balanced(i)) && (firm || late && (level || forced) && (room || timeout > 0 && waited >= timeout) && (firmN >= 3 || idle(i) || fillSupports(-1, true) == 0))) {
                 if (!firm && timeout > 0) expired = room ? 'c' : 'm';
                 lift(i);
             } else if (blocked < 0) {
@@ -344,6 +369,7 @@ public final class FreeGait extends GaitEngine {
             if (r > legs[i].reachAt(x, z) && r > Math.hypot(s.px - homeX(i), s.pz - homeZ(i))) return;
         }
         boolean air = airborne() > 0;
+        if (air && !balanced(-1)) return;
         if (!air) {
             move(f);
             return;

@@ -41,7 +41,7 @@ public final class PlantManager {
         if (p != null) {
             boolean alive = p.handle().isValid() && !p.sole().body().isRemoved()
                     && p.sole().body().getMassTracker() != null && p.sole().body().getMassTracker().getMass() > 0;
-            if (alive && stance && held && (rigid ? safe : SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP)) return;
+            if (alive && stance && held && (rigid || SableCompat.toWorldPos(p.sole().body(), p.sole().plot()).distanceTo(p.sole().world()) <= SLIP)) return;
             release(i);
             return;
         }
