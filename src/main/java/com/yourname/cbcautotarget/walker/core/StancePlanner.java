@@ -61,8 +61,8 @@ public final class StancePlanner {
         return twist[i];
     }
 
-    // ponytail: a stance foot without contact lowers by its own gap while at least three other feet touch, the rest fit over the remaining feet; increments are orthogonal to height, roll and pitch only over the feet on the ground at that moment; upgrade path is projecting the whole twist vector onto the null space of all legs
-    public void twist(double[] gap, boolean[] contact, double gain, double dt) {
+    // ponytail: a leg whose real foot lags far behind its target (stuck) keeps its twist, so the integrator cannot wind up against a leg that cannot follow; a stance foot without contact lowers by its own gap while at least three other feet touch, the rest fit over the remaining feet; increments are orthogonal to height, roll and pitch only over the feet on the ground at that moment; upgrade path is projecting the whole twist vector onto the null space of all legs
+    public void twist(double[] gap, boolean[] contact, boolean[] stuck, double gain, double dt) {
         int n = off.length, m = 0, firm = 0;
         double mx = 0, mz = 0, mg = 0;
         boolean[] on = new boolean[n];
@@ -73,7 +73,7 @@ public final class StancePlanner {
         }
         for (int i = 0; i < n; i++) {
             boolean hang = x != null && gain > 0 && gap[i] >= GAP_MIN && !contact[i] && firm >= 3;
-            if (hang) twist[i] = Math.max(-GAP_MAX, Math.min(GAP_MAX, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, gap[i])) * dt));
+            if (hang && !stuck[i]) twist[i] = Math.max(-GAP_MAX, Math.min(GAP_MAX, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, gap[i])) * dt));
             on[i] &= !hang;
         }
         for (int i = 0; i < n; i++) {
@@ -101,7 +101,7 @@ public final class StancePlanner {
         if (det < 1e-9) return;
         double gx = (xg * zz - zg * xz) / det, gz = (zg * xx - xg * xz) / det;
         for (int i = 0; i < n; i++)
-            if (on[i]) {
+            if (on[i] && !stuck[i]) {
                 double r = gap[i] - mg - gx * (x[i] - mx) - gz * (z[i] - mz);
                 twist[i] = Math.max(-TWIST_CAP, Math.min(TWIST_CAP, twist[i] + gain * TWIST_RATE * Math.max(-TWIST_STEP, Math.min(TWIST_STEP, r)) * dt));
             }

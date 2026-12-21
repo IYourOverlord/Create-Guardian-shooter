@@ -200,7 +200,7 @@ public final class WalkerController {
             if (CBCAutoTargetConfig.WALKER_DEBUG.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING) && ++logTimer >= 20) {
                 logTimer = 0;
                 double y = yaw;
-                LOG.info("[walker] {} cmd vx={} omega={} yaw={} dyaw/s={} tilt={}", pos, cmd.vx(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180, tilt);
+                LOG.info("[walker] {} cmd vx={} vz={} omega={} yaw={} dyaw/s={} tilt={}", pos, cmd.vx(), cmd.vz(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180, tilt);
                 lastYaw = y;
                 logFeet(pos);
                 logGround(level, pos, facing);
@@ -219,7 +219,7 @@ public final class WalkerController {
     private void trace(long time, BlockPos pos, WalkCommand cmd) {
         Run r = run;
         if (r == null) return;
-        StringBuilder sb = new StringBuilder("[walker] ").append(pos).append(" trace t=").append(time).append(" vx=").append(cmd.vx()).append(" om=").append(cmd.omega())
+        StringBuilder sb = new StringBuilder("[walker] ").append(pos).append(" trace t=").append(time).append(" vx=").append(cmd.vx()).append(" vz=").append(cmd.vz()).append(" om=").append(cmd.omega())
                 .append(" hold=").append(r.engine().hold()).append(" pace=").append(round(pace)).append(" sup=").append(round(r.engine().support())).append(" tilt=").append(round(tilt));
         for (int i = 0; i < r.legs().length; i++) {
             Leg l = r.legs()[i];
@@ -711,7 +711,10 @@ public final class WalkerController {
         for (int i = 0; i < n; i++) if (contact[i]) contactCount++;
         if (airtime < AIR_GRACE && up.y() > TILT_SLOW_COS && contactCount >= 3)
             r.planner().level(up.x() / up.y() - r.planner().slopeX(), up.z() / up.y() - r.planner().slopeZ(), dt);
-        r.planner().twist(gap, contact, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
+        boolean[] stuck = new boolean[n];
+        double lagMax = 0.5 * CBCAutoTargetConfig.WALKER_LAG.get();
+        for (int i = 0; i < n; i++) stuck[i] = lagMax > 0 && r.legs()[i].lag > lagMax;
+        r.planner().twist(gap, contact, stuck, r.twist() * (r.engine().hold() == 'c' ? TWIST_BOOST : 1), dt);
         double[] off = r.planner().step(running, swinging, ground, clear, dt);
         if (r.belly() != null) {
             if (up.y() >= LEVEL_MIN_UP) {

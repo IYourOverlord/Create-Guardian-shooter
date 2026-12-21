@@ -27,8 +27,12 @@ public final class StairCheck {
 
         StancePlanner t = new StancePlanner(4, 2);
         t.follow(new double[]{3, 3, -3, -3}, new double[]{-3, 3, -3, 3}, 0.4);
-        for (int i = 0; i < 20; i++) t.twist(new double[]{0, 0, 0, 2.18}, new boolean[]{true, true, true, false}, 1, 0.05);
+        for (int i = 0; i < 20; i++) t.twist(new double[]{0, 0, 0, 2.18}, new boolean[]{true, true, true, false}, new boolean[4], 1, 0.05);
         assert t.twist(3) > 0 : "hanging foot ignored beyond the gap limit";
+        StancePlanner w = new StancePlanner(4, 2);
+        w.follow(new double[]{3, 3, -3, -3}, new double[]{-3, 3, -3, 3}, 0.4);
+        for (int i = 0; i < 20; i++) w.twist(new double[]{0, 0, 0, 2.18}, new boolean[]{true, true, true, false}, new boolean[]{false, false, false, true}, 1, 0.05);
+        assert w.twist(3) == 0 : "twist wound up on a leg that cannot follow";
 
         double[][] axes = {{0, -1, 0}, {0.88, 0, 0.47}, {0.88, 0, 0.47}}, points = {{1, -3, -1}, {1, -4, -1}, {2.19, -2.4, -3.25}};
         double[] zero = {-1.08, 2.13, -2.25};
@@ -46,6 +50,11 @@ public final class StairCheck {
             assert kin.fk(q).tip().sub(tip.add(up.mul(lift))).len() < 1e-4 : "inaccurate solve at off " + off;
             assert lift >= Math.min(off, best) - 0.25 * off - 1e-4 : "foot dropped to " + lift + " at off " + off + " after " + best;
             best = Math.max(best, lift);
+        }
+        for (double side = -2; side <= 0; side += 0.5) {
+            LegKinematics.Fit fit = kin.fit(tip.add(new V3(0, 0, side)), 0, 0, up, up, zero.clone());
+            assert fit != null : "no fit for a sideways foot at " + side;
+            assert kin.fk(fit.solution().angles()).tip().sub(tip.add(new V3(0, 0, side))).len() < 1e-4 : "inaccurate sideways solve at " + side;
         }
     }
 }

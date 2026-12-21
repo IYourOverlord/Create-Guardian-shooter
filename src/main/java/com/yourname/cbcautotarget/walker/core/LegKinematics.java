@@ -6,7 +6,7 @@ import java.util.List;
 
 public final class LegKinematics {
     private static final double PARALLEL = 0.99;
-    private static final double MAX_SHANK_TILT = Math.toRadians(45);
+    private static final double MAX_SHANK_TILT = Math.toRadians(90);
     private static final double KNEE_MARGIN = 0.98;
     private static final double MAX_YAW_JUMP = Math.PI / 2;
     private static final double STILL = 1e-6;
@@ -102,7 +102,7 @@ public final class LegKinematics {
 
     private Solution solve(V3 target, V3 up, double[] current, boolean bend) {
         V3 g = up.unit();
-        if (scheme == Scheme.GENERAL) return refine(clamp(current.clone()), target, g);
+        if (scheme == Scheme.GENERAL) return refine(clamp(current.clone()), target, g, false);
         return closed(target, g, current, bend, true);
     }
 
@@ -193,11 +193,11 @@ public final class LegKinematics {
             }
         }
         if (!polish) return new Solution(best, bestAllowed && bestReached);
-        if (!bestAllowed) return refine(clamp(best), target, up);
-        return bestReached ? refine(best, target, up) : new Solution(best, false);
+        if (!bestAllowed) return refine(clamp(best), target, up, bend);
+        return bestReached ? refine(best, target, up, bend) : new Solution(best, false);
     }
 
-    // ponytail: the last link leaves its scanned ground angle only when the two knee links cannot reach, at most 45 degrees, so a rigid sole may stand on its edge; upgrade path is a real ankle motor under the foot
+    // ponytail: the last link leaves its scanned ground angle only when the two knee links cannot reach, at most 90 degrees, so a rigid sole may stand on its side face and the polish then ignores the sole normal; upgrade path is a real ankle motor under the foot
     private static double shank(double preferred, V3 to, V3 link, V3 axis, double reach) {
         V3 d = to.across(axis), s = link.across(axis);
         double m = d.len() * s.len(), max = reach * KNEE_MARGIN;
@@ -208,10 +208,10 @@ public final class LegKinematics {
         return preferred + clip(wrap(total - preferred), -MAX_SHANK_TILT, MAX_SHANK_TILT);
     }
 
-    private Solution refine(double[] q, V3 target, V3 up) {
+    private Solution refine(double[] q, V3 target, V3 up, boolean loose) {
         int n = q.length;
         for (int iter = 0; iter < 200; iter++) {
-            double weight = foot && iter < 60 ? 0.3 : 0;
+            double weight = foot && !loose && iter < 60 ? 0.3 : 0;
             Pose pose = fk(q);
             V3 e = target.sub(pose.tip()), o = up.sub(pose.sole()).mul(weight);
             if (e.len() < 1e-9 && (weight == 0 || o.len() < 1e-9)) break;
