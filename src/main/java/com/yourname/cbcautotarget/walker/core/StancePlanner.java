@@ -12,8 +12,9 @@ public final class StancePlanner {
     private static final double LEVEL_GAIN = 0.5;
     private static final double LEVEL_LEAK = 0.15;
     private static final double LEVEL_CAP = 0.15;
-    // ponytail: a fixed share of 2*maxStep counts as what the legs can level out; upgrade path is the real per-leg reach
+    // ponytail: a fixed share of 2*maxStep, at most ABSORB_CAP blocks, counts as what the legs can level out; upgrade path is the real per-leg reach
     private static final double ABSORB = 0.75;
+    private static final double ABSORB_CAP = 1;
     private static final double TWIST_RATE = 1;
     private static final double TWIST_LEAK = 0.1;
     private static final double TWIST_CAP = 0.4;
@@ -203,7 +204,7 @@ public final class StancePlanner {
             low = Math.min(low, at);
             high = Math.max(high, at);
         }
-        double excess = g - 2 * maxStep * ABSORB / Math.max(high - low, 1e-9);
+        double excess = g - Math.min(2 * maxStep * ABSORB, ABSORB_CAP) / Math.max(high - low, 1e-9);
         double k = Math.max(0, Math.min(maxSlope, excess)) / Math.max(g, 1e-9);
         double dx = gx * k - sx, dz = gz * k - sz;
         double step = Math.min(1, PLANE_RATE * dt / Math.max(Math.hypot(dx, dz), 1e-9));

@@ -622,6 +622,13 @@ public final class WalkerController {
         return pick;
     }
 
+    private static boolean maxedOut(Leg l, double off, double maxStep) {
+        if (l.ik < '3' && off < maxStep - 1e-3 || l.lag >= LIFT_OK) return false;
+        for (int j = 0; j < l.q.length; j++)
+            if (Math.abs(LegKinematics.wrap(l.q[j] - l.sent[j])) > ANGLE_TOL) return false;
+        return true;
+    }
+
     private static double flat(V3 a, V3 b) {
         return Math.hypot(a.x() - b.x(), a.z() - b.z());
     }
@@ -694,7 +701,8 @@ public final class WalkerController {
         for (int i = 0; i < n; i++) r.legs()[i].gap = gap[i];
         boolean blocked = false;
         for (int i = 0; i < n; i++)
-            blocked |= swinging[i] && soles[i] != null && !Double.isNaN(clear[i]) && soles[i].world().y < clear[i] - CLEAR_MARGIN + LIFT_OK;
+            blocked |= swinging[i] && soles[i] != null && !Double.isNaN(clear[i]) && soles[i].world().y < clear[i] - CLEAR_MARGIN + LIFT_OK
+                    && !maxedOut(r.legs()[i], i < offsets.length ? offsets[i] : 0, r.maxStep());
         stallAge = blocked ? stallAge + dt : 0;
         if (blocked && stallAge >= STALL_TIMEOUT && stallAge - dt < STALL_TIMEOUT) LOG.info("[walker] {} нога не поднялась над препятствием за {} с, шаг продолжен", pos, STALL_TIMEOUT);
         r.engine().freeze(blocked && stallAge < STALL_TIMEOUT);

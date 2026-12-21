@@ -9,6 +9,7 @@ public final class LegKinematics {
     private static final double MAX_SHANK_TILT = Math.toRadians(45);
     private static final double KNEE_MARGIN = 0.98;
     private static final double MAX_YAW_JUMP = Math.PI / 2;
+    private static final double STILL = 1e-6;
 
     public enum Scheme { YAW_PITCH_PITCH, PITCH_PITCH, GENERAL }
 
@@ -18,7 +19,7 @@ public final class LegKinematics {
 
     public record Fit(Solution solution, int step) {}
 
-    private static final double[][] STEPS = {{1, 1}, {0.5, 1}, {0, 1}, {0, 0.5}, {0, 0}};
+    private static final double[][] STEPS = {{1, 1}, {0.5, 1}, {0, 1}, {0, 0.75}, {0, 0.5}, {0, 0.25}, {0, 0}};
 
     private final List<JointSpec> joints;
     private final V3 tip;
@@ -111,11 +112,15 @@ public final class LegKinematics {
     }
 
     public Fit fit(V3 target, double hump, double off, V3 up, V3 normal, double[] current) {
+        V3 lastT = null, lastG = null;
         for (int k = 0; k < STEPS.length; k++) {
             V3 t = target.sub(new V3(0, hump * (1 - STEPS[k][0]), 0)).add(up.mul(off * STEPS[k][1]));
             V3 g = k == 0 ? normal : up;
+            if (t.equals(lastT) && g.equals(lastG)) continue;
+            lastT = t;
+            lastG = g;
             Solution s = solve(t, g, current);
-            if (!s.reached()) s = solve(t, g, current, true);
+            if (!s.reached() && foot && scheme != Scheme.GENERAL) s = solve(t, g, current, true);
             if (s.reached()) return new Fit(s, k);
         }
         return null;
@@ -221,9 +226,15 @@ public final class LegKinematics {
                 m[i][i] += 0.0025;
                 m[i][n] = jp[i].dot(e) + jo[i].dot(o);
             }
-            double[] step = gauss(m);
+            double[] step = gauss(m), was = q.clone();
             for (int i = 0; i < n; i++) q[i] += clip(step[i], -0.3, 0.3);
             clamp(q);
+            double moved = 0;
+            for (int i = 0; i < n; i++) moved = Math.max(moved, Math.abs(wrap(q[i] - was[i])));
+            if (moved < STILL) {
+                if (weight == 0) break;
+                iter = 59;
+            }
         }
         return new Solution(q, fk(q).tip().sub(target).len() < 1e-4);
     }
