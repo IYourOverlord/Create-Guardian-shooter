@@ -53,7 +53,7 @@ public final class FootPlan {
                     top = Math.max(top, res);
                 }
             if (!seen) continue;
-            picks[c] = new Pick(c, h[c] + top, sx, sz, rough, true);
+            picks[c] = new Pick(c, h[c] + Math.min(top, FLAT), sx, sz, rough, true);
             if (level(picks[c])) low = Math.min(low, picks[c].height());
         }
         Pick best = null;

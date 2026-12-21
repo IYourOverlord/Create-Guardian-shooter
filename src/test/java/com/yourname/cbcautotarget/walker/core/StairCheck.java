@@ -20,6 +20,16 @@ public final class StairCheck {
         assert Math.abs(slope(1)) < 1e-6 : "hull tilted for a single block: " + slope(1);
         assert slope(2) > 0.1 : "hull stayed level on a two-block rise: " + slope(2);
 
+        double[] h = new double[FootPlan.CELLS];
+        for (int c = 0; c < h.length; c++) h[c] = c % FootPlan.N >= 3 ? 1 : 0;
+        FootPlan.Pick pick = FootPlan.choose(h, 1, 0, 2, 1, 0, c -> c == 12 ? 0 : Double.NaN);
+        assert pick.height() - h[pick.index()] <= FootPlan.FLAT + 1e-9 : "foot raised onto the neighbouring step: " + pick.height();
+
+        StancePlanner t = new StancePlanner(4, 2);
+        t.follow(new double[]{3, 3, -3, -3}, new double[]{-3, 3, -3, 3}, 0.4);
+        for (int i = 0; i < 20; i++) t.twist(new double[]{0, 0, 0, 2.18}, new boolean[]{true, true, true, false}, 1, 0.05);
+        assert t.twist(3) > 0 : "hanging foot ignored beyond the gap limit";
+
         double[][] axes = {{0, -1, 0}, {0.88, 0, 0.47}, {0.88, 0, 0.47}}, points = {{1, -3, -1}, {1, -4, -1}, {2.19, -2.4, -3.25}};
         double[] zero = {-1.08, 2.13, -2.25};
         List<JointSpec> joints = new ArrayList<>();
