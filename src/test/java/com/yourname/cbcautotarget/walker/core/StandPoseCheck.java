@@ -34,14 +34,17 @@ public final class StandPoseCheck {
         assert out.notes().size() == 3 : "expected a note for each tilted leg: " + out.notes();
         for (int i = 0; i < 3; i++) {
             assert StandPose.tilt(rig.legs().get(i).sole()) > StandPose.LEVEL : "scenario leg " + i + " is not tilted";
-            assert out.rig().legs().get(i) == rig.legs().get(i) : "a sole that no knee can level within the joint stops must stay as scanned, leg " + i;
-            assert out.notes().get(i).contains("нет достижимой") : out.notes();
+            if (i < 2) assert StandPose.tilt(out.rig().legs().get(i).sole()) <= StandPose.LEVEL && !StandPose.cramped(out.rig()) : "a sole a knee can level was left tilted or against the stops, leg " + i;
+            else {
+                assert out.rig().legs().get(i) == rig.legs().get(i) : "a sole that no knee can level within the joint stops must stay as scanned, leg " + i;
+                assert out.notes().get(i).contains("нет достижимой") : out.notes();
+            }
         }
         assert out.rig().legs().get(3) == rig.legs().get(3) : "a level leg must stay as scanned";
         assert StandPose.tilted(rig) && StandPose.tilted(out.rig()) : "a tilted sole was not reported";
         GaitEngine.of(out.rig(), p, 1, true);
         List<String> again = StandPose.align(out.rig()).notes();
-        assert again.size() == 3 : "a second pass changed the notes: " + again;
+        assert again.size() == 1 : "a second pass changed the notes: " + again;
         out.notes().forEach(System.out::println);
     }
 }

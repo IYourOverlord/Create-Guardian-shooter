@@ -8,6 +8,7 @@ public final class LegKinematics {
     private static final double PARALLEL = 0.99;
     private static final double MAX_SHANK_TILT = Math.toRadians(45);
     private static final double KNEE_MARGIN = 0.98;
+    private static final double MAX_YAW_JUMP = Math.PI / 2;
 
     public enum Scheme { YAW_PITCH_PITCH, PITCH_PITCH, GENERAL }
 
@@ -120,6 +121,7 @@ public final class LegKinematics {
         return null;
     }
 
+    // ponytail: the mirrored hip-yaw branch is never taken when the near branch is only blocked by a joint stop (inside-out leg); the unreachable near branch makes fit() lower the hump instead
     private Solution closed(V3 target, V3 up, double[] current, boolean bend, boolean polish) {
         int first = scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
         V3 axis = joints.get(first).axis();
@@ -146,7 +148,7 @@ public final class LegKinematics {
         }
 
         double[] best = null;
-        boolean bestReached = false, bestAllowed = false;
+        boolean bestReached = false, bestAllowed = false, bestNear = false;
         double bestCost = Double.MAX_VALUE;
         for (double yaw : yaws) {
             V3 t = target, g = up;
@@ -170,14 +172,16 @@ public final class LegKinematics {
                 double s = Math.signum(joints.get(i).axis().dot(axis));
                 q[i] = wrap(joints.get(i).zeroAngle() + s * delta[i - first]);
             }
+            boolean near = first == 0 || Math.abs(wrap(q[0] - current[0])) <= MAX_YAW_JUMP;
             boolean allowed = true;
             double cost = 0;
             for (int i = 0; i < q.length; i++) {
                 allowed &= q[i] >= joints.get(i).minAngle() - 1e-9 && q[i] <= joints.get(i).maxAngle() + 1e-9;
                 cost += Math.abs(wrap(q[i] - joints.get(i).zeroAngle()));
             }
-            if (best == null || allowed && !bestAllowed || allowed == bestAllowed && cost < bestCost) {
+            if (best == null || (near != bestNear ? near : allowed != bestAllowed ? allowed : cost < bestCost)) {
                 best = q;
+                bestNear = near;
                 bestAllowed = allowed;
                 bestCost = cost;
                 bestReached = yawOk && Math.abs(cos) <= 1 + 1e-9;

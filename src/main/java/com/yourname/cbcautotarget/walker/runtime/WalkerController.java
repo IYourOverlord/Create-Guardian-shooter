@@ -302,7 +302,7 @@ public final class WalkerController {
         fsm.note(stable >= STABLE_SCANS ? "сканирование" : "сканирование: " + (problem.isEmpty() ? "ожидание стабильности " + stable + "/" + STABLE_SCANS : problem));
         if (stable < STABLE_SCANS) return;
         RigBuilder.Output o = r.get().output();
-        if (pose != null && pose.fits(o.rig(), POS_TOL) && !StandPose.tilted(o.rig())) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
+        if (pose != null && pose.fits(o.rig(), POS_TOL) && !StandPose.tilted(o.rig()) && !StandPose.cramped(o.rig())) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
         else {
             pose = null;
             StandPose.Aligned aligned = StandPose.align(o.rig());
