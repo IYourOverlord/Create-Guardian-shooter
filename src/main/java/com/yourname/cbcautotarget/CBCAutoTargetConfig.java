@@ -74,7 +74,7 @@ public class CBCAutoTargetConfig {
         WALKER_CONTACT = BUILDER.comment("Seconds to wait for a lowered foot to touch the ground before the next step.", "Not more than hold_timeout. 0 means do not wait.").defineInRange("contact_timeout", 0.5, 0.0, 3.0);
         WALKER_TWIST = BUILDER.comment("Strength of tilting the body to pull feet that do not reach the ground. 0 disables it.").defineInRange("twist", 1.0, 0.0, 4.0);
         WALKER_TRACE = BUILDER.comment("Per-tick walking trace: one line per tick with the state of each leg.", "Greatly inflates the log; enable only for debugging.").define("trace", false);
-        WALKER_CARRY = BUILDER.comment("Debug: instead of walking, move smoothly into the stand pose, carry the structure 20 blocks forward, turn it onto the wall ahead", "and pin it to the world. Turning walking off releases it.").define("carry_test", false);
+        WALKER_CARRY = BUILDER.comment("Kinematic walking: move smoothly into the stand pose, then the block places all bodies itself and walks on the floor", "by chair or target commands. Turning walking off releases the structure.").define("carry_test", false);
         BUILDER.pop();
         SPEC = BUILDER.build();
     }

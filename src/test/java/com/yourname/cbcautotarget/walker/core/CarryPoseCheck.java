@@ -23,29 +23,6 @@ public class CarryPoseCheck {
         Vector3d mapped = body.rot().transform(new Vector3d(anchor).sub(rp)).add(origin);
         assert mapped.distance(body.pos()) < 1e-9;
 
-        Vector3d forward = new Vector3d(0, 0, 1);
-        var start = new CarryPose.Pose(new Vector3d(), new Quaterniond());
-        var keys = CarryPose.path(forward, 20, 30, 3, 3, 2, 1, Math.PI / 6);
-        var end = CarryPose.sample(start, forward, keys, keys.get(keys.size() - 1).time());
-        Vector3d down = end.rot().transform(new Vector3d(0, -1, 0));
-        Vector3d nose = end.rot().transform(new Vector3d(forward));
-        assert down.distance(forward) < 1e-9 : down;
-        assert nose.distance(new Vector3d(0, 1, 0)) < 1e-9 : nose;
-        assert Math.abs(end.pos().z + 2 - 30) < 1e-9 : end.pos();
-        assert end.pos().y - 3 >= -2 : end.pos();
-        assert CarryPose.sample(start, forward, keys, 0).pos().length() < 1e-9;
-        assert CarryPose.path(forward, 20, Double.NaN, 3, 3, 2, 1, 1).size() == 2;
-        double radius = Math.hypot(3, 2), rise = keys.get(2).offset().y, near = keys.get(3).offset().z;
-        assert 2 + rise >= radius && 30 - near >= radius : "clearance";
-
-        for (double close : new double[]{3, 8, 15}) {
-            var closeKeys = CarryPose.path(forward, 20, close, 3, 3, 2, 1, Math.PI / 6);
-            for (var key : closeKeys) assert key.offset().z <= close - 2 + 1e-9 : "through the wall " + close;
-            assert Math.abs(closeKeys.get(closeKeys.size() - 1).offset().z - (close - 2)) < 1e-9;
-        }
-
-        assert CarryPose.cardinal(new Vector3d(0.3, 0, -0.9)).equals(new Vector3d(0, 0, -1));
-        assert CarryPose.cardinal(new Vector3d(-0.8, 0, 0.6)).equals(new Vector3d(-1, 0, 0));
         assert CarryPose.median(new double[]{5, 5, 6, 5}) == 5 : "one raised foot must not lift the hull";
 
         double full = Math.PI;

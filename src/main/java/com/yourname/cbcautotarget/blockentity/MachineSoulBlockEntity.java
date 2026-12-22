@@ -184,6 +184,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     private final Set<CommandRole> wanted = EnumSet.noneOf(CommandRole.class);
 
+    private String commandSource = "";
+
     private boolean creativeLocked = false;
 
     private boolean destroySynaxis = false;
@@ -389,8 +391,12 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private com.yourname.cbcautotarget.walker.model.WalkCommand walkCommand(ServerLevel sl) {
         if (cachedSubLevel != null && com.yourname.cbcautotarget.walker.drive.SynaxisJointDriver.available()) {
             double[] c = com.yourname.cbcautotarget.walker.drive.SynaxisJointDriver.chairInput(sl, p -> SableCompat.getSubLevelForBlock(sl, p) == cachedSubLevel);
-            if (c != null) return new com.yourname.cbcautotarget.walker.model.WalkCommand(c[0], c[1], c[2]);
+            if (c != null) {
+                commandSource = "кресло";
+                return new com.yourname.cbcautotarget.walker.model.WalkCommand(c[0], c[1], c[2]);
+            }
         }
+        commandSource = "сигналы " + wanted;
         double vx = (wanted.contains(CommandRole.MOVE_FORWARD) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_BACKWARD) ? 1 : 0);
         double omega = (wanted.contains(CommandRole.MOVE_RIGHT) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_LEFT) ? 1 : 0);
         return new com.yourname.cbcautotarget.walker.model.WalkCommand(omega != 0 ? 0 : vx, 0, omega);
@@ -477,13 +483,16 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (!(level instanceof ServerLevel sl)) return;
 
         com.yourname.cbcautotarget.walker.WalkerDebug.tick(sl, pos, state);
-        be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, be.walkerNative ? be.walkCommand(sl) : com.yourname.cbcautotarget.walker.model.WalkCommand.ZERO);
+        var cmd = be.walkerNative ? be.walkCommand(sl) : com.yourname.cbcautotarget.walker.model.WalkCommand.ZERO;
+        be.carry.command(cmd, be.commandSource);
+        be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, cmd);
         if (be.walker.takeCaptured()) be.setChanged();
         if (!be.carrying() && be.carry.release(sl)) {
             be.walker.stop();
             be.setChanged();
         }
         if (be.carry.takeChanged()) be.setChanged();
+        be.carry.draw(sl);
 
         if (SableCompat.isAvailable()) {
             if (++be.subLevelCacheTimer >= SUBLEVEL_CACHE_INTERVAL) {
@@ -1013,8 +1022,10 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     private void setSignalActive(CommandRole role, boolean active, ServerLevel sl) {
-        if (active && (role == CommandRole.FIRE || !carry.moving())) activateSignal(role, sl);
+        boolean muted = role != CommandRole.FIRE && carry.moving();
+        if (active && !muted) activateSignal(role, sl);
         else deactivateSignal(role);
+        if (active && muted) wanted.add(role);
     }
 
     private boolean pruneEmptyDirectTargets(CommandRole role, List<DirectTarget> targets, ServerLevel sl) {
