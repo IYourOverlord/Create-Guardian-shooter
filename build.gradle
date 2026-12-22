@@ -100,6 +100,7 @@ dependencies {
 
     // Compile-time libraries
     compileOnly 'org.joml:joml-primitives:1.10.0'
+    testImplementation 'org.joml:joml:1.10.5'
 
     // Ponder
     compileOnly 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'

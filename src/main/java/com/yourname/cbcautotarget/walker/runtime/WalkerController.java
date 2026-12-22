@@ -93,7 +93,11 @@ public final class WalkerController {
     private static final double SPOT_SPACE = 0.5;
     private static final int PLAN_PASSES = 3;
 
+    public record Limb(LegSpec spec, JointDriver[] drivers, BlockPos[] motors, BlockPos foot) {}
+
     private static final class Leg {
+        LegSpec spec;
+        BlockPos[] motors;
         final LegKinematics kin;
         final JointDriver[] drivers;
         final JointLimiter[] limiters;
@@ -304,7 +308,7 @@ public final class WalkerController {
         fsm.note(stable >= STABLE_SCANS ? "сканирование" : "сканирование: " + (problem.isEmpty() ? "ожидание стабильности " + stable + "/" + STABLE_SCANS : problem));
         if (stable < STABLE_SCANS) return;
         RigBuilder.Output o = r.get().output();
-        if (pose != null && pose.fits(o.rig(), POS_TOL) && !StandPose.tilted(o.rig()) && !StandPose.cramped(o.rig())) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
+        if (pose != null && pose.fits(o.rig(), POS_TOL) && !StandPose.tilted(pose) && !StandPose.cramped(pose)) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
         else {
             pose = null;
             StandPose.Aligned aligned = StandPose.align(o.rig());
@@ -415,6 +419,8 @@ public final class WalkerController {
                     limiters[j] = new JointLimiter(q[j], js.minAngle(), js.maxAngle(), JointLimiter.Limits.DEFAULT);
                 }
                 legs[i] = new Leg(new LegKinematics(spec), drivers, limiters, q);
+                legs[i].spec = spec;
+                legs[i].motors = binds.stream().map(WalkerController::at).toArray(BlockPos[]::new);
                 if (engine instanceof FreeGait gait) gait.start(i, legs[i].kin.fk(q).tip());
             }
             fault = null;
@@ -469,6 +475,13 @@ public final class WalkerController {
                 l.foot = p;
             }
         }
+    }
+
+    public List<Limb> limbs() {
+        Run r = run;
+        if (r == null) return null;
+        r.plants().releaseAll();
+        return Arrays.stream(r.legs()).map(l -> new Limb(l.spec, l.drivers, l.motors, l.foot)).toList();
     }
 
     private void health() {

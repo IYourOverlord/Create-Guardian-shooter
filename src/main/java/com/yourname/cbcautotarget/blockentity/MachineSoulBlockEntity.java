@@ -180,6 +180,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private boolean walkerNative = false;
 
     private final com.yourname.cbcautotarget.walker.runtime.WalkerController walker = new com.yourname.cbcautotarget.walker.runtime.WalkerController();
+    private final com.yourname.cbcautotarget.walker.runtime.CarryTest carry = new com.yourname.cbcautotarget.walker.runtime.CarryTest();
 
     private final Set<CommandRole> wanted = EnumSet.noneOf(CommandRole.class);
 
@@ -380,6 +381,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     public String walkerStatusText() {
+        if (!carry.status().isEmpty()) return carry.status();
         var st = walker.status();
         return st.state() + (st.reason().isEmpty() ? "" : ": " + st.reason());
     }
@@ -477,6 +479,11 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         com.yourname.cbcautotarget.walker.WalkerDebug.tick(sl, pos, state);
         be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, be.walkerNative ? be.walkCommand(sl) : com.yourname.cbcautotarget.walker.model.WalkCommand.ZERO);
         if (be.walker.takeCaptured()) be.setChanged();
+        if (!be.carrying() && be.carry.release(sl)) {
+            be.walker.stop();
+            be.setChanged();
+        }
+        if (be.carry.takeChanged()) be.setChanged();
 
         if (SableCompat.isAvailable()) {
             if (++be.subLevelCacheTimer >= SUBLEVEL_CACHE_INTERVAL) {
@@ -549,9 +556,18 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         return local;
     }
 
+    private boolean carrying() {
+        return walkerNative && com.yourname.cbcautotarget.CBCAutoTargetConfig.WALKER_CARRY.get();
+    }
+
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        walker.physicsTick(subLevel, handle, worldPosition, timeStep);
+        if (carrying()) {
+            carry.physicsTick(subLevel, worldPosition, getBlockState().getValue(MachineSoulBlock.FACING), walker, timeStep);
+            return;
+        }
+        if (com.yourname.cbcautotarget.walker.runtime.CarryTest.ledByOther(subLevel.getUniqueId(), carry)) return;
+        if (walkerNative && carry.status().isEmpty()) walker.physicsTick(subLevel, handle, worldPosition, timeStep);
         if (!gyroStabilizationActive) return;
         if (!handle.isValid()) return;
 
@@ -997,7 +1013,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     private void setSignalActive(CommandRole role, boolean active, ServerLevel sl) {
-        if (active) activateSignal(role, sl);
+        if (active && (role == CommandRole.FIRE || !carry.moving())) activateSignal(role, sl);
         else deactivateSignal(role);
     }
 
@@ -1070,6 +1086,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     @Override
     public void setRemoved() {
         walker.stop();
+        carry.stop();
         deactivateAll();
         if (creativeLocked && level instanceof ServerLevel sl) HiddenSynaxisSync.set(sl, worldPosition, false);
         if ((destroyStructure || destroySynaxis) && level instanceof ServerLevel sl && SableCompat.isAvailable()
@@ -1088,6 +1105,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     @Override
     public void onChunkUnloaded() {
         walker.stop();
+        carry.stop();
         deactivateAll();
         if (level != null) SoulDirectSignals.clearBindings(level, worldPosition);
         super.onChunkUnloaded();
@@ -1286,6 +1304,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         tag.putBoolean("GyroStabilization", gyroStabilizationActive);
         tag.putBoolean("WalkerNative", walkerNative);
         tag.putString("WalkerPose", walker.savePose());
+        carry.save(tag);
         tag.putBoolean("CreativeLocked", creativeLocked);
         tag.putBoolean("DestroySynaxis", destroySynaxis);
         tag.putBoolean("DestroyStructure", destroyStructure);
@@ -1307,6 +1326,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         if (tag.contains("WalkerPose")) walker.loadPose(tag.getString("WalkerPose"));
+        carry.load(tag);
         boolean hasSlots = tag.contains("CommandSlots", Tag.TAG_LIST);
         if (hasSlots) {
             loadSlotsFromTag(tag, registries);
