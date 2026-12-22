@@ -164,15 +164,18 @@ public final class CarryTest {
         level = hull.getLevel();
         if (mode == Mode.REFUSED) return;
         if (mode == Mode.STAND) {
-            if (!command.equals(WalkCommand.ZERO) && walker.limbs() != null) release(level);
-            else if (parts.stream().anyMatch(p -> p.handle == null || !p.handle.isValid())) pin();
-            return;
+            if (command.equals(WalkCommand.ZERO) || walker.limbs() == null) {
+                if (parts.stream().anyMatch(p -> p.handle == null || !p.handle.isValid())) pin();
+                return;
+            }
+            release(level);
         }
         if (mode == Mode.IDLE) {
             List<WalkerController.Limb> found = walker.limbs();
-            if (found != null) begin(hull, pos, facing, found);
-            return;
+            if (found == null) return;
+            begin(hull, pos, facing, found);
         }
+        if (mode != Mode.PREPARE && mode != Mode.WALK) return;
         if (!drive(dt)) {
             LOG.warn("[carry] {} тело пропало, перенос прерван", pos);
             stop();

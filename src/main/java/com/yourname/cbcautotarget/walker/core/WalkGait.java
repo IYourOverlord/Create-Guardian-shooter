@@ -21,6 +21,7 @@ public final class WalkGait {
     private static final double RETARGET_SPEED = 4;
     private static final double CLIMB = 0.75;
     private static final double STUCK = 3;
+    private static final double RAMP = 4;
     private static final double[] LEADS = {1, 0.5, 0};
     private static final double[][] NEAR = {{0.5, 0}, {-0.5, 0}, {0, 0.5}, {0, -0.5}, {0.5, 0.5}, {0.5, -0.5}, {-0.5, 0.5}, {-0.5, -0.5}};
 
@@ -29,8 +30,8 @@ public final class WalkGait {
     private final int[] group;
     private final double[][] q;
     private final double speed, maxStep, stride, turnRate;
-    private V3 origin;
-    private double heading, phase, stuck;
+    private V3 origin, ctrl = new V3(0, 0, 0);
+    private double heading, phase, stuck, spin;
     private int active = -1, last = 1, urgent = -1;
     private String stop = "", cause = "";
 
@@ -94,9 +95,13 @@ public final class WalkGait {
     }
 
     public void step(WalkCommand cmd, double dt, Ground ground, Room room) {
-        V3 v = new V3(clip(cmd.vx()), 0, clip(cmd.vz()));
-        v = v.mul(speed / Math.max(1, v.len()));
-        double omega = clip(cmd.omega()) * turnRate, fastest = 0;
+        V3 want = new V3(clip(cmd.vx()), 0, clip(cmd.vz())), diff = want.sub(ctrl);
+        double most = RAMP * dt;
+        ctrl = diff.len() <= most ? want : ctrl.add(diff.mul(most / diff.len()));
+        double turn = clip(cmd.omega()), dSpin = Math.max(-most, Math.min(most, turn - spin));
+        spin += dSpin;
+        V3 v = ctrl.mul(speed / Math.max(1, ctrl.len()));
+        double omega = spin * turnRate, fastest = 0;
         for (V3 h : home) fastest = Math.max(fastest, v.add(new V3(-h.z(), 0, h.x()).mul(omega)).len());
         if (fastest > speed) {
             v = v.mul(speed / fastest);
@@ -114,9 +119,26 @@ public final class WalkGait {
         double[] heights = new double[kin.length];
         for (int i = 0; i < kin.length; i++) heights[i] = (swinging(i) ? to[i] : foot[i]).y() - home[i].y();
         double rise = Math.max(-CLIMB * dt, Math.min(CLIMB * dt, CarryPose.median(heights) - origin.y())) * speed;
+        urgent = -1;
+        double ease = 1;
+        V3 lead = origin.add(turn(v, heading).mul(dt));
+        double turnTo = heading + omega * dt;
+        for (int i = 0; i < kin.length; i++) {
+            if (swinging(i)) continue;
+            double was = flat(local(foot[i], origin, heading), home[i]);
+            double will = flat(local(foot[i], lead, turnTo), home[i]);
+            if (will > stride && will > was + 1e-9) {
+                urgent = group[i];
+                ease = Math.min(ease, Math.max(0.25, 1 - (will - stride) / stride));
+            }
+        }
+        if (ease < 1) {
+            v = v.mul(ease);
+            omega *= ease;
+            fastest *= ease;
+        }
         V3 flat = origin.add(turn(v, heading).mul(dt));
         double nose = heading + omega * dt;
-        urgent = -1;
         boolean moved = fits(flat.add(new V3(0, rise, 0)), nose, room);
         if (moved) {
             origin = flat.add(new V3(0, rise, 0));
@@ -135,14 +157,14 @@ public final class WalkGait {
 
     private boolean fits(V3 at, double nose, Room room) {
         for (int i = 0; i < kin.length; i++) {
-            if (swinging(i)) continue;
-            V3 was = local(foot[i], origin, heading), will = local(foot[i], at, nose);
-            boolean stretched = flat(will, home[i]) > stride && flat(will, home[i]) > flat(was, home[i]) + 1e-9;
-            if (stretched || !kin[i].reaches(will, UP, q[i]) && kin[i].reaches(was, UP, q[i])) {
-                urgent = group[i];
+            V3 was = local(swinging(i) ? to[i] : foot[i], origin, heading);
+            V3 will = local(swinging(i) ? to[i] : foot[i], at, nose);
+            if (!kin[i].reaches(will, UP, q[i]) && kin[i].reaches(was, UP, q[i])) {
+                if (!swinging(i)) urgent = group[i];
                 cause = "нога не достаёт, шагнуть некуда";
                 return false;
             }
+            if (!swinging(i) && flat(will, home[i]) > stride) urgent = group[i];
         }
         if (!room.free(at, nose)) {
             cause = "преграда перед корпусом";
@@ -189,7 +211,7 @@ public final class WalkGait {
         for (int i = 0; i < kin.length; i++) if (group[i] == next) to[i] = spots[i] == null ? foot[i] : spots[i];
     }
 
-    // ponytail: the swing arc only adds the height difference to the lift, so a tall thin obstacle between the two spots is passed through; upgrade path is probing the ground along the arc
+    // ponytail: the arc probes ground only under the foot itself, so a block edge lifts it but a low overhang between the spots is still passed through; upgrade path is a swept volume along the arc
     private void swing(V3 v, double omega, double fastest, double rate, Ground ground, double dt) {
         phase = Math.min(1, phase + rate * dt);
         double k = phase * phase * (3 - 2 * phase);
@@ -206,7 +228,9 @@ public final class WalkGait {
                 }
             }
             double arc = 4 * phase * (1 - phase) * (LIFT + Math.abs(to[i].y() - from[i].y()));
-            foot[i] = phase >= 1 ? to[i] : from[i].add(to[i].sub(from[i]).mul(k)).add(new V3(0, arc, 0));
+            V3 at = phase >= 1 ? to[i] : from[i].add(to[i].sub(from[i]).mul(k)).add(new V3(0, arc, 0));
+            double floor = ground.at(at.x(), at.y(), at.z());
+            foot[i] = !Double.isNaN(floor) && floor > at.y() && floor - from[i].y() <= maxStep ? new V3(at.x(), floor, at.z()) : at;
         }
         if (phase >= 1) {
             last = active;

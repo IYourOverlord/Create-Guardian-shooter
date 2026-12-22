@@ -8,7 +8,6 @@ public final class LegKinematics {
     private static final double PARALLEL = 0.99;
     private static final double MAX_SHANK_TILT = Math.toRadians(90);
     private static final double KNEE_MARGIN = 0.98;
-    private static final double MAX_YAW_JUMP = Math.PI / 2;
     private static final double STILL = 1e-6;
 
     public enum Scheme { YAW_PITCH_PITCH, PITCH_PITCH, GENERAL }
@@ -153,8 +152,8 @@ public final class LegKinematics {
         }
 
         double[] best = null;
-        boolean bestReached = false, bestAllowed = false, bestNear = false;
-        double bestCost = Double.MAX_VALUE;
+        boolean bestReached = false, bestAllowed = false;
+        double bestCost = Double.MAX_VALUE, bestYaw = Double.MAX_VALUE;
         for (double yaw : yaws) {
             V3 t = target, g = up;
             if (first == 1) {
@@ -171,24 +170,26 @@ public final class LegKinematics {
             double lead = signed(u.add(v.rotate(axis, second)), d, axis);
 
             double[] q = new double[joints.size()];
-            if (first == 1) q[0] = wrap(joints.get(0).zeroAngle() + yaw);
             double[] delta = {lead, second, total - lead - second};
-            for (int i = first; i < q.length; i++) {
-                double s = Math.signum(joints.get(i).axis().dot(axis));
-                q[i] = wrap(joints.get(i).zeroAngle() + s * delta[i - first]);
-            }
-            boolean near = first == 0 || Math.abs(wrap(q[0] - current[0])) <= MAX_YAW_JUMP;
             boolean allowed = true;
             double cost = 0;
             for (int i = 0; i < q.length; i++) {
-                allowed &= q[i] >= joints.get(i).minAngle() - 1e-9 && q[i] <= joints.get(i).maxAngle() + 1e-9;
-                cost += Math.abs(wrap(q[i] - joints.get(i).zeroAngle()));
+                double s = i < first ? 1 : Math.signum(joints.get(i).axis().dot(axis));
+                double raw = joints.get(i).zeroAngle() + s * (i < first ? yaw : delta[i - first]);
+                double lo = joints.get(i).minAngle(), hi = joints.get(i).maxAngle();
+                double rel = current[i] + wrap(raw - current[i]);
+                allowed &= rel >= lo - 1e-9 && rel <= hi + 1e-9;
+                q[i] = clip(rel, lo, hi);
+                cost += Math.abs(wrap(q[i] - current[i]));
             }
-            if (best == null || (near != bestNear ? near : allowed != bestAllowed ? allowed : cost < bestCost)) {
+            double yawCost = first == 1 ? Math.abs(wrap(q[0] - current[0])) : 0;
+            boolean closer = yawCost < bestYaw - 1e-12 || (Math.abs(yawCost - bestYaw) <= 1e-12
+                    && (cost < bestCost - 1e-12 || (Math.abs(cost - bestCost) <= 1e-12 && allowed && !bestAllowed)));
+            if (best == null || closer) {
                 best = q;
-                bestNear = near;
                 bestAllowed = allowed;
                 bestCost = cost;
+                bestYaw = yawCost;
                 bestReached = yawOk && Math.abs(cos) <= 1 + 1e-9;
             }
         }
@@ -256,8 +257,17 @@ public final class LegKinematics {
     }
 
     private double[] clamp(double[] q) {
-        for (int i = 0; i < q.length; i++) q[i] = clip(wrap(q[i]), joints.get(i).minAngle(), joints.get(i).maxAngle());
+        for (int i = 0; i < q.length; i++) {
+            double lo = joints.get(i).minAngle(), hi = joints.get(i).maxAngle(), a = q[i];
+            if (a < lo - Math.PI || a > hi + Math.PI) a = equivalent(i, a);
+            q[i] = clip(a, lo, hi);
+        }
         return q;
+    }
+
+    private double equivalent(int i, double a) {
+        double lo = joints.get(i).minAngle(), hi = joints.get(i).maxAngle();
+        return a - Math.round((a - (lo + hi) / 2) / (2 * Math.PI)) * 2 * Math.PI;
     }
 
     private static double signed(V3 from, V3 to, V3 axis) {

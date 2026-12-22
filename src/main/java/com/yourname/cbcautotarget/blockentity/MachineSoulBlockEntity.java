@@ -399,7 +399,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         commandSource = "сигналы " + wanted;
         double vx = (wanted.contains(CommandRole.MOVE_FORWARD) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_BACKWARD) ? 1 : 0);
         double omega = (wanted.contains(CommandRole.MOVE_RIGHT) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_LEFT) ? 1 : 0);
-        return new com.yourname.cbcautotarget.walker.model.WalkCommand(omega != 0 ? 0 : vx, 0, omega);
+        return new com.yourname.cbcautotarget.walker.model.WalkCommand(carrying() || omega == 0 ? vx : 0, 0, omega);
     }
 
     public void setGyroStabilizationActive(boolean active) {
