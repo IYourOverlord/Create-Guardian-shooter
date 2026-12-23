@@ -9,6 +9,10 @@ public final class WalkGait {
 
     public interface Room {
         boolean free(V3 origin, double heading);
+
+        default boolean leg(int i, double[] angles, V3 origin, double heading) {
+            return true;
+        }
     }
 
     private static final V3 UP = new V3(0, 1, 0);
@@ -110,8 +114,8 @@ public final class WalkGait {
         }
         double rate = Math.max(MIN_RATE, fastest / stride);
         move(v, omega, fastest, dt, room);
-        if (active < 0) start(v, omega, fastest, rate, ground);
-        if (active >= 0) swing(v, omega, fastest, rate, ground, dt);
+        if (active < 0) start(v, omega, fastest, rate, ground, room);
+        if (active >= 0) swing(v, omega, fastest, rate, ground, room, dt);
         for (int i = 0; i < kin.length; i++) q[i] = kin[i].solve(local(foot[i], origin, heading), UP, q[i]).angles();
     }
 
@@ -150,41 +154,44 @@ public final class WalkGait {
             }
         }
         if (!room.free(at, nose)) {
-            cause = "преграда перед корпусом";
+            cause = "преграда на пути";
             return false;
         }
         return true;
     }
 
-    private V3 spot(int i, V3 v, double omega, double fastest, double lead, Ground ground) {
+    private V3 spot(int i, V3 v, double omega, double fastest, double lead, Ground ground, Room room) {
         double ahead = fastest > 0 ? lead + 0.5 * stride / fastest : 0;
         for (double share : LEADS) {
             double s = ahead * share, nose = heading + omega * s;
             V3 at = origin.add(turn(v, heading + omega * s / 2).mul(s));
-            V3 found = probe(i, at.add(turn(home[i], nose)), at, nose, ground);
+            V3 found = probe(i, at.add(turn(home[i], nose)), at, nose, ground, room);
             if (found != null) return found;
         }
         for (double[] near : NEAR) {
-            V3 found = probe(i, origin.add(turn(home[i].add(new V3(near[0] * stride, 0, near[1] * stride)), heading)), origin, heading, ground);
+            V3 found = probe(i, origin.add(turn(home[i].add(new V3(near[0] * stride, 0, near[1] * stride)), heading)), origin, heading, ground, room);
             if (found != null) return found;
         }
         return null;
     }
 
-    private V3 probe(int i, V3 at, V3 body, double nose, Ground ground) {
+    private V3 probe(int i, V3 at, V3 body, double nose, Ground ground, Room room) {
         double y = ground.at(at.x(), foot[i].y(), at.z());
         if (Double.isNaN(y) || Math.abs(y - from[i].y()) > maxStep) return null;
         V3 spot = new V3(at.x(), y, at.z());
         V3 lifted = body.add(new V3(0, y - from[i].y(), 0));
-        return kin[i].reaches(local(spot, body, nose), UP, q[i]) || kin[i].reaches(local(spot, lifted, nose), UP, q[i]) ? spot : null;
+        for (V3 base : new V3[]{body, lifted})
+            if (kin[i].reaches(local(spot, base, nose), UP, q[i]))
+                return room.leg(i, kin[i].solve(local(spot, base, nose), UP, q[i]).angles(), base, nose) ? spot : null;
+        return null;
     }
 
-    private void start(V3 v, double omega, double fastest, double rate, Ground ground) {
+    private void start(V3 v, double omega, double fastest, double rate, Ground ground, Room room) {
         V3[] spots = new V3[kin.length];
         double[] need = new double[2];
         for (int i = 0; i < kin.length; i++) {
             from[i] = foot[i];
-            spots[i] = spot(i, v, omega, fastest, 1 / rate, ground);
+            spots[i] = spot(i, v, omega, fastest, 1 / rate, ground, room);
             if (spots[i] != null) need[group[i]] = Math.max(need[group[i]], spots[i].sub(foot[i]).len());
         }
         int next = urgent >= 0 && need[urgent] > DEAD ? urgent : need[1 - last] > DEAD ? 1 - last : need[last] > DEAD ? last : -1;
@@ -195,13 +202,13 @@ public final class WalkGait {
     }
 
     // ponytail: the arc probes ground only under the foot itself, so a block edge lifts it but a low overhang between the spots is still passed through; upgrade path is a swept volume along the arc
-    private void swing(V3 v, double omega, double fastest, double rate, Ground ground, double dt) {
+    private void swing(V3 v, double omega, double fastest, double rate, Ground ground, Room room, double dt) {
         phase = Math.min(1, phase + rate * dt);
         double k = phase * phase * (3 - 2 * phase);
         for (int i = 0; i < kin.length; i++) {
             if (!swinging(i)) continue;
             if (phase < RETARGET_UNTIL) {
-                V3 want = spot(i, v, omega, fastest, (1 - phase) / rate, ground);
+                V3 want = spot(i, v, omega, fastest, (1 - phase) / rate, ground, room);
                 if (want != null) {
                     V3 d = want.sub(to[i]);
                     double len = d.len(), max = RETARGET_SPEED * dt;

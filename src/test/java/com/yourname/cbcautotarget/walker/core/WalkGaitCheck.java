@@ -76,8 +76,23 @@ public class WalkGaitCheck {
         assert top - baseY > 3.5 : "angled stairs up " + top + " base " + baseY;
         assert Math.abs(g.origin().y() - baseY) < 0.5 && g.stop().isEmpty() : "angled stairs down " + g.origin() + g.stop();
 
-        g = run(new WalkCommand(1, 0, 0), (x, y, z) -> x > 10 ? -6 : 0, 30);
+        g = run(new WalkCommand(1, 0, 0), (x, y, z) -> x > 10 ? -6 : 0, (o, h) -> true, 30, false);
         assert g.origin().x() < 9 && !g.stop().isEmpty() : "drop " + g.origin() + " " + g.stop();
+
+        WalkGait.Room fence = new WalkGait.Room() {
+            @Override
+            public boolean free(V3 origin, double heading) {
+                return true;
+            }
+
+            @Override
+            public boolean leg(int i, double[] angles, V3 origin, double heading) {
+                return origin.add(WalkGait.turn(KIN[i].fk(angles).tip(), heading)).x() <= 10;
+            }
+        };
+        g = run(new WalkCommand(1, 0, 0), (x, y, z) -> 0, fence, 30, false);
+        for (int i = 0; i < 4; i++) assert g.foot(i).x() <= 10.05 : "foot stepped past the fence " + g.foot(i);
+        assert g.origin().x() > 2 && !g.stop().isEmpty() : "fence " + g.origin() + " " + g.stop();
 
         WalkGait.Ground wall = (x, y, z) -> x > 10 ? y + 3 : 0;
         g = run(new WalkCommand(1, 0, 0), wall, (o, h) -> true, 30, false);

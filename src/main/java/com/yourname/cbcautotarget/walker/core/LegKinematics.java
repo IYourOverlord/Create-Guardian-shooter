@@ -8,7 +8,7 @@ public final class LegKinematics {
     private static final double PARALLEL = 0.99;
     private static final double MAX_SHANK_TILT = Math.toRadians(90);
     private static final double KNEE_MARGIN = 0.98;
-    private static final double MAX_YAW_JUMP = Math.PI / 2;
+    private static final double MAX_LEAD = Math.PI / 2;
     private static final double STILL = 1e-6;
 
     public enum Scheme { YAW_PITCH_PITCH, PITCH_PITCH, GENERAL }
@@ -126,7 +126,7 @@ public final class LegKinematics {
         return null;
     }
 
-    // ponytail: the mirrored hip-yaw branch is never taken when the near branch is only blocked by a joint stop (inside-out leg); the unreachable near branch makes fit() lower the hump instead
+    // ponytail: a hip-yaw branch with the thigh swung over 90° from rest counts as inside out and loses to an upright one even if that one is blocked by a stop (fit() then lowers the hump); a leg whose working range needs more lead needs a per-leg limit
     private Solution closed(V3 target, V3 up, double[] current, boolean bend, boolean polish) {
         int first = scheme == Scheme.YAW_PITCH_PITCH ? 1 : 0;
         V3 axis = joints.get(first).axis();
@@ -153,7 +153,7 @@ public final class LegKinematics {
         }
 
         double[] best = null;
-        boolean bestReached = false, bestAllowed = false, bestNear = false;
+        boolean bestReached = false, bestAllowed = false, bestUpright = false;
         double bestCost = Double.MAX_VALUE;
         for (double yaw : yaws) {
             V3 t = target, g = up;
@@ -183,12 +183,12 @@ public final class LegKinematics {
                 q[i] = clip(rel, lo, hi);
                 cost += Math.abs(q[i] - current[i]);
             }
-            boolean near = first == 0 || Math.abs(q[0] - current[0]) <= MAX_YAW_JUMP;
-            if (best == null || (near != bestNear ? near : allowed != bestAllowed ? allowed : cost < bestCost)) {
+            boolean upright = first == 0 || Math.abs(delta[0]) <= MAX_LEAD;
+            if (best == null || (upright != bestUpright ? upright : allowed != bestAllowed ? allowed : cost < bestCost)) {
                 best = q;
                 bestAllowed = allowed;
                 bestCost = cost;
-                bestNear = near;
+                bestUpright = upright;
                 bestReached = yawOk && Math.abs(cos) <= 1 + 1e-9;
             }
         }

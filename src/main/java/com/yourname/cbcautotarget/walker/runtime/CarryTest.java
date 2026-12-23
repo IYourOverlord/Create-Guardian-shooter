@@ -48,6 +48,7 @@ public final class CarryTest {
     private static final double GROUND_SEARCH = 16;
     private static final double STAND_ADAPT = 1.5;
     private static final double SHRINK = 0.2;
+    private static final double SKIN = 0.05;
     private static final double PUSH_STEP = 0.25;
     private static final double PUSH_MAX = 2;
     private static final List<CarryTest> PENDING = new ArrayList<>();
@@ -59,6 +60,7 @@ public final class CarryTest {
     private static final class Part {
         final UUID id;
         final Vector3d anchor;
+        final List<Vector3d> points = new ArrayList<>();
         CarryPose.Pose rel, world, next;
         final Vector3d linear = new Vector3d(), angular = new Vector3d();
         int leg = -1, joint;
@@ -225,7 +227,10 @@ public final class CarryTest {
             parts.add(new Part(body.getUniqueId(), new Vector3d(body.logicalPose().rotationPoint()),
                     new CarryPose.Pose(new Vector3d(body.logicalPose().position()), new Quaterniond(body.logicalPose().orientation()))));
         }
-        for (Part p : parts) p.rel = CarryPose.relative(from, p.world);
+        for (Part p : parts) {
+            p.rel = CarryPose.relative(from, p.world);
+            sample(p);
+        }
 
         Quaterniond upright = new Quaterniond().rotationY(Math.atan2(f.x, f.z) - Math.atan2(facing.getStepX(), facing.getStepZ()));
         Vector3d soulNow = tilted.transform(new Vector3d(arm)).add(center);
@@ -334,7 +339,62 @@ public final class CarryTest {
 
     private boolean clear(V3 origin, double heading) {
         CarryPose.Pose hull = walking(origin, heading);
-        return parts.stream().noneMatch(p -> p.leg < 0 && blocked(p, pose(p, hull)) && !blocked(p, p.world));
+        double floor = floor();
+        return parts.stream().noneMatch(p -> {
+            double over = p.leg < 0 ? Double.NEGATIVE_INFINITY : floor;
+            int next = hits(p, pose(p, hull), over);
+            return next > 0 && next > hits(p, p.world, over);
+        });
+    }
+
+    private boolean fitsLeg(int i, double[] angles, V3 origin, double heading) {
+        Limb limb = limbs.get(i);
+        double[] was = limb.q;
+        limb.q = angles;
+        CarryPose.Pose hull = walking(origin, heading);
+        double floor = floor();
+        boolean free = parts.stream().noneMatch(p -> p.leg == i && hits(p, pose(p, hull), floor) > 0);
+        limb.q = was;
+        return free;
+    }
+
+    private double floor() {
+        double y = -Double.MAX_VALUE;
+        for (int i = 0; i < limbs.size(); i++)
+            if (!gait.swinging(i)) y = Math.max(y, gait.foot(i).y());
+        return y + CBCAutoTargetConfig.WALKER_MAX_STEP.get() + SKIN;
+    }
+
+    private void sample(Part p) {
+        ServerSubLevel body = body(p.id);
+        if (body == null) return;
+        var b = body.getPlot().getBoundingBox();
+        if (b.minX() > b.maxX()) return;
+        for (BlockPos at : BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+            VoxelShape shape = level.getBlockState(at).getCollisionShape(level, at);
+            if (shape.isEmpty()) continue;
+            var box = shape.bounds().move(at).deflate(SKIN);
+            for (int i = 0; i < 8; i++)
+                p.points.add(new Vector3d((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY, (i & 4) == 0 ? box.minZ : box.maxZ).sub(p.anchor));
+            var c = box.getCenter();
+            p.points.add(new Vector3d(c.x, c.y, c.z).sub(p.anchor));
+        }
+    }
+
+    // ponytail: nine points per block, so a pane thinner than their spacing can slip through, and anything up to max_step above the feet is ignored for legs; upgrade path is an oriented box overlap per block
+    private int hits(Part p, CarryPose.Pose pose, double over) {
+        int n = 0;
+        Vector3d w = new Vector3d();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (Vector3d point : p.points) {
+            pose.rot().transform(point, w).add(pose.pos());
+            at.set(w.x, w.y, w.z);
+            VoxelShape shape = level.getBlockState(at).getCollisionShape(level, at);
+            if (shape.isEmpty()) continue;
+            var box = shape.bounds().move(at);
+            if (box.maxY > over && box.contains(w.x, w.y, w.z)) n++;
+        }
+        return n;
     }
 
     private ServerSubLevel body(UUID id) {
@@ -380,7 +440,17 @@ public final class CarryTest {
                 LOG.info("[carry] команда {}", now);
             }
             double maxStep = CBCAutoTargetConfig.WALKER_MAX_STEP.get() + 0.5;
-            gait.step(command, dt, (x, y, z) -> FootProbe.placement(level, new Vec3(x, y, z), maxStep, maxStep), this::clear);
+            gait.step(command, dt, (x, y, z) -> FootProbe.placement(level, new Vec3(x, y, z), maxStep, maxStep), new WalkGait.Room() {
+                @Override
+                public boolean free(V3 origin, double heading) {
+                    return clear(origin, heading);
+                }
+
+                @Override
+                public boolean leg(int i, double[] angles, V3 origin, double heading) {
+                    return fitsLeg(i, angles, origin, heading);
+                }
+            });
             for (int i = 0; i < limbs.size(); i++) limbs.get(i).q = gait.angles(i);
             CarryPose.Pose hull = walking(gait.origin(), gait.heading());
             for (Part p : parts) p.next = pose(p, hull);
