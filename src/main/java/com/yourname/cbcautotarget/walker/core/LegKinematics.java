@@ -8,6 +8,7 @@ public final class LegKinematics {
     private static final double PARALLEL = 0.99;
     private static final double MAX_SHANK_TILT = Math.toRadians(90);
     private static final double KNEE_MARGIN = 0.98;
+    private static final double MAX_YAW_JUMP = Math.PI / 2;
     private static final double STILL = 1e-6;
 
     public enum Scheme { YAW_PITCH_PITCH, PITCH_PITCH, GENERAL }
@@ -152,8 +153,8 @@ public final class LegKinematics {
         }
 
         double[] best = null;
-        boolean bestReached = false, bestAllowed = false;
-        double bestCost = Double.MAX_VALUE, bestYaw = Double.MAX_VALUE;
+        boolean bestReached = false, bestAllowed = false, bestNear = false;
+        double bestCost = Double.MAX_VALUE;
         for (double yaw : yaws) {
             V3 t = target, g = up;
             if (first == 1) {
@@ -177,19 +178,17 @@ public final class LegKinematics {
                 double s = i < first ? 1 : Math.signum(joints.get(i).axis().dot(axis));
                 double raw = joints.get(i).zeroAngle() + s * (i < first ? yaw : delta[i - first]);
                 double lo = joints.get(i).minAngle(), hi = joints.get(i).maxAngle();
-                double rel = current[i] + wrap(raw - current[i]);
+                double rel = equivalent(i, raw);
                 allowed &= rel >= lo - 1e-9 && rel <= hi + 1e-9;
                 q[i] = clip(rel, lo, hi);
-                cost += Math.abs(wrap(q[i] - current[i]));
+                cost += Math.abs(q[i] - current[i]);
             }
-            double yawCost = first == 1 ? Math.abs(wrap(q[0] - current[0])) : 0;
-            boolean closer = yawCost < bestYaw - 1e-12 || (Math.abs(yawCost - bestYaw) <= 1e-12
-                    && (cost < bestCost - 1e-12 || (Math.abs(cost - bestCost) <= 1e-12 && allowed && !bestAllowed)));
-            if (best == null || closer) {
+            boolean near = first == 0 || Math.abs(q[0] - current[0]) <= MAX_YAW_JUMP;
+            if (best == null || (near != bestNear ? near : allowed != bestAllowed ? allowed : cost < bestCost)) {
                 best = q;
                 bestAllowed = allowed;
                 bestCost = cost;
-                bestYaw = yawCost;
+                bestNear = near;
                 bestReached = yawOk && Math.abs(cos) <= 1 + 1e-9;
             }
         }

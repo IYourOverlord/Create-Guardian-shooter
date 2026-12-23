@@ -120,23 +120,6 @@ public final class WalkGait {
         for (int i = 0; i < kin.length; i++) heights[i] = (swinging(i) ? to[i] : foot[i]).y() - home[i].y();
         double rise = Math.max(-CLIMB * dt, Math.min(CLIMB * dt, CarryPose.median(heights) - origin.y())) * speed;
         urgent = -1;
-        double ease = 1;
-        V3 lead = origin.add(turn(v, heading).mul(dt));
-        double turnTo = heading + omega * dt;
-        for (int i = 0; i < kin.length; i++) {
-            if (swinging(i)) continue;
-            double was = flat(local(foot[i], origin, heading), home[i]);
-            double will = flat(local(foot[i], lead, turnTo), home[i]);
-            if (will > stride && will > was + 1e-9) {
-                urgent = group[i];
-                ease = Math.min(ease, Math.max(0.25, 1 - (will - stride) / stride));
-            }
-        }
-        if (ease < 1) {
-            v = v.mul(ease);
-            omega *= ease;
-            fastest *= ease;
-        }
         V3 flat = origin.add(turn(v, heading).mul(dt));
         double nose = heading + omega * dt;
         boolean moved = fits(flat.add(new V3(0, rise, 0)), nose, room);
@@ -157,14 +140,14 @@ public final class WalkGait {
 
     private boolean fits(V3 at, double nose, Room room) {
         for (int i = 0; i < kin.length; i++) {
-            V3 was = local(swinging(i) ? to[i] : foot[i], origin, heading);
-            V3 will = local(swinging(i) ? to[i] : foot[i], at, nose);
-            if (!kin[i].reaches(will, UP, q[i]) && kin[i].reaches(was, UP, q[i])) {
-                if (!swinging(i)) urgent = group[i];
+            if (swinging(i)) continue;
+            V3 was = local(foot[i], origin, heading), will = local(foot[i], at, nose);
+            boolean stretched = flat(will, home[i]) > stride && flat(will, home[i]) > flat(was, home[i]) + 1e-9;
+            if (stretched || !kin[i].reaches(will, UP, q[i]) && kin[i].reaches(was, UP, q[i])) {
+                urgent = group[i];
                 cause = "нога не достаёт, шагнуть некуда";
                 return false;
             }
-            if (!swinging(i) && flat(will, home[i]) > stride) urgent = group[i];
         }
         if (!room.free(at, nose)) {
             cause = "преграда перед корпусом";

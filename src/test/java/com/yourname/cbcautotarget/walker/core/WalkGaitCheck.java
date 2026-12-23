@@ -29,6 +29,10 @@ public class WalkGaitCheck {
             KIN[i] = new LegKinematics(new LegSpec(new LegSlot(i % 2 == 0 ? Side.LEFT : Side.RIGHT, i / 2 + 1), hip, joints, tip, List.of(1.0, 2.3, 4.1), up));
             HOME[i] = tip;
         }
+        LegKinematics.Pose far = KIN[0].fk(new double[]{-2, 0, 0});
+        LegKinematics.Solution across = KIN[0].solve(far.tip(), far.sole(), new double[]{2, 0, 0});
+        assert KIN[0].fk(across.angles()).tip().sub(far.tip()).len() < 0.05 : "joint stuck at stop";
+
         WalkGait.Ground flat = (x, y, z) -> 0;
 
         WalkGait g = run(new WalkCommand(0, 0, 0), flat, 5);
@@ -72,13 +76,15 @@ public class WalkGaitCheck {
         assert top - baseY > 3.5 : "angled stairs up " + top + " base " + baseY;
         assert Math.abs(g.origin().y() - baseY) < 0.5 && g.stop().isEmpty() : "angled stairs down " + g.origin() + g.stop();
 
-        WalkGait.Ground wall = (x, y, z) -> x > 10 ? 3 : 0;
-        WalkGait.Room block = (o, h) -> o.x() < 10;
-        g = run(new WalkCommand(1, 0, 0), wall, block, 30, false);
-        assert g.origin().x() < 10 && !g.stop().isEmpty() : "wall " + g.origin() + " " + g.stop();
+        g = run(new WalkCommand(1, 0, 0), (x, y, z) -> x > 10 ? -6 : 0, 30);
+        assert g.origin().x() < 9 && !g.stop().isEmpty() : "drop " + g.origin() + " " + g.stop();
+
+        WalkGait.Ground wall = (x, y, z) -> x > 10 ? y + 3 : 0;
+        g = run(new WalkCommand(1, 0, 0), wall, (o, h) -> true, 30, false);
+        assert g.origin().x() < 9 && !g.stop().isEmpty() : "wall " + g.origin() + " " + g.stop();
 
         V3 before = g.origin();
-        steps(g, new WalkCommand(-1, 0, 0), wall, block, 6, false);
+        steps(g, new WalkCommand(-1, 0, 0), wall, 6, false);
         assert g.origin().x() < before.x() - 3 && g.stop().isEmpty() : "back off " + g.origin() + g.stop();
 
         steps(g, WalkCommand.ZERO, flat, 6, true);
