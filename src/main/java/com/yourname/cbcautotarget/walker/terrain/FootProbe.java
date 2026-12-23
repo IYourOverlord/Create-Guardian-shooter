@@ -57,20 +57,33 @@ public final class FootProbe {
         double y = ground(level, at, above, below);
         if (Double.isNaN(y)) return y;
         BlockPos top = BlockPos.containing(at.x, y - 0.01, at.z);
-        BlockState floor = level.getBlockState(top), over = level.getBlockState(top.above());
-        boolean bad = floor.is(Blocks.MAGMA_BLOCK) || floor.is(Blocks.CACTUS) || floor.is(BlockTags.CAMPFIRES)
+        return hazard(level, top, top.above()) ? Double.NaN : y;
+    }
+
+    public static BlockHitResult surface(ServerLevel level, Vec3 from, Vec3 to) {
+        BlockHitResult hit = clip(level, from, to);
+        if (hit.getType() == HitResult.Type.MISS || hit.isInside()) return null;
+        return hazard(level, hit.getBlockPos(), hit.getBlockPos().relative(hit.getDirection())) ? null : hit;
+    }
+
+    private static boolean hazard(ServerLevel level, BlockPos under, BlockPos beside) {
+        BlockState floor = level.getBlockState(under), over = level.getBlockState(beside);
+        return floor.is(Blocks.MAGMA_BLOCK) || floor.is(Blocks.CACTUS) || floor.is(BlockTags.CAMPFIRES)
                 || over.getFluidState().is(FluidTags.LAVA) || over.is(BlockTags.FIRE)
                 || over.is(Blocks.SWEET_BERRY_BUSH) || over.is(Blocks.POWDER_SNOW);
-        return bad ? Double.NaN : y;
     }
 
     // ponytail: sees only main-level terrain, so ships and other sub-levels are not ground; upgrade path is ignoring just the walker's own sub-levels
     public static double ground(ServerLevel level, Vec3 at, double above, double below) {
         Vec3 from = at.add(0, above, 0);
-        ClipContext ctx = new ClipContext(from, at.add(0, -below, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty());
-        ((ClipContextExtension) (Object) ctx).sable$setSubLevelIgnoring(s -> true);
-        BlockHitResult hit = level.clip(ctx);
+        BlockHitResult hit = clip(level, from, at.add(0, -below, 0));
         if (hit.getType() == HitResult.Type.MISS) return Double.NaN;
         return hit.isInside() ? from.y : hit.getLocation().y;
+    }
+
+    private static BlockHitResult clip(ServerLevel level, Vec3 from, Vec3 to) {
+        ClipContext ctx = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty());
+        ((ClipContextExtension) (Object) ctx).sable$setSubLevelIgnoring(s -> true);
+        return level.clip(ctx);
     }
 }

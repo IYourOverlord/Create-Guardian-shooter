@@ -9,10 +9,10 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 - **WalkerDebug** `[debug, 24L]` — Every `200` ticks logs `LegScanner.scan` report & renames when `WALKER_DEBUG` is enabled and `synaxis` is loaded.
   - `api`: `tick(ServerLevel, BlockPos, BlockState)`
 
-- **CarryTest** `[runtime]` — Kinematic walking (`walker.carry_test` + walking on): modes `PREPARE` (blend into stand) → `WALK` (`WalkGait` driven by chair/target command) ; `STAND` (fixed world constraint per body, after reload; a command releases it), `REFUSED` with reason. No self-contacts, one owner per structure (`ledByOther`), persisted as `WalkerPin`. Teleports before and after each physics substep; replaces `physicsTick` and gyro. Particles when `walker.debug`.
+- **CarryTest** `[runtime]` — Kinematic walking (`walker.carry_test` + walking on): modes `PREPARE` (blend into stand) → `WALK` (`WalkGait` driven by chair/target command) ; `STAND` (fixed world constraint per body, after reload; a command releases it on the floor or resumes the gait from `WalkerFrame` on a tilted support), `REFUSED` with reason. No self-contacts, one owner per structure (`ledByOther`), persisted as `WalkerPin`. Teleports before and after each physics substep; replaces `physicsTick` and gyro. Particles when `walker.debug`.
   - `api`: `command(WalkCommand)`, `physicsTick(...)`, `draw(ServerLevel)`, `release(ServerLevel)`, `stop()`, `save/load(CompoundTag)`
 - **CarryPose** `[core]` — Hull-relative body poses, leg link transform, angle blend, teleport origin. Check: `CarryPoseCheck`.
-- **WalkGait** `[core]` — Distance-driven two-group gait with world-space feet, fallback foot spots, hull hold-back and stop reason. Check: `WalkGaitCheck`.
+- **WalkGait** `[core]` — Distance-driven two-group gait with world-space feet and a support normal per foot; hull rotation follows the foot normals, so floor, walls and outer corners are walked by three-ray probes (`Ground.cast`). `support` tells `CarryTest` which blocks a leg may touch. Check: `WalkGaitCheck`.
 
 ## Scan & Drive & Terrain & Presets (`walker/scan/`, `drive/`, `terrain/`, `preset/`)
 

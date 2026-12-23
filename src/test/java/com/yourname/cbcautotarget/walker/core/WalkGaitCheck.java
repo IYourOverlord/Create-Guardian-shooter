@@ -6,6 +6,8 @@ import com.yourname.cbcautotarget.walker.model.LegSpec;
 import com.yourname.cbcautotarget.walker.model.Side;
 import com.yourname.cbcautotarget.walker.model.WalkCommand;
 import java.util.List;
+import java.util.function.Predicate;
+import org.joml.Quaterniond;
 
 public class WalkGaitCheck {
     private static final double DT = 0.025;
@@ -33,7 +35,7 @@ public class WalkGaitCheck {
         LegKinematics.Solution across = KIN[0].solve(far.tip(), far.sole(), new double[]{2, 0, 0});
         assert KIN[0].fk(across.angles()).tip().sub(far.tip()).len() < 0.05 : "joint stuck at stop";
 
-        WalkGait.Ground flat = (x, y, z) -> 0;
+        WalkGait.Ground flat = heights((x, y, z) -> 0);
 
         WalkGait g = run(new WalkCommand(0, 0, 0), flat, 5);
         assert g.origin().x() == 0 && g.origin().z() == 0 : "moved without a command";
@@ -66,48 +68,167 @@ public class WalkGaitCheck {
         g = run(new WalkCommand(0, 0, 1), flat, 40);
         assert g.heading() > 2 * Math.PI && Math.hypot(g.origin().x(), g.origin().z()) < 1e-6 && g.stop().isEmpty() : "turn " + g.heading() + g.stop();
 
-        g = run(new WalkCommand(1, 0, 0), (x, y, z) -> Math.max(0, Math.min(4, Math.floor((x - 6) / 4) + 1)), 40);
+        g = run(new WalkCommand(1, 0, 0), heights((x, y, z) -> Math.max(0, Math.min(4, Math.floor((x - 6) / 4) + 1))), 40);
         assert g.origin().x() > 25 : "stairs " + g.origin() + g.stop();
         assert Math.abs(g.origin().y() - (4 - HOME[0].y())) < 0.1 : "height " + g.origin();
 
         g = new WalkGait(KIN, HOME, GROUPS, new V3(0, -HOME[0].y(), 0), 0, homeFeet(), new double[4][3], 1, 2);
         double baseY = g.origin().y();
-        double top = steps(g, new WalkCommand(1, 1, 0), (x, y, z) -> ramp(x), 78, true);
+        double top = steps(g, new WalkCommand(1, 1, 0), heights((x, y, z) -> ramp(x)), 78, true);
         assert top - baseY > 3.5 : "angled stairs up " + top + " base " + baseY;
         assert Math.abs(g.origin().y() - baseY) < 0.5 && g.stop().isEmpty() : "angled stairs down " + g.origin() + g.stop();
 
-        g = run(new WalkCommand(1, 0, 0), (x, y, z) -> x > 10 ? -6 : 0, (o, h) -> true, 30, false);
-        assert g.origin().x() < 9 && !g.stop().isEmpty() : "drop " + g.origin() + " " + g.stop();
-
         WalkGait.Room fence = new WalkGait.Room() {
             @Override
-            public boolean free(V3 origin, double heading) {
+            public boolean free(V3 origin, Quaterniond rot) {
                 return true;
             }
 
             @Override
-            public boolean leg(int i, double[] angles, V3 origin, double heading) {
-                return origin.add(WalkGait.turn(KIN[i].fk(angles).tip(), heading)).x() <= 10;
+            public boolean leg(int i, double[] angles, V3 origin, Quaterniond rot, WalkGait.Hit spot) {
+                return origin.add(WalkGait.rotate(rot, KIN[i].fk(angles).tip())).x() <= 10;
             }
         };
-        g = run(new WalkCommand(1, 0, 0), (x, y, z) -> 0, fence, 30, false);
+        g = run(new WalkCommand(1, 0, 0), flat, fence, 30, false);
         for (int i = 0; i < 4; i++) assert g.foot(i).x() <= 10.05 : "foot stepped past the fence " + g.foot(i);
         assert g.origin().x() > 2 && !g.stop().isEmpty() : "fence " + g.origin() + " " + g.stop();
-
-        WalkGait.Ground wall = (x, y, z) -> x > 10 ? y + 3 : 0;
-        g = run(new WalkCommand(1, 0, 0), wall, (o, h) -> true, 30, false);
-        assert g.origin().x() < 9 && !g.stop().isEmpty() : "wall " + g.origin() + " " + g.stop();
-
-        V3 before = g.origin();
-        steps(g, new WalkCommand(-1, 0, 0), wall, 6, false);
-        assert g.origin().x() < before.x() - 3 && g.stop().isEmpty() : "back off " + g.origin() + g.stop();
 
         steps(g, WalkCommand.ZERO, flat, 6, true);
         for (int i = 0; i < 4; i++) {
             V3 nominal = g.origin().add(WalkGait.turn(HOME[i], g.heading()));
             assert !g.swinging(i) && Math.hypot(g.foot(i).x() - nominal.x(), g.foot(i).z() - nominal.z()) < 0.2 : "settle " + i;
         }
+        Predicate<V3> wallAndRoof = p -> p.y() < 0 || p.x() > 10 && p.y() < 10;
+        Predicate<V3> ledge = p -> p.y() < -10 || p.y() < 0 && p.x() < 10;
+        for (double maxStep : new double[]{1, 2, 3}) {
+            roundTrip(wallAndRoof, maxStep, 12.5);
+            roundTrip(ledge, maxStep, -7.5);
+        }
+
+        for (double head : new double[]{0.2, -0.4, 0.5}) {
+            V3[] feet = new V3[4];
+            V3 o = new V3(0, -HOME[0].y(), 0);
+            for (int i = 0; i < 4; i++) feet[i] = o.add(WalkGait.turn(HOME[i], head));
+            g = new WalkGait(KIN, HOME, GROUPS, o, head, feet, new double[4][3], 1, 2);
+            drive(g, new WalkCommand(1, 0, 0), march(wallAndRoof), wallAndRoof, 60);
+            assert g.up().y() > 0.99 && g.origin().y() > 12 : "off-axis " + head + g.up() + g.origin() + g.stop();
+        }
+
+        Predicate<V3> step = p -> p.y() < 0 || p.x() > 10 && p.y() < 2;
+        g = fresh(1);
+        drive(g, new WalkCommand(1, 0, 0), march(step), step, 30);
+        assert g.origin().x() < 9 && !g.stop().isEmpty() : "low ledge " + g.origin() + g.stop();
+        double stuckAt = g.origin().x();
+        drive(g, new WalkCommand(-1, 0, 0), march(step), step, 6);
+        assert g.origin().x() < stuckAt - 3 && g.stop().isEmpty() : "back off " + g.origin() + g.stop();
+
+        g = fresh(2);
+        WalkGait.Ground tall = march(p -> p.y() < 0 || p.x() > 10);
+        drive(g, new WalkCommand(1, 0, 0), tall, p -> p.y() < 0 || p.x() > 10, 30);
+        assert g.up().x() < -0.99 && g.origin().y() > 8 : "not on the wall " + g.up() + g.origin();
+        V3 mark2 = g.origin();
+        drive(g, new WalkCommand(0, 1, 0), tall, p -> p.y() < 0 || p.x() > 10, 8);
+        assert Math.abs(g.origin().z() - mark2.z()) > 4 && Math.abs(g.origin().x() - mark2.x()) < 0.2 : "strafe on the wall " + mark2 + g.origin() + g.stop();
+        drive(g, new WalkCommand(0, 0, 1), tall, p -> p.y() < 0 || p.x() > 10, 40);
+        assert g.up().x() < -0.99 && g.stop().isEmpty() : "turn on the wall " + g.up() + g.stop();
         System.out.println("WalkGaitCheck ok");
+    }
+
+    private static WalkGait fresh(double maxStep) {
+        return new WalkGait(KIN, HOME, GROUPS, new V3(0, -HOME[0].y(), 0), 0, homeFeet(), new double[4][3], 1, maxStep);
+    }
+
+    private static void roundTrip(Predicate<V3> solid, double maxStep, double height) {
+        WalkGait g = fresh(maxStep);
+        drive(g, new WalkCommand(1, 0, 0), march(solid), solid, 60);
+        assert g.up().y() > 0.99 && g.origin().x() > 20 && Math.abs(g.origin().y() - height) < 0.3 : "there " + maxStep + " " + g.up() + g.origin() + g.stop();
+        drive(g, new WalkCommand(-1, 0, 0), march(solid), solid, 90);
+        assert g.up().y() > 0.99 && g.origin().x() < 0 && Math.abs(g.origin().y() - 2.5) < 0.3 : "back " + maxStep + " " + g.up() + g.origin() + g.stop();
+    }
+
+    private static void drive(WalkGait g, WalkCommand cmd, WalkGait.Ground ground, Predicate<V3> solid, double seconds) {
+        for (int n = 0; n < seconds / DT; n++) {
+            V3[] was = {g.foot(0), g.foot(1), g.foot(2), g.foot(3)};
+            boolean[] air = {g.swinging(0), g.swinging(1), g.swinging(2), g.swinging(3)};
+            Quaterniond rot = g.rot();
+            double[][] q = {g.angles(0).clone(), g.angles(1).clone(), g.angles(2).clone(), g.angles(3).clone()};
+            double[] now = new double[4];
+            for (int i = 0; i < 4; i++) now[i] = sunk(g, i, q[i], g.origin(), rot, solid);
+            g.step(cmd, DT, ground, new WalkGait.Room() {
+                @Override
+                public boolean free(V3 at, Quaterniond frame) {
+                    for (double x = -1.45; x < 1.5; x += 1.45)
+                        for (double y = -0.45; y < 0.5; y += 0.9)
+                            for (double z = -1.45; z < 1.5; z += 1.45)
+                                if (solid.test(at.add(WalkGait.rotate(frame, new V3(x, y, z))))) return false;
+                    for (int i = 0; i < 4; i++) if (sunk(g, i, q[i], at, frame, solid) > now[i]) return false;
+                    return true;
+                }
+            });
+            double turned = 2 * Math.acos(Math.min(1, Math.abs(rot.dot(g.rot()))));
+            assert turned < 0.02 : "frame jumped " + turned;
+            int up = 0;
+            for (int i = 0; i < 4; i++) {
+                if (g.swinging(i)) up++;
+                else if (!air[i]) assert g.foot(i).equals(was[i]) : "a planted foot slid";
+                for (int j = 0; j < 3; j++) {
+                    double jump = Math.abs(LegKinematics.wrap(g.angles(i)[j] - q[i][j]));
+                    assert jump <= MAX_JOINT_STEP : "leg " + i + " joint " + j + " jumped " + jump;
+                }
+            }
+            assert up <= 2 : "too many legs in the air";
+        }
+    }
+
+    private static double sunk(WalkGait g, int leg, double[] q, V3 at, Quaterniond frame, Predicate<V3> solid) {
+        LegKinematics.Pose pose = KIN[leg].fk(q);
+        List<WalkGait.Hit> supports = g.supports();
+        int n = 0;
+        for (int j = 0; j < 3; j++) {
+            V3 a = pose.points()[j], b = j < 2 ? pose.points()[j + 1] : pose.tip();
+            for (int k = 0; k <= 8; k++) {
+                V3 p = at.add(WalkGait.rotate(frame, a.add(b.sub(a).mul(k / 8.0))));
+                V3 min = new V3(Math.floor(p.x()), Math.floor(p.y()), Math.floor(p.z()));
+                if (solid.test(p) && !WalkGait.support(min, min.add(new V3(1, 1, 1)), supports, g.maxStep() + 0.05)) n++;
+            }
+        }
+        return n;
+    }
+
+    private interface Height {
+        double at(double x, double y, double z);
+    }
+
+    private static WalkGait.Ground heights(Height h) {
+        return march(p -> p.y() < h.at(p.x(), p.y(), p.z()) - 1e-9);
+    }
+
+    static WalkGait.Ground march(Predicate<V3> solid) {
+        return (from, to) -> {
+            if (solid.test(from)) return null;
+            V3 d = to.sub(from);
+            int n = (int) Math.ceil(d.len() / 0.05);
+            V3 air = from;
+            for (int i = 1; i <= n; i++) {
+                V3 p = from.add(d.mul((double) i / n));
+                if (!solid.test(p)) {
+                    air = p;
+                    continue;
+                }
+                for (int b = 0; b < 30; b++) {
+                    V3 m = air.add(p).mul(0.5);
+                    if (solid.test(m)) p = m;
+                    else air = m;
+                }
+                V3 step = p.sub(air);
+                for (V3 axis : new V3[]{new V3(1, 0, 0), new V3(0, 1, 0), new V3(0, 0, 1)}) {
+                    V3 only = air.add(axis.mul(step.dot(axis)));
+                    if (solid.test(only)) return new WalkGait.Hit(air, axis.mul(-Math.signum(step.dot(axis))));
+                }
+                return new WalkGait.Hit(air, new V3(0, 1, 0));
+            }
+            return null;
+        };
     }
 
     private static double ramp(double x) {
@@ -130,7 +251,7 @@ public class WalkGaitCheck {
     }
 
     private static WalkGait run(WalkCommand cmd, WalkGait.Ground ground, double seconds) {
-        return run(cmd, ground, (o, h) -> true, seconds, true);
+        return run(cmd, ground, (o, r) -> true, seconds, true);
     }
 
     private static WalkGait run(WalkCommand cmd, WalkGait.Ground ground, WalkGait.Room room, double seconds, boolean expectMove) {
@@ -140,7 +261,7 @@ public class WalkGaitCheck {
     }
 
     private static double steps(WalkGait g, WalkCommand cmd, WalkGait.Ground ground, double seconds, boolean expectMove) {
-        return steps(g, cmd, ground, (o, h) -> true, seconds, expectMove);
+        return steps(g, cmd, ground, (o, r) -> true, seconds, expectMove);
     }
 
     private static double steps(WalkGait g, WalkCommand cmd, WalkGait.Ground ground, WalkGait.Room room, double seconds, boolean expectMove) {
@@ -171,7 +292,8 @@ public class WalkGaitCheck {
                 if (g.swinging(i)) up++;
                 else if (!air[i]) assert g.foot(i).equals(was[i]) : "a planted foot slid";
                 V3 f = g.foot(i);
-                assert ground.at(f.x(), f.y(), f.z()) - f.y() <= FLOOR_EPS : "leg " + i + " below floor at " + f;
+                WalkGait.Hit under = ground.cast(f.add(new V3(0, 3, 0)), f);
+                assert under == null || under.at().y() - f.y() <= FLOOR_EPS : "leg " + i + " below floor at " + f;
                 double[] q = g.angles(i);
                 for (int j = 0; j < q.length; j++) {
                     assert Double.isFinite(q[j]) : "non-finite joint";

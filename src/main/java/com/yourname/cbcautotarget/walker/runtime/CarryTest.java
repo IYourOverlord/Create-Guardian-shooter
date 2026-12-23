@@ -33,6 +33,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaterniond;
@@ -42,6 +43,8 @@ import org.slf4j.Logger;
 public final class CarryTest {
     private static final Logger LOG = LogUtils.getLogger();
     private static final String KEY = "WalkerPin";
+    private static final String FRAME = "WalkerFrame";
+    private static final double LEVEL = 0.99;
     private static final double PREPARE_MIN = 3;
     private static final double PREPARE_TURN = 1;
     private static final double PREPARE_SPEED = 0.5;
@@ -110,7 +113,9 @@ public final class CarryTest {
     private CarryPose.Pose from, stand;
     private Vector3d arm;
     private WalkGait gait;
-    private double course;
+    private Quaterniond base;
+    private V3[] home;
+    private CompoundTag frame;
     private volatile WalkCommand command = WalkCommand.ZERO;
     private String said = "", source = "", heard;
     private ServerLevel level;
@@ -134,7 +139,7 @@ public final class CarryTest {
             case IDLE -> "";
             case PREPARE -> "подготовка";
             case WALK -> !gait.stop().isEmpty() ? "ходьба: " + gait.stop() : command.equals(WalkCommand.ZERO) ? "ходьба: нет команды" : "ходьба";
-            case STAND -> "стоянка";
+            case STAND -> reason.isEmpty() ? "стоянка" : "стоянка: " + reason;
             case REFUSED -> "отказ: " + reason;
         };
     }
@@ -166,11 +171,14 @@ public final class CarryTest {
         level = hull.getLevel();
         if (mode == Mode.REFUSED) return;
         if (mode == Mode.STAND) {
-            if (command.equals(WalkCommand.ZERO) || walker.limbs() == null) {
+            if (!command.equals(WalkCommand.ZERO) && walker.limbs() != null) {
+                if (tilted()) resume(hull, pos, facing, walker.limbs());
+                else release(level);
+            }
+            if (mode == Mode.STAND) {
                 if (parts.stream().anyMatch(p -> p.handle == null || !p.handle.isValid())) pin();
                 return;
             }
-            release(level);
         }
         if (mode == Mode.IDLE) {
             List<WalkerController.Limb> found = walker.limbs();
@@ -247,10 +255,11 @@ public final class CarryTest {
         }
         double height = CarryPose.median(heights);
 
-        course = Math.atan2(f.z, f.x);
+        double course = Math.atan2(f.z, f.x);
         V3 origin = new V3(soulNow.x, height, soulNow.z);
         LegKinematics[] kin = new LegKinematics[ground.length];
-        V3[] home = new V3[ground.length], feet = new V3[ground.length];
+        home = new V3[ground.length];
+        V3[] feet = new V3[ground.length];
         double[][] angles = new double[ground.length][];
         int[] group = new int[ground.length];
         double longest = PREPARE_MIN;
@@ -266,34 +275,22 @@ public final class CarryTest {
                 refuse("стопа не достаёт до земли");
                 return;
             }
-            LegSlot slot = w.spec().slot();
-            group[i] = (slot.index() + (slot.side() == Side.RIGHT ? 1 : 0)) & 1;
+            group[i] = group(w);
             home[i] = new V3(tip.x(), y, tip.z());
             feet[i] = origin.add(WalkGait.turn(home[i], course));
             angles[i] = s.angles();
             int n = limb.from.length;
             for (int j = 0; j < n; j++) {
-                JointSpec spec = w.spec().joints().get(j);
-                V3 point = plot(facing, spec.point());
-                limb.axes[j] = plot(facing, spec.axis());
-                limb.points[j] = point.add(new V3(arm.x, arm.y, arm.z));
                 limb.from[j] = w.drivers()[j].angle();
                 limb.to[j] = s.angles()[j];
             }
             double[] end = limb.angles(1);
             limb.q = end;
             for (int j = 0; j < n; j++) longest = Math.max(longest, Math.abs(end[j] - limb.from[j]) / PREPARE_TURN);
-            for (int j = 0; j < n; j++) {
-                ServerSubLevel body = w.foot() == null ? null : SableCompat.getSubLevelForBlock(level, j + 1 < n ? w.motors()[j + 1] : w.foot());
-                Part part = body == null || body == hull ? null : parts.stream().filter(p -> p.id.equals(body.getUniqueId()) && p.leg < 0).findFirst().orElse(null);
-                if (part == null) {
-                    refuse("не определены тела ноги " + (i + 1));
-                    return;
-                }
-                part.leg = i;
-                part.joint = j;
+            if (!attach(hull, facing, limb)) {
+                refuse("не определены тела ноги " + (i + 1));
+                return;
             }
-            limbs.add(limb);
         }
 
         Vector3d soulThen = new Vector3d(soulNow.x, height, soulNow.z);
@@ -305,6 +302,7 @@ public final class CarryTest {
                 return;
             }
 
+        base = new Quaterniond().rotationY(course).mul(upright);
         gait = new WalkGait(kin, home, group, origin, course, feet, angles,
                 CBCAutoTargetConfig.WALKER_SPEED.get(), CBCAutoTargetConfig.WALKER_MAX_STEP.get());
         for (Part p : parts) OWNERS.put(p.id, this);
@@ -314,6 +312,114 @@ public final class CarryTest {
         drift = 0;
         logAge = 0;
         LOG.info("[carry] {} подготовка {} с: тел {}, в ногах {}", pos, prepare, parts.size(), parts.stream().filter(p -> p.leg >= 0).count());
+    }
+
+    private static int group(WalkerController.Limb w) {
+        LegSlot slot = w.spec().slot();
+        return (slot.index() + (slot.side() == Side.RIGHT ? 1 : 0)) & 1;
+    }
+
+    private boolean attach(ServerSubLevel hull, Direction facing, Limb limb) {
+        WalkerController.Limb w = limb.walker;
+        int i = limbs.size(), n = limb.from.length;
+        for (int j = 0; j < n; j++) {
+            JointSpec spec = w.spec().joints().get(j);
+            limb.axes[j] = plot(facing, spec.axis());
+            limb.points[j] = plot(facing, spec.point()).add(new V3(arm.x, arm.y, arm.z));
+            ServerSubLevel body = w.foot() == null ? null : SableCompat.getSubLevelForBlock(level, j + 1 < n ? w.motors()[j + 1] : w.foot());
+            Part part = body == null || body == hull ? null : parts.stream().filter(p -> p.id.equals(body.getUniqueId()) && p.leg < 0).findFirst().orElse(null);
+            if (part == null) return false;
+            part.leg = i;
+            part.joint = j;
+        }
+        limbs.add(limb);
+        return true;
+    }
+
+    private boolean tilted() {
+        return frame != null && WalkGait.rotate(quaternion(read(frame, 4)), new V3(0, 1, 0)).y() < LEVEL;
+    }
+
+    private void resume(ServerSubLevel hull, BlockPos pos, Direction facing, List<WalkerController.Limb> found) {
+        ListTag legs = frame.getList("Legs", Tag.TAG_COMPOUND);
+        Part core = parts.stream().filter(p -> p.id.equals(hull.getUniqueId())).findFirst().orElse(null);
+        reason = "строение изменилось, продолжить нельзя";
+        if (core == null || legs.size() != found.size() || parts.stream().anyMatch(p -> body(p.id) == null || ledByOther(p.id, this))) return;
+        Vec3 soul = pos.getCenter();
+        arm = new Vector3d(soul.x, soul.y, soul.z).sub(core.anchor);
+        for (Part p : parts) {
+            p.points.clear();
+            sample(p);
+            p.rel = CarryPose.relative(core.world, p.world);
+            p.leg = -1;
+        }
+        limbs.clear();
+        int n = found.size();
+        LegKinematics[] kin = new LegKinematics[n];
+        V3[] feet = new V3[n], normals = new V3[n];
+        double[][] angles = new double[n][];
+        int[] group = new int[n];
+        home = new V3[n];
+        for (int i = 0; i < n; i++) {
+            WalkerController.Limb w = found.get(i);
+            Limb limb = new Limb(w);
+            double[] v = read(legs.getCompound(i), 9 + limb.from.length);
+            feet[i] = new V3(v[0], v[1], v[2]);
+            normals[i] = new V3(v[3], v[4], v[5]);
+            home[i] = new V3(v[6], v[7], v[8]);
+            angles[i] = java.util.Arrays.copyOfRange(v, 9, v.length);
+            System.arraycopy(angles[i], 0, limb.from, 0, limb.from.length);
+            System.arraycopy(angles[i], 0, limb.to, 0, limb.to.length);
+            limb.q = angles[i];
+            kin[i] = new LegKinematics(w.spec());
+            group[i] = group(w);
+            if (!attach(hull, facing, limb)) return;
+        }
+        Quaterniond rot = quaternion(read(frame, 4));
+        base = rot.conjugate(new Quaterniond()).mul(core.world.rot());
+        Vector3d origin = core.world.rot().transform(new Vector3d(arm)).add(core.world.pos());
+        gait = new WalkGait(kin, home, group, new V3(origin.x, origin.y, origin.z), rot, feet, normals, angles,
+                CBCAutoTargetConfig.WALKER_SPEED.get(), CBCAutoTargetConfig.WALKER_MAX_STEP.get());
+        unpin();
+        for (Part p : parts) OWNERS.put(p.id, this);
+        disableContacts();
+        reason = "";
+        mode = Mode.WALK;
+        said = "";
+        heard = null;
+        LOG.info("[carry] {} продолжение с опоры", pos);
+    }
+
+    private CompoundTag frame() {
+        Quaterniond rot = gait.rot();
+        CompoundTag tag = write(rot.x, rot.y, rot.z, rot.w);
+        ListTag legs = new ListTag();
+        for (int i = 0; i < limbs.size(); i++) {
+            V3 foot = gait.foot(i), normal = gait.normal(i);
+            double[] q = limbs.get(i).q, v = new double[9 + q.length];
+            double[] head = {foot.x(), foot.y(), foot.z(), normal.x(), normal.y(), normal.z(), home[i].x(), home[i].y(), home[i].z()};
+            System.arraycopy(head, 0, v, 0, 9);
+            System.arraycopy(q, 0, v, 9, q.length);
+            legs.add(write(v));
+        }
+        tag.put("Legs", legs);
+        return tag;
+    }
+
+    private static CompoundTag write(double... values) {
+        CompoundTag tag = new CompoundTag();
+        for (int i = 0; i < values.length; i++) tag.putDouble("V" + i, values[i]);
+        return tag;
+    }
+
+    private static double[] read(CompoundTag tag, int n) {
+        double[] values = new double[n];
+        for (int i = 0; i < n; i++) values[i] = tag.getDouble("V" + i);
+        return values;
+    }
+
+    private static Quaterniond quaternion(double[] v) {
+        return new Quaterniond(v[0], v[1], v[2], v[3]);
     }
 
     private double progress(double time) {
@@ -326,8 +432,8 @@ public final class CarryTest {
         return pose(p, new CarryPose.Pose(new Vector3d(from.pos()).lerp(stand.pos(), k), new Quaterniond(from.rot()).slerp(stand.rot(), k)));
     }
 
-    private CarryPose.Pose walking(V3 origin, double heading) {
-        Quaterniond rot = new Quaterniond().rotationY(course - heading).mul(stand.rot());
+    private CarryPose.Pose walking(V3 origin, Quaterniond turned) {
+        Quaterniond rot = new Quaterniond(turned).mul(base);
         return new CarryPose.Pose(new Vector3d(origin.x(), origin.y(), origin.z()).sub(rot.transform(new Vector3d(arm))), rot);
     }
 
@@ -337,32 +443,34 @@ public final class CarryTest {
         return CarryPose.absolute(hull, CarryPose.link(p.rel, l.axes, l.points, l.turned(l.from), l.turned(l.q), p.joint));
     }
 
-    private boolean clear(V3 origin, double heading) {
-        CarryPose.Pose hull = walking(origin, heading);
-        double floor = floor();
+    private boolean clear(V3 origin, Quaterniond rot) {
+        CarryPose.Pose hull = walking(origin, rot);
+        List<WalkGait.Hit> supports = gait.supports();
         return parts.stream().noneMatch(p -> {
-            double over = p.leg < 0 ? Double.NEGATIVE_INFINITY : floor;
-            int next = hits(p, pose(p, hull), over);
-            return next > 0 && next > hits(p, p.world, over);
+            List<WalkGait.Hit> under = p.leg < 0 ? List.of() : supports;
+            int next = hits(p, pose(p, hull), under);
+            return next > 0 && next > hits(p, p.world, under);
         });
     }
 
-    private boolean fitsLeg(int i, double[] angles, V3 origin, double heading) {
+    private boolean fitsLeg(int i, double[] angles, V3 origin, Quaterniond rot, WalkGait.Hit spot) {
         Limb limb = limbs.get(i);
         double[] was = limb.q;
         limb.q = angles;
-        CarryPose.Pose hull = walking(origin, heading);
-        double floor = floor();
-        boolean free = parts.stream().noneMatch(p -> p.leg == i && hits(p, pose(p, hull), floor) > 0);
+        CarryPose.Pose hull = walking(origin, rot);
+        List<WalkGait.Hit> supports = new ArrayList<>(gait.supports());
+        supports.add(spot);
+        boolean free = parts.stream().noneMatch(p -> p.leg == i && hits(p, pose(p, hull), supports) > 0);
         limb.q = was;
         return free;
     }
 
-    private double floor() {
-        double y = -Double.MAX_VALUE;
-        for (int i = 0; i < limbs.size(); i++)
-            if (!gait.swinging(i)) y = Math.max(y, gait.foot(i).y());
-        return y + CBCAutoTargetConfig.WALKER_MAX_STEP.get() + SKIN;
+    private WalkGait.Hit probe(V3 from, V3 to) {
+        BlockHitResult hit = FootProbe.surface(level, new Vec3(from.x(), from.y(), from.z()), new Vec3(to.x(), to.y(), to.z()));
+        if (hit == null) return null;
+        Vec3 at = hit.getLocation();
+        Direction side = hit.getDirection();
+        return new WalkGait.Hit(new V3(at.x, at.y, at.z), new V3(side.getStepX(), side.getStepY(), side.getStepZ()));
     }
 
     private void sample(Part p) {
@@ -381,8 +489,8 @@ public final class CarryTest {
         }
     }
 
-    // ponytail: nine points per block, so a pane thinner than their spacing can slip through, and anything up to max_step above the feet is ignored for legs; upgrade path is an oriented box overlap per block
-    private int hits(Part p, CarryPose.Pose pose, double over) {
+    // ponytail: nine points per block, so a pane thinner than their spacing can slip through, and anything up to max_step above a supporting face is ignored for legs; upgrade path is an oriented box overlap per block
+    private int hits(Part p, CarryPose.Pose pose, List<WalkGait.Hit> supports) {
         int n = 0;
         Vector3d w = new Vector3d();
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
@@ -392,7 +500,8 @@ public final class CarryTest {
             VoxelShape shape = level.getBlockState(at).getCollisionShape(level, at);
             if (shape.isEmpty()) continue;
             var box = shape.bounds().move(at);
-            if (box.maxY > over && box.contains(w.x, w.y, w.z)) n++;
+            if (box.contains(w.x, w.y, w.z) && !WalkGait.support(new V3(box.minX, box.minY, box.minZ), new V3(box.maxX, box.maxY, box.maxZ),
+                    supports, CBCAutoTargetConfig.WALKER_MAX_STEP.get() + SKIN)) n++;
         }
         return n;
     }
@@ -439,20 +548,19 @@ public final class CarryTest {
                 heard = now;
                 LOG.info("[carry] команда {}", now);
             }
-            double maxStep = CBCAutoTargetConfig.WALKER_MAX_STEP.get() + 0.5;
-            gait.step(command, dt, (x, y, z) -> FootProbe.placement(level, new Vec3(x, y, z), maxStep, maxStep), new WalkGait.Room() {
+            gait.step(command, dt, this::probe, new WalkGait.Room() {
                 @Override
-                public boolean free(V3 origin, double heading) {
-                    return clear(origin, heading);
+                public boolean free(V3 origin, Quaterniond rot) {
+                    return clear(origin, rot);
                 }
 
                 @Override
-                public boolean leg(int i, double[] angles, V3 origin, double heading) {
-                    return fitsLeg(i, angles, origin, heading);
+                public boolean leg(int i, double[] angles, V3 origin, Quaterniond rot, WalkGait.Hit spot) {
+                    return fitsLeg(i, angles, origin, rot, spot);
                 }
             });
             for (int i = 0; i < limbs.size(); i++) limbs.get(i).q = gait.angles(i);
-            CarryPose.Pose hull = walking(gait.origin(), gait.heading());
+            CarryPose.Pose hull = walking(gait.origin(), gait.rot());
             for (Part p : parts) p.next = pose(p, hull);
             if (!gait.stop().equals(said)) {
                 said = gait.stop();
@@ -554,6 +662,7 @@ public final class CarryTest {
         OWNERS.values().removeIf(c -> c == this);
         unpin();
         removeAll(noContacts);
+        if (gait != null) frame = frame();
         limbs.clear();
         if (mode == Mode.WALK) mode = Mode.STAND;
         gait = null;
@@ -593,6 +702,8 @@ public final class CarryTest {
         }
         mode = Mode.IDLE;
         stop();
+        frame = null;
+        reason = "";
         return true;
     }
 
@@ -608,12 +719,16 @@ public final class CarryTest {
             list.add(c);
         }
         tag.put(KEY, list);
+        CompoundTag now = gait != null ? frame() : frame;
+        if (now != null) tag.put(FRAME, now);
     }
 
     public void load(CompoundTag tag) {
         if (!tag.contains(KEY, Tag.TAG_LIST)) return;
         mode = Mode.IDLE;
         stop();
+        frame = tag.contains(FRAME, Tag.TAG_COMPOUND) ? tag.getCompound(FRAME) : null;
+        reason = "";
         for (Tag entry : tag.getList(KEY, Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) entry;
             double[] v = new double[10];
