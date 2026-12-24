@@ -39,6 +39,7 @@ public final class WalkGait {
     private static final double EDGE = 0.05;
     private static final double PROBE = 2.5;
     private static final double JOINT_RATE = 8;
+    private static final double LOOK = 1.15;
     private static final double MAX_SQUARE = 0.6;
     private static final double[] LEADS = {1, 0.5, 0};
     private static final double[][] NEAR = {{0.5, 0}, {-0.5, 0}, {0, 0.5}, {0, -0.5}, {0.5, 0.5}, {0.5, -0.5}, {-0.5, 0.5}, {-0.5, -0.5}};
@@ -48,6 +49,7 @@ public final class WalkGait {
     private final int[] group;
     private final double[][] q;
     private final double speed, maxStep, stride, turnRate;
+    private final boolean tall;
     private final Quaterniond rot;
     private V3 origin, ctrl = new V3(0, 0, 0);
     private double heading, phase, stuck, spin;
@@ -82,6 +84,7 @@ public final class WalkGait {
         }
         stride = Math.max(MIN_STRIDE, Math.min(MAX_STRIDE, room));
         turnRate = speed / far;
+        tall = -home[0].y() > far;
     }
 
     public V3 origin() {
@@ -205,7 +208,7 @@ public final class WalkGait {
         V3 up = up();
         double[] heights = new double[kin.length];
         for (int i = 0; i < kin.length; i++) heights[i] = (swinging(i) ? to[i] : foot[i]).sub(origin).dot(up) - home[i].y();
-        V3 lift = up.mul(Math.max(-CLIMB * dt, Math.min(CLIMB * dt, CarryPose.median(heights))) * speed);
+        V3 lift = tall ? standOff(dt) : up.mul(Math.max(-CLIMB * dt, Math.min(CLIMB * dt, CarryPose.median(heights))) * speed);
         urgent = -1;
         V3 step = rotate(rot, v).mul(dt);
         Quaterniond yawed = rot().rotateY(-omega * dt), tilted = tilt(yawed, dt);
@@ -248,6 +251,23 @@ public final class WalkGait {
             return Math.abs(off) > MAX_SQUARE ? 0 : Math.max(-turnRate, Math.min(turnRate, -off / dt));
         }
         return 0;
+    }
+
+    // ponytail: rigs taller than their stance radius must keep standing height from every face or their wall feet fold under them; squat rigs stall that way, so they keep the single up axis. Upgrade path is a hull path that follows the offset surface
+    private V3 standOff(double dt) {
+        V3 push = new V3(0, 0, 0);
+        for (int i = 0; i < kin.length; i++) {
+            V3 face = swinging(i) ? toNormal[i] : normal[i];
+            if (push.dot(face) != 0) continue;
+            double[] gaps = new double[kin.length];
+            int count = 0;
+            for (int k = 0; k < kin.length; k++)
+                if ((swinging(k) ? toNormal[k] : normal[k]).dot(face) > SAME_FACE)
+                    gaps[count++] = -home[k].y() - origin.sub(swinging(k) ? to[k] : foot[k]).dot(face);
+            push = push.add(face.mul(CarryPose.median(Arrays.copyOf(gaps, count))));
+        }
+        double most = CLIMB * speed * dt, len = push.len();
+        return len > most ? push.mul(most / len) : push;
     }
 
     private Quaterniond tilt(Quaterniondc frame, double dt) {
@@ -303,8 +323,9 @@ public final class WalkGait {
         V3 up = rotate(frame, UP);
         V3 middle = body.add(up.mul(offset.y() + lift));
         V3 over = body.add(rotate(frame, offset.add(new V3(0, lift, 0))));
-        Hit wall = ground.cast(middle, over);
-        if (wall != null) return unfold(wall, up.mul(Math.max(EDGE, over.sub(wall.at()).len()) - lift), lift, ground);
+        double far = tall ? Math.max(1, LOOK * -offset.y() / Math.hypot(offset.x(), offset.z())) : 1;
+        Hit wall = ground.cast(middle, middle.add(over.sub(middle).mul(far)));
+        if (wall != null) return unfold(wall, up.mul(Math.max(EDGE, middle.add(over.sub(middle).mul(far)).sub(wall.at()).len()) - lift), lift, ground);
         V3 under = over.sub(up.mul(2 * lift));
         Hit floor = ground.cast(over, under);
         if (floor != null) return floor;

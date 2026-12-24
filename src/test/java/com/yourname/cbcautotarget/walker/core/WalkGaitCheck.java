@@ -131,7 +131,36 @@ public class WalkGaitCheck {
         assert Math.abs(g.origin().z() - mark2.z()) > 4 && Math.abs(g.origin().x() - mark2.x()) < 0.2 : "strafe on the wall " + mark2 + g.origin() + g.stop();
         drive(g, new WalkCommand(0, 0, 1), tall, p -> p.y() < 0 || p.x() > 10, 40);
         assert g.up().x() < -0.99 && g.stop().isEmpty() : "turn on the wall " + g.up() + g.stop();
+        tallRigClimbs();
         System.out.println("WalkGaitCheck ok");
+    }
+
+    private static void tallRigClimbs() {
+        List<LegSpec> rk2 = List.of(
+            new LegSpec(new LegSlot(Side.LEFT, 1), new V3(1.0000, -3.0000, -1.0000), List.of(new JointSpec(1, new V3(0.0000, -1.0000, 0.0000), new V3(1.0000, -3.0000, -1.0000), -0.8835, -2.4, 2.4, 0), new JointSpec(2, new V3(0.7730, -0.0000, 0.6344), new V3(0.9985, -4.0002, -0.9982), 1.8356, -2.4, 2.4, 0), new JointSpec(3, new V3(0.7730, -0.0000, 0.6344), new V3(2.8366, -3.2220, -3.2377), -1.8676, -2.4, 2.4, 0)), new V3(2.7821, -5.7207, -3.1713), List.of(1.0, 3.0, 2.5), new V3(0.0218, 0.9994, -0.0265)),
+            new LegSpec(new LegSlot(Side.LEFT, 2), new V3(-1.0000, -3.0000, -1.0000), List.of(new JointSpec(1, new V3(0.0000, -1.0000, -0.0000), new V3(-1.0000, -3.0000, -1.0000), 0.7747, -2.4, 2.4, 0), new JointSpec(2, new V3(-0.6995, 0.0000, 0.7146), new V3(-1.0000, -4.0000, -1.0000), -1.8304, -2.4, 2.4, 0), new JointSpec(3, new V3(-0.6997, 0.0003, 0.7144), new V3(-3.0713, -3.2292, -3.0287), 1.7485, -2.4, 2.4, 0)), new V3(-3.2179, -5.7207, -3.1713), List.of(1.0, 3.0, 2.5), new V3(0.0586, 0.9966, 0.0571)),
+            new LegSpec(new LegSlot(Side.RIGHT, 1), new V3(1.0000, -3.0000, 1.0000), List.of(new JointSpec(1, new V3(0.0000, -1.0000, 0.0000), new V3(1.0000, -3.0000, 1.0000), 0.9176, -2.4, 2.4, 0), new JointSpec(2, new V3(-0.7941, -0.0001, 0.6078), new V3(1.0008, -3.9996, 1.0008), 1.8315, -2.4, 2.4, 0), new JointSpec(3, new V3(-0.7941, -0.0001, 0.6077), new V3(2.7616, -3.2213, 3.3017), -1.8196, -2.4, 2.4, 0)), new V3(2.7821, -5.7207, 3.3287), List.of(1.0, 3.0, 2.5), new V3(-0.0083, 0.9999, -0.0108)),
+            new LegSpec(new LegSlot(Side.RIGHT, 2), new V3(-1.0000, -3.0000, 1.0000), List.of(new JointSpec(1, new V3(0.0000, -1.0000, -0.0000), new V3(-1.0000, -3.0000, 1.0000), -0.8098, -2.4, 2.4, 0), new JointSpec(2, new V3(0.7241, -0.0000, 0.6897), new V3(-0.9981, -4.0003, 0.9980), -1.8295, -2.4, 2.4, 0), new JointSpec(3, new V3(0.7241, -0.0000, 0.6897), new V3(-2.9996, -3.2406, 3.0995), 1.6999, -2.4, 2.4, 0)), new V3(-3.2179, -5.7207, 3.3287), List.of(1.0, 3.0, 2.5), new V3(0.0873, 0.9920, -0.0916)));
+        LegKinematics[] kin = new LegKinematics[4];
+        V3[] home = new V3[4], feet = new V3[4];
+        double[][] q = new double[4][];
+        V3 o = new V3(0, -rk2.get(0).tip().y(), 0);
+        for (int i = 0; i < 4; i++) {
+            kin[i] = new LegKinematics(rk2.get(i));
+            home[i] = rk2.get(i).tip();
+            feet[i] = o.add(home[i]);
+            q[i] = rk2.get(i).joints().stream().mapToDouble(JointSpec::zeroAngle).toArray();
+        }
+        WalkGait g = new WalkGait(kin, home, GROUPS, o, 0, feet, q, 1, 2);
+        WalkGait.Ground ground = march(p -> p.y() < 0 || p.x() > 10);
+        for (int n = 0; n < 20 / DT; n++) g.step(new WalkCommand(1, 0, 0), DT, ground, (at, rot) -> true);
+        assert g.up().x() < -0.99 && g.origin().y() > 10 && g.stop().isEmpty() : "tall rig stuck in the corner " + g.up() + g.origin() + g.stop();
+        double lowest = g.origin().y();
+        for (int n = 0; n < 40 / DT; n++) {
+            g.step(new WalkCommand(-1, 0, 0), DT, ground, (at, rot) -> true);
+            lowest = Math.min(lowest, g.origin().y());
+        }
+        assert g.up().y() > 0.99 && lowest > 4.5 && g.stop().isEmpty() : "tall rig sank on the way down " + lowest + g.up() + g.stop();
     }
 
     private static WalkGait fresh(double maxStep) {
