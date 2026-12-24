@@ -59,9 +59,12 @@ public class CarryPoseCheck {
         V3 otherFace = posed.tip().add(new V3(0.5, 0.5, 0));
         var scan = new Rig(List.of(new LegSpec(new LegSlot(Side.LEFT, 1), hip, seen, otherFace, List.of(1.0, 2.0, 2.0), new V3(0, 1, 0))), new V3(1, 1, 1));
         assert saved.fits(scan, 0.1) : "a twisted leg must keep the saved stance";
+        seen.set(2, new JointSpec(3, posed.axes()[2], posed.points()[2].add(new V3(0, 0, 0.36)), q1[2], -Math.PI, Math.PI, 0));
+        var sagged = new Rig(List.of(new LegSpec(new LegSlot(Side.LEFT, 1), hip, seen, otherFace, List.of(1.0, 2.0, 2.0), new V3(0, 1, 0))), new V3(1, 1, 1));
+        assert saved.fits(sagged, Rig.SAVED_TOL) : "a joint sagging under load must keep the saved stance";
         seen.set(2, new JointSpec(3, posed.axes()[2], posed.points()[2].add(new V3(0, 0, 1)), q1[2], -Math.PI, Math.PI, 0));
         var rebuilt = new Rig(List.of(new LegSpec(new LegSlot(Side.LEFT, 1), hip, seen, otherFace, List.of(1.0, 2.0, 2.0), new V3(0, 1, 0))), new V3(1, 1, 1));
-        assert !saved.fits(rebuilt, 0.1) : "a rebuilt leg must not";
+        assert !saved.fits(rebuilt, Rig.SAVED_TOL) : "a rebuilt leg must not";
         System.out.println("CarryPoseCheck ok");
     }
 }

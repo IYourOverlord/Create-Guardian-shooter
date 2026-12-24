@@ -41,6 +41,9 @@ public final class WalkGait {
     private static final double JOINT_RATE = 8;
     private static final double LOOK = 1.15;
     private static final double MAX_SQUARE = 0.6;
+    private static final double TILT = 1.4;
+    private static final double SQUEEZE = 0.1;
+    private static final double MAX_SQUEEZE = 0.15;
     private static final double[] LEADS = {1, 0.5, 0};
     private static final double[][] NEAR = {{0.5, 0}, {-0.5, 0}, {0, 0.5}, {0, -0.5}, {0.5, 0.5}, {0.5, -0.5}, {-0.5, 0.5}, {-0.5, -0.5}};
 
@@ -253,19 +256,40 @@ public final class WalkGait {
         return 0;
     }
 
-    // ponytail: rigs taller than their stance radius must keep standing height from every face or their wall feet fold under them; squat rigs stall that way, so they keep the single up axis. Upgrade path is a hull path that follows the offset surface
+    // ponytail: tall rigs keep standing height from each face and cut convex edges along the chamfer a+b=height, drawing closer while blocked; TILT, SQUEEZE and MAX_SQUEEZE are tuned on rk2 in simulation, upgrade path is planning the hull path from leg reach
     private V3 standOff(double dt) {
-        V3 push = new V3(0, 0, 0);
+        V3[] face = new V3[kin.length], at = new V3[kin.length];
+        double[] height = new double[kin.length], want = new double[kin.length];
+        int faces = 0;
         for (int i = 0; i < kin.length; i++) {
-            V3 face = swinging(i) ? toNormal[i] : normal[i];
-            if (push.dot(face) != 0) continue;
-            double[] gaps = new double[kin.length];
+            V3 n = swinging(i) ? toNormal[i] : normal[i];
+            boolean seen = false;
+            for (int f = 0; f < faces; f++) seen |= face[f].dot(n) != 0;
+            if (seen) continue;
+            double[] heights = new double[kin.length], wants = new double[kin.length];
             int count = 0;
             for (int k = 0; k < kin.length; k++)
-                if ((swinging(k) ? toNormal[k] : normal[k]).dot(face) > SAME_FACE)
-                    gaps[count++] = -home[k].y() - origin.sub(swinging(k) ? to[k] : foot[k]).dot(face);
-            push = push.add(face.mul(CarryPose.median(Arrays.copyOf(gaps, count))));
+                if ((swinging(k) ? toNormal[k] : normal[k]).dot(n) > SAME_FACE) {
+                    heights[count] = origin.sub(swinging(k) ? to[k] : foot[k]).dot(n);
+                    wants[count++] = -home[k].y();
+                }
+            face[faces] = n;
+            at[faces] = swinging(i) ? to[i] : foot[i];
+            height[faces] = CarryPose.median(Arrays.copyOf(heights, count));
+            want[faces++] = CarryPose.median(Arrays.copyOf(wants, count));
         }
+        V3 push = new V3(0, 0, 0);
+        boolean[] done = new boolean[faces];
+        for (int i = 0; i < faces; i++)
+            for (int k = i + 1; k < faces; k++) {
+                if (done[i] || done[k] || at[k].sub(at[i]).dot(face[i]) > -EDGE || at[i].sub(at[k]).dot(face[k]) > -EDGE) continue;
+                double a = Math.max(0, height[i]), b = Math.max(0, height[k]), r = a + b;
+                if (r < EDGE) continue;
+                push = push.add(face[i].mul(a).add(face[k].mul(b)).mul(((want[i] + want[k]) / 2 * (1 - Math.min(MAX_SQUEEZE, stuck * SQUEEZE)) - r) / r));
+                done[i] = done[k] = true;
+            }
+        for (int i = 0; i < faces; i++)
+            if (!done[i]) push = push.add(face[i].mul(want[i] - height[i]));
         double most = CLIMB * speed * dt, len = push.len();
         return len > most ? push.mul(most / len) : push;
     }
@@ -279,7 +303,7 @@ public final class WalkGait {
         double sin = axis.len();
         if (sin < 1e-6) return null;
         axis = axis.mul(1 / sin);
-        double angle = Math.min(Math.atan2(sin, up.dot(want)), turnRate * dt);
+        double angle = Math.min(Math.atan2(sin, up.dot(want)), turnRate * (tall ? TILT : 1) * dt);
         return new Quaterniond().rotationAxis(angle, axis.x(), axis.y(), axis.z()).mul(frame).normalize();
     }
 

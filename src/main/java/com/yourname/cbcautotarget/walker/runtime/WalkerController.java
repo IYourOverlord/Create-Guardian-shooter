@@ -308,9 +308,8 @@ public final class WalkerController {
         fsm.note(stable >= STABLE_SCANS ? "сканирование" : "сканирование: " + (problem.isEmpty() ? "ожидание стабильности " + stable + "/" + STABLE_SCANS : problem));
         if (stable < STABLE_SCANS) return;
         RigBuilder.Output o = r.get().output();
-        if (pose != null && pose.fits(o.rig(), POS_TOL) && !StandPose.tilted(pose) && !StandPose.cramped(pose)) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
+        if (pose != null && pose.fits(o.rig(), Rig.SAVED_TOL) && !StandPose.tilted(pose) && !StandPose.cramped(pose)) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
         else {
-            pose = null;
             StandPose.Aligned aligned = StandPose.align(o.rig());
             aligned.notes().forEach(n -> LOG.info("[walker] {}", n));
             o = new RigBuilder.Output(aligned.rig(), o.report(), o.renames(), o.binds());
@@ -424,8 +423,10 @@ public final class WalkerController {
                 if (engine instanceof FreeGait gait) gait.start(i, legs[i].kin.fk(q).tip());
             }
             fault = null;
-            captured |= pose != o.rig();
-            pose = o.rig();
+            if (!StandPose.tilted(o.rig())) {
+                captured |= pose != o.rig();
+                pose = o.rig();
+            }
             LOG.info("[walker] {}", engine.info());
             if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[walker] rig {}", new GsonBuilder().serializeSpecialFloatingPointValues().create().toJson(rig));
             boolean stick = preset.stickFoot() && CBCAutoTargetConfig.WALKER_STICK.get();

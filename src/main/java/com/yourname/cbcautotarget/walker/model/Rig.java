@@ -9,6 +9,7 @@ public record Rig(List<LegSpec> legs, V3 bodySize) {
     }
 
     private static final double SOLE_FACES = 1;
+    public static final double SAVED_TOL = 0.5;
 
     public boolean fits(Rig scan, double posTol) {
         if (legs.size() != scan.legs.size()) return false;
