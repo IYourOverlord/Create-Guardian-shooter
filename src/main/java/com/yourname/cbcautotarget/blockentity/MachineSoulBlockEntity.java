@@ -184,6 +184,9 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     private final Set<CommandRole> wanted = EnumSet.noneOf(CommandRole.class);
 
+    @Nullable private BlockPos destination;
+    @Nullable private BlockPos chase;
+
     private String commandSource = "";
 
     private boolean creativeLocked = false;
@@ -382,6 +385,29 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         }
     }
 
+    @Nullable
+    public BlockPos getDestination() { return destination; }
+
+    public void setDestination(String text) {
+        String t = text.trim();
+        BlockPos next = null;
+        if (!t.isEmpty()) {
+            if (!t.matches("(-?\\d{1,8}[\\s,]+){2}-?\\d{1,8}")) return;
+            String[] v = t.split("[\\s,]+");
+            next = new BlockPos(Integer.parseInt(v[0]), Integer.parseInt(v[1]), Integer.parseInt(v[2]));
+            if (!Level.isInSpawnableBounds(next)) return;
+        }
+        destination = next;
+        setChanged();
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
+    }
+
+    private void readDestination(CompoundTag tag) {
+        destination = tag.contains("Destination") ? BlockPos.of(tag.getLong("Destination")) : null;
+    }
+
     public String walkerStatusText() {
         if (!carry.status().isEmpty()) return carry.status();
         var st = walker.status();
@@ -492,6 +518,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             be.setChanged();
         }
         if (be.carry.takeChanged()) be.setChanged();
+        be.carry.destination(be.destination != null ? be.destination : be.chase);
+        be.carry.plan(sl);
         be.carry.draw(sl);
 
         if (SableCompat.isAvailable()) {
@@ -850,6 +878,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
         double hDist = Math.sqrt(toTarget.x * toTarget.x + toTarget.z * toTarget.z);
         boolean advancing = false;
+        chase = !followMode && hDist > Math.max(5, Math.max(keepDistance, standStillDistance) + 1.5)
+                ? BlockPos.containing(worldCenter.add(toTarget)) : null;
 
         boolean los = steer.direct();
         double stopBound = Math.max(standStillDistance > 0 ? standStillDistance + 1.5 : 0.0,
@@ -1003,7 +1033,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     private static boolean solidAt(ServerLevel lv, BlockPos.MutableBlockPos p) {
         net.minecraft.world.level.chunk.LevelChunk ch = lv.getChunkSource().getChunkNow(p.getX() >> 4, p.getZ() >> 4);
-        return ch != null && !ch.getBlockState(p).getCollisionShape(lv, p).isEmpty();
+        return ch == null || !ch.getBlockState(p).getCollisionShape(lv, p).isEmpty();
     }
 
     private static double clearRun(Ground gr, Vec3 c, double yawDeg, double max, SableCompat.Extent e) {
@@ -1091,6 +1121,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     private void deactivateAll() {
+        chase = null;
         for (CommandRole role : CommandRole.values()) deactivateSignal(role);
     }
 
@@ -1316,6 +1347,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         tag.putBoolean("WalkerNative", walkerNative);
         tag.putString("WalkerPose", walker.savePose());
         carry.save(tag);
+        if (destination != null) tag.putLong("Destination", destination.asLong());
         tag.putBoolean("CreativeLocked", creativeLocked);
         tag.putBoolean("DestroySynaxis", destroySynaxis);
         tag.putBoolean("DestroyStructure", destroyStructure);
@@ -1338,6 +1370,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         super.loadAdditional(tag, registries);
         if (tag.contains("WalkerPose")) walker.loadPose(tag.getString("WalkerPose"));
         carry.load(tag);
+        readDestination(tag);
         boolean hasSlots = tag.contains("CommandSlots", Tag.TAG_LIST);
         if (hasSlots) {
             loadSlotsFromTag(tag, registries);
@@ -1428,6 +1461,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = super.getUpdateTag(registries);
         saveSlotsToTag(tag, registries);
+        if (destination != null) tag.putLong("Destination", destination.asLong());
         tag.putInt("DetectionRadius", detectionRadius);
         tag.putInt("KeepDistance", keepDistance);
         tag.putInt("StandStillDistance", standStillDistance);
@@ -1461,6 +1495,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
+        readDestination(tag);
         boolean hasSlots = tag.contains("CommandSlots", Tag.TAG_LIST);
         if (tag.contains("CommandSlots", Tag.TAG_LIST)) {
             loadSlotsFromTag(tag, registries);

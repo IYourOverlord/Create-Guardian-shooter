@@ -5,6 +5,7 @@ import com.yourname.cbcautotarget.CBCAutoTargetConfig;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.CarryPose;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
+import com.yourname.cbcautotarget.walker.core.SurfaceRoute;
 import com.yourname.cbcautotarget.walker.core.V3;
 import com.yourname.cbcautotarget.walker.core.WalkGait;
 import com.yourname.cbcautotarget.walker.model.JointSpec;
@@ -54,6 +55,7 @@ public final class CarryTest {
     private static final double SKIN = 0.05;
     private static final double PUSH_STEP = 0.25;
     private static final double PUSH_MAX = 2;
+    private static final int ROUTE_BUDGET = 100;
     private static final List<CarryTest> PENDING = new ArrayList<>();
     private static final Map<UUID, CarryTest> OWNERS = new HashMap<>();
     private static boolean hooked;
@@ -116,6 +118,8 @@ public final class CarryTest {
     private Quaterniond base;
     private V3[] home;
     private CompoundTag frame;
+    private SurfaceRoute route;
+    private BlockPos destination;
     private volatile WalkCommand command = WalkCommand.ZERO;
     private String said = "", source = "", heard;
     private ServerLevel level;
@@ -138,7 +142,7 @@ public final class CarryTest {
         return switch (mode) {
             case IDLE -> "";
             case PREPARE -> "подготовка";
-            case WALK -> !gait.stop().isEmpty() ? "ходьба: " + gait.stop() : command.equals(WalkCommand.ZERO) ? "ходьба: нет команды" : "ходьба";
+            case WALK -> route != null && !manual() ? route.status() + (gait.stop().isEmpty() ? "" : ", " + gait.stop()) : !gait.stop().isEmpty() ? "ходьба: " + gait.stop() : command.equals(WalkCommand.ZERO) ? "ходьба: нет команды" : "ходьба";
             case STAND -> reason.isEmpty() ? "стоянка" : "стоянка: " + reason;
             case REFUSED -> "отказ: " + reason;
         };
@@ -149,12 +153,53 @@ public final class CarryTest {
         source = from;
     }
 
+    private boolean manual() {
+        return source.equals("кресло") && !command.equals(WalkCommand.ZERO);
+    }
+
+    public void destination(BlockPos to) {
+        destination = to;
+    }
+
+    public void plan(ServerLevel in) {
+        if (destination == null || mode != Mode.WALK) {
+            route = null;
+            return;
+        }
+        if (route == null) route = route(in);
+        if (route == null) return;
+        String before = route.reason();
+        route.goal(destination.getX(), destination.getY(), destination.getZ());
+        route.plan(gait.origin(), gait.up(), ROUTE_BUDGET);
+        if (!route.reason().equals(before) && !route.reason().isEmpty()) LOG.info("[carry] {}", route.status());
+    }
+
+    private SurfaceRoute route(ServerLevel in) {
+        Part core = parts.stream().filter(p -> p.leg < 0).findFirst().orElse(null);
+        ServerSubLevel body = core == null ? null : body(core.id);
+        if (body == null) return null;
+        var box = body.getPlot().getBoundingBox();
+        double stand = 0, reach = 0;
+        for (V3 h : home) {
+            stand -= h.y() / home.length;
+            reach += (Math.abs(h.x()) + Math.abs(h.z())) / (2 * home.length);
+        }
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        return new SurfaceRoute((x, y, z) -> {
+            var chunk = in.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            if (chunk == null) return SurfaceRoute.UNKNOWN;
+            return chunk.getBlockState(at.set(x, y, z)).getCollisionShape(in, at).isEmpty() ? SurfaceRoute.FREE : SurfaceRoute.SOLID;
+        }, stand, Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()) / 2, (int) Math.max(1, Math.round(reach)),
+                (int) Math.round(CBCAutoTargetConfig.WALKER_MAX_STEP.get()));
+    }
+
     public void draw(ServerLevel in) {
         if (mode != Mode.WALK || !CBCAutoTargetConfig.WALKER_DEBUG.get() || in.getGameTime() % 4 != 0) return;
         for (int i = 0; i < limbs.size(); i++) {
             particle(in, ParticleTypes.HAPPY_VILLAGER, gait.foot(i));
             if (gait.target(i) != null) particle(in, ParticleTypes.FLAME, gait.target(i));
         }
+        if (route != null) for (SurfaceRoute.Node n : route.path()) particle(in, ParticleTypes.END_ROD, n.surface());
         if (!gait.stop().isEmpty()) particle(in, ParticleTypes.ANGRY_VILLAGER, gait.origin().add(new V3(0, 3, 0)));
     }
 
@@ -171,7 +216,7 @@ public final class CarryTest {
         level = hull.getLevel();
         if (mode == Mode.REFUSED) return;
         if (mode == Mode.STAND) {
-            if (!command.equals(WalkCommand.ZERO) && walker.limbs() != null) {
+            if ((!command.equals(WalkCommand.ZERO) || destination != null) && walker.limbs() != null) {
                 if (tilted()) resume(hull, pos, facing, walker.limbs());
                 else release(level);
             }
@@ -543,12 +588,14 @@ public final class CarryTest {
             for (Limb l : limbs) l.q = l.angles(k);
             for (Part p : parts) p.next = target(p, soon);
         } else {
-            String now = String.format(java.util.Locale.ROOT, "vx=%.0f vz=%.0f omega=%.0f (%s)", command.vx(), command.vz(), command.omega(), source);
+            boolean routed = route != null && !manual();
+            WalkCommand cmd = routed ? route.command(gait.origin(), gait.rot(), !gait.stop().isEmpty()) : command;
+            String now = String.format(java.util.Locale.ROOT, "vx=%.0f vz=%.0f omega=%.0f (%s)", cmd.vx(), cmd.vz(), cmd.omega(), routed ? "маршрут" : source);
             if (!now.equals(heard)) {
                 heard = now;
                 LOG.info("[carry] команда {}", now);
             }
-            gait.step(command, dt, this::probe, new WalkGait.Room() {
+            gait.step(cmd, dt, this::probe, new WalkGait.Room() {
                 @Override
                 public boolean free(V3 origin, Quaterniond rot) {
                     return clear(origin, rot);
@@ -664,6 +711,7 @@ public final class CarryTest {
         removeAll(noContacts);
         if (gait != null) frame = frame();
         limbs.clear();
+        route = null;
         if (mode == Mode.WALK) mode = Mode.STAND;
         gait = null;
         if (mode != Mode.STAND) {

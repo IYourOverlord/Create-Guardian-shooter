@@ -18,7 +18,8 @@ import java.util.Map;
 
 public record SaveMachineSoulMovePacket(
         BlockPos pos,
-        Map<CommandRole, ItemStack[]> slots
+        Map<CommandRole, ItemStack[]> slots,
+        String destination
 ) implements CustomPacketPayload {
 
     public static final Type<SaveMachineSoulMovePacket> TYPE =
@@ -28,6 +29,7 @@ public record SaveMachineSoulMovePacket(
             StreamCodec.of(
                     (buf, p) -> {
                         buf.writeBlockPos(p.pos());
+                        buf.writeUtf(p.destination(), 40);
                         for (CommandRole role : MachineSoulMoveMenu.MOVE_ROLES) {
                             ItemStack[] pair = p.slots().get(role);
                             ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, pair != null ? pair[0] : ItemStack.EMPTY);
@@ -36,13 +38,14 @@ public record SaveMachineSoulMovePacket(
                     },
                     buf -> {
                         BlockPos pos = buf.readBlockPos();
+                        String destination = buf.readUtf(40);
                         Map<CommandRole, ItemStack[]> map = new LinkedHashMap<>();
                         for (CommandRole role : MachineSoulMoveMenu.MOVE_ROLES) {
                             ItemStack f0 = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
                             ItemStack f1 = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
                             map.put(role, new ItemStack[]{f0, f1});
                         }
-                        return new SaveMachineSoulMovePacket(pos, map);
+                        return new SaveMachineSoulMovePacket(pos, map, destination);
                     }
             );
 
@@ -58,6 +61,7 @@ public record SaveMachineSoulMovePacket(
                 ItemStack[] pair = pkt.slots().get(role);
                 if (pair != null) soul.assignSlot(role, pair[0], pair[1]);
             }
+            soul.setDestination(pkt.destination());
             soul.onPlayerSaved(sp);
         });
     }

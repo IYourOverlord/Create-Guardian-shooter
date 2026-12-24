@@ -1,0 +1,393 @@
+package com.yourname.cbcautotarget.walker.core;
+
+import com.yourname.cbcautotarget.walker.model.WalkCommand;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
+
+public final class SurfaceRoute {
+    public static final int FREE = 0, SOLID = 1, UNKNOWN = 2;
+
+    public interface Cells {
+        int at(int x, int y, int z);
+    }
+
+    public record Node(int x, int y, int z, int face) {
+        public V3 normal() {
+            int[] n = FACES[face];
+            return new V3(n[0], n[1], n[2]);
+        }
+
+        public V3 surface() {
+            return new V3(x + 0.5, y + 0.5, z + 0.5).sub(normal().mul(0.5));
+        }
+
+        private Node move(int[] d, int k, int to) {
+            return new Node(x + d[0] * k, y + d[1] * k, z + d[2] * k, to);
+        }
+    }
+
+    private record Open(Node node, double f) {}
+
+    private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    private static final int CEILING = 3;
+    private static final int LIMIT = 20000;
+    private static final double CORNER = 4;
+    private static final double KEEP = 0.8;
+    private static final double GREED = 1.5;
+    private static final double PASSED = 1.5;
+    private static final double LOST = 10;
+    private static final double TURN_ONLY = 0.35;
+    private static final double SQUARE = 0.08;
+    private static final double LEVEL = 0.9;
+    private static final int LOOK = 4;
+    private static final int MOVED = 2;
+    private static final int CHECK = 20;
+    private static final int RETRY = 100;
+    private static final int STUCK_TRIES = 3;
+
+    private final Cells cells;
+    private final double stand;
+    private final int half, reach, step, tall;
+    private final Map<Node, Integer> seen = new HashMap<>();
+    private final Map<Node, Boolean> valid = new HashMap<>();
+    private final Map<Node, Double> cost = new HashMap<>();
+    private final Map<Node, Node> parent = new HashMap<>();
+    private final Set<Node> banned = new HashSet<>();
+    private final Set<Node> previous = new HashSet<>();
+    private final PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.f(), b.f()));
+    private int[] goal;
+    private List<Node> path = List.of();
+    private String reason = "";
+    private boolean searching, arrived, waiting, gaveUp;
+    private int at, ticks, expanded, tries;
+
+    public SurfaceRoute(Cells cells, double stand, int half, int reach, int maxStep) {
+        this.cells = cells;
+        this.stand = stand;
+        this.half = half;
+        this.reach = reach;
+        this.step = maxStep;
+        this.tall = Math.max(maxStep + 1, (int) Math.ceil(stand));
+    }
+
+    public List<Node> path() {
+        return path;
+    }
+
+    public boolean arrived() {
+        return arrived;
+    }
+
+    public String reason() {
+        return reason;
+    }
+
+    public String status() {
+        return !reason.isEmpty() ? "маршрут: " + reason : arrived ? "маршрут: точка достигнута" : searching ? "маршрут: поиск" : "ходьба по маршруту";
+    }
+
+    public void goal(int x, int y, int z) {
+        if (goal != null && Math.max(Math.abs(x - goal[0]), Math.max(Math.abs(y - goal[1]), Math.abs(z - goal[2]))) <= MOVED) return;
+        goal = new int[]{x, y, z};
+        banned.clear();
+        tries = 0;
+        ticks = 0;
+        gaveUp = false;
+        reason = "";
+        drop();
+    }
+
+    private void drop() {
+        previous.clear();
+        previous.addAll(path);
+        path = List.of();
+        searching = false;
+        arrived = false;
+    }
+
+    public void plan(V3 origin, V3 up, int budget) {
+        if (goal == null || gaveUp) return;
+        ticks++;
+        if (searching) search(budget);
+        else if (path.isEmpty()) {
+            if (reason.isEmpty() || ticks >= RETRY) start(origin, up);
+        } else if (ticks % CHECK == 0) {
+            seen.clear();
+            valid.clear();
+            for (int i = at + 1; i < Math.min(path.size(), at + 2 * LOOK); i++)
+                if (!valid(path.get(i))) {
+                    drop();
+                    return;
+                }
+        }
+    }
+
+    private void start(V3 origin, V3 up) {
+        ticks = 0;
+        int face = cardinal(up);
+        if (up.dot(new Node(0, 0, 0, face).normal()) < LEVEL) return;
+        seen.clear();
+        valid.clear();
+        cost.clear();
+        parent.clear();
+        open.clear();
+        expanded = 0;
+        if (cell(goal[0], goal[1], goal[2]) == UNKNOWN) {
+            reason = "точка в незагруженной области";
+            return;
+        }
+        Node first = nearest(origin.sub(up.mul(stand)), face);
+        if (first == null) {
+            reason = "нет опоры под машиной";
+            return;
+        }
+        cost.put(first, 0.0);
+        open.add(new Open(first, 0));
+        searching = true;
+    }
+
+    private Node nearest(V3 point, int face) {
+        int[] n = FACES[face];
+        int x = (int) Math.floor(point.x() + n[0] * 0.5), y = (int) Math.floor(point.y() + n[1] * 0.5), z = (int) Math.floor(point.z() + n[2] * 0.5);
+        Node best = null;
+        double least = Double.MAX_VALUE;
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dz = -2; dz <= 2; dz++) {
+                    Node node = new Node(x + dx, y + dy, z + dz, face);
+                    double d = node.surface().sub(point).len();
+                    if (d < least && stands(node)) {
+                        best = node;
+                        least = d;
+                    }
+                }
+        return best;
+    }
+
+    private void search(int budget) {
+        while (budget > 0 && !open.isEmpty() && expanded < LIMIT) {
+            Node node = open.poll().node();
+            if (Math.max(Math.abs(node.x - goal[0]), Math.max(Math.abs(node.y - goal[1]), Math.abs(node.z - goal[2]))) <= 1) {
+                List<Node> out = new ArrayList<>();
+                for (Node n = node; n != null; n = parent.get(n)) out.add(0, n);
+                path = out;
+                at = 0;
+                searching = false;
+                reason = "";
+                return;
+            }
+            budget--;
+            expanded++;
+            expand(node);
+        }
+        if (open.isEmpty() || expanded >= LIMIT) {
+            searching = false;
+            ticks = 0;
+            reason = open.isEmpty() ? "точка недостижима" : "слишком далеко или нет пути";
+        }
+    }
+
+    private void expand(Node c) {
+        int[] n = FACES[c.face];
+        for (int t = 0; t < 6; t++) {
+            if (t / 2 == c.face / 2) continue;
+            int[] d = FACES[t];
+            Node ahead = c.move(d, 1, c.face);
+            if (wall(ahead, n)) offer(c, new Node(c.x, c.y, c.z, t ^ 1), 1 + CORNER);
+            else if (free(ahead)) {
+                int k = 0;
+                while (k <= step && !solid(ahead.move(n, -k - 1, c.face))) k++;
+                if (k <= step) offer(c, ahead.move(n, -k, c.face), 1 + k);
+                else if (clear(ahead, n, -tall, -1)) offer(c, ahead.move(n, -1, t), 1 + CORNER);
+            } else
+                for (int k = 1; k <= step; k++) {
+                    Node over = ahead.move(n, k, c.face);
+                    if (!free(c.move(n, k, c.face))) break;
+                    if (stands(over)) {
+                        offer(c, over, 1 + k);
+                        break;
+                    }
+                }
+            for (int s = t + 1; s < 6; s++) {
+                if (s / 2 == c.face / 2 || s / 2 == t / 2) continue;
+                Node side = c.move(FACES[s], 1, c.face), corner = ahead.move(FACES[s], 1, c.face);
+                if (stands(ahead) && stands(side) && stands(corner)) offer(c, corner, Math.sqrt(2));
+            }
+        }
+    }
+
+    // ponytail: weighted A* (greed 1.5) may return a route longer than the shortest one; upgrade path is a coarser graph for far goals
+    private void offer(Node from, Node to, double price) {
+        if (to.face == CEILING || banned.contains(to) || !valid(to)) return;
+        double g = cost.get(from) + price * (previous.contains(to) ? KEEP : 1);
+        if (g >= cost.getOrDefault(to, Double.MAX_VALUE)) return;
+        cost.put(to, g);
+        parent.put(to, from);
+        double dx = to.x - goal[0], dy = to.y - goal[1], dz = to.z - goal[2];
+        open.add(new Open(to, g + GREED * Math.sqrt(dx * dx + dy * dy + dz * dz)));
+    }
+
+    private int cell(int x, int y, int z) {
+        return seen.computeIfAbsent(new Node(x, y, z, 0), k -> cells.at(x, y, z));
+    }
+
+    private boolean free(Node n) {
+        return cell(n.x, n.y, n.z) == FREE;
+    }
+
+    private boolean solid(Node n) {
+        return cell(n.x, n.y, n.z) == SOLID;
+    }
+
+    private boolean stands(Node n) {
+        return free(n) && solid(n.move(FACES[n.face], -1, n.face));
+    }
+
+    private boolean clear(Node c, int[] n, int from, int to) {
+        for (int j = from; j <= to; j++)
+            if (!free(c.move(n, j, c.face))) return false;
+        return true;
+    }
+
+    private boolean wall(Node ahead, int[] n) {
+        for (int j = 0; j < tall; j++)
+            if (!solid(ahead.move(n, j, ahead.face))) return false;
+        return true;
+    }
+
+    // ponytail: the stance is a square hull box plus four square feet, the box may shift by up to the foot reach away from a neighbouring face, so heading and leg links are not modelled; the gait room check stops the rest and the node gets banned
+    private boolean valid(Node c) {
+        return valid.computeIfAbsent(c, this::fits);
+    }
+
+    private boolean fits(Node c) {
+        if (!stands(c)) return false;
+        int[] n = FACES[c.face], u = FACES[c.face / 2 == 0 ? 2 : 0], v = FACES[c.face / 2 == 2 ? 2 : 4];
+        int low = Math.max(0, Math.min(step, (int) stand - 1)), high = (int) Math.ceil(stand) + half;
+        for (int[] axis : new int[][]{u, v}) {
+            int run = 1;
+            for (int side = -1; side <= 1; side += 2)
+                for (int d = 1; d <= 2 * half && clear(c.move(axis, side * d, c.face), n, low, high); d++) run++;
+            if (run < 2 * half + 1) return false;
+        }
+        for (int i = -1; i <= 1; i++)
+            for (int k = -1; k <= 1; k++) {
+                Node foot = c.move(u, i * (reach + 1), c.face).move(v, k * (reach + 1), c.face);
+                if (solid(foot.move(n, step, c.face)) && !solid(foot.move(n, tall - 1, c.face))) return false;
+            }
+        int[] shifts = {0, half + 1, -half - 1, reach, -reach};
+        for (int du : shifts)
+            for (int dv : shifts) {
+                Node middle = c.move(u, du, c.face).move(v, dv, c.face);
+                boolean room = true;
+                for (int i = -half; i <= half && room; i++)
+                    for (int k = -half; k <= half && room; k++)
+                        room = clear(middle.move(u, i, c.face).move(v, k, c.face), n, low, high);
+                if (!room) continue;
+                int held = 0;
+                for (int i = -1; i <= 1; i += 2)
+                    for (int k = -1; k <= 1; k += 2) {
+                        Node foot = middle.move(u, i * reach, c.face).move(v, k * reach, c.face);
+                        for (int j = -step - 1; j <= step; j++)
+                            if (solid(foot.move(n, j, c.face))) {
+                                held++;
+                                break;
+                            }
+                    }
+                if (held >= 3) return true;
+            }
+        return false;
+    }
+
+    public WalkCommand command(V3 origin, Quaterniondc rot, boolean stuck) {
+        if (path.isEmpty()) {
+            waiting &= stuck;
+            return WalkCommand.ZERO;
+        }
+        V3 up = WalkGait.rotate(rot, new V3(0, 1, 0));
+        if (waiting && stuck) return WalkCommand.ZERO;
+        waiting = stuck;
+        if (stuck) {
+            banned.add(path.get(Math.min(path.size() - 1, at + 2)));
+            drop();
+            if (++tries > STUCK_TRIES) {
+                reason = "путь не проходится, задайте другую точку";
+                gaveUp = true;
+            }
+            return WalkCommand.ZERO;
+        }
+        if (up.dot(path.get(at).normal()) < 0.5)
+            for (int i = at + 1; i < path.size(); i++)
+                if (up.dot(path.get(i).normal()) > LEVEL) {
+                    at = i;
+                    break;
+                }
+        while (at + 1 < path.size()) {
+            Node a = path.get(at), b = path.get(at + 1);
+            if (a.face != b.face) {
+                if (up.dot(b.normal()) <= LEVEL) break;
+            } else {
+                V3 along = b.surface().sub(a.surface()).across(a.normal()).unit();
+                if (a.surface().sub(origin).dot(along) >= PASSED) break;
+            }
+            at++;
+        }
+        Node here = path.get(at);
+        V3 n = here.normal();
+        int to = at;
+        while (to + 1 < path.size() && to - at < LOOK && path.get(to + 1).face == here.face) to++;
+        V3 dir = path.get(to).surface().sub(origin).across(n);
+        boolean corner = to + 1 < path.size() && path.get(to + 1).face != here.face;
+        if (to == path.size() - 1 && dir.len() < (walled(path.get(to)) ? stand + 1 : PASSED)) {
+            arrived = true;
+            return WalkCommand.ZERO;
+        }
+        arrived = false;
+        if (!corner && dir.len() > LOST + stand) {
+            drop();
+            return WalkCommand.ZERO;
+        }
+        if (corner) {
+            Node next = path.get(to + 1);
+            V3 over = next.normal();
+            if (over.dot(path.get(to).surface().sub(next.surface())) > 0) over = over.mul(-1);
+            V3 side = dir.sub(over.mul(dir.dot(over))), lean = side.len() > 1 ? side.unit() : side;
+            dir = over.mul(4).add(lean);
+        }
+        if (up.dot(n) < LEVEL) return new WalkCommand(1, 0, 0);
+        V3 local = WalkGait.rotate(rot.conjugate(new Quaterniond()), dir);
+        double angle = Math.atan2(local.z(), local.x());
+        if (Math.abs(angle) > TURN_ONLY) return new WalkCommand(0, 0, Math.signum(angle));
+        return new WalkCommand(1, 0, Math.abs(angle) < SQUARE ? 0 : angle * 2);
+    }
+
+    private boolean walled(Node c) {
+        int[] n = FACES[c.face];
+        for (int t = 0; t < 6; t++) {
+            if (t / 2 == c.face / 2) continue;
+            for (int d = 1; d <= tall; d++)
+                if (wall(c.move(FACES[t], d, c.face), n)) return true;
+        }
+        return false;
+    }
+
+    private static int cardinal(V3 v) {
+        int best = 2;
+        double most = -2;
+        for (int f = 0; f < 6; f++) {
+            double d = v.x() * FACES[f][0] + v.y() * FACES[f][1] + v.z() * FACES[f][2];
+            if (f != CEILING && d > most) {
+                most = d;
+                best = f;
+            }
+        }
+        return best;
+    }
+}

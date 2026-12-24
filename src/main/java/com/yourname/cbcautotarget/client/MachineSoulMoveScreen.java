@@ -1,12 +1,15 @@
 package com.yourname.cbcautotarget.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.yourname.cbcautotarget.blockentity.MachineSoulBlockEntity;
 import com.yourname.cbcautotarget.blockentity.MachineSoulBlockEntity.CommandRole;
 import com.yourname.cbcautotarget.blockentity.MachineSoulBlockEntity.Tab;
 import com.yourname.cbcautotarget.menu.MachineSoulMoveMenu;
 import com.yourname.cbcautotarget.network.BeginSoulDirectBindPacket;
 import com.yourname.cbcautotarget.network.SaveMachineSoulMovePacket;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -22,6 +25,24 @@ public class MachineSoulMoveScreen extends BaseMachineSoulScreen<MachineSoulMove
     private static final String[] LABELS={"FORWARD","BACKWARD","LEFT","RIGHT","UP","DOWN"};
     private static final int PLUS_SIZE=13,PLUS_DX=44,PLUS_DY=2;
     public MachineSoulMoveScreen(MachineSoulMoveMenu m,Inventory i,Component t){super(m,i,t,Tab.MOVEMENT,m.blockPos,GUI_H);}
+    private EditBox destination;
+    @Override protected void init(){
+        super.init();
+        destination=new EditBox(font,leftPos+90,topPos+128,120,14,Component.literal("X Y Z"));
+        destination.setMaxLength(40);
+        destination.setFilter(v->v.matches("[-\\d\\s,]*"));
+        destination.setHint(Component.literal("X Y Z"));
+        destination.setTooltip(Tooltip.create(Component.literal("Точка назначения ходьбы. Пусто: идти к цели.")));
+        if(minecraft.level.getBlockEntity(blockPos) instanceof MachineSoulBlockEntity soul&&soul.getDestination()!=null){
+            var p=soul.getDestination();
+            destination.setValue(p.getX()+" "+p.getY()+" "+p.getZ());
+        }
+        addRenderableWidget(destination);
+    }
+    @Override public boolean keyPressed(int key,int scan,int mods){
+        if(key!=256&&destination.isFocused()){destination.keyPressed(key,scan,mods);return true;}
+        return super.keyPressed(key,scan,mods);
+    }
     @Override protected int getInvYBase(){return MachineSoulMoveMenu.INV_Y_BASE;}
     @Override protected int getInvX(){return MachineSoulMoveMenu.INV_X;}
     @Override protected void renderContent(GuiGraphics g,int lx,int ty,int mx,int my){
@@ -102,7 +123,7 @@ public class MachineSoulMoveScreen extends BaseMachineSoulScreen<MachineSoulMove
             map.put(MachineSoulMoveMenu.MOVE_ROLES[r],new ItemStack[]{
                     menu.getFreqItem(r*2).copy(),
                     menu.getFreqItem(r*2+1).copy()});
-        PacketDistributor.sendToServer(new SaveMachineSoulMovePacket(blockPos,map));
+        PacketDistributor.sendToServer(new SaveMachineSoulMovePacket(blockPos,map,destination.getValue()));
         onClose();
         return true;
     }
