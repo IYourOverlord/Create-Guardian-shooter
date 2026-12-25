@@ -38,6 +38,7 @@ public final class SurfaceRoute {
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     private static final int CEILING = 3;
     private static final int LIMIT = 20000;
+    private static final int STALL = 8000;
     private static final double CORNER = 4;
     private static final double KEEP = 0.8;
     private static final double GREED = 1.5;
@@ -48,6 +49,9 @@ public final class SurfaceRoute {
     private static final double LEVEL = 0.9;
     private static final int LOOK = 4;
     private static final int SIGHT = 12;
+    private static final int FAR = 24;
+    private static final double SIDE = Math.toRadians(60);
+    private static final double AHEAD = 0.25;
     private static final int MOVED = 2;
     private static final int CHECK = 20;
     private static final int RETRY = 100;
@@ -72,7 +76,9 @@ public final class SurfaceRoute {
     private List<Node> path = List.of();
     private String reason = "";
     private boolean searching, arrived, waiting, gaveUp, stale;
-    private int at, ticks, expanded, tries, idle;
+    private int at, ticks, expanded, tries, idle, improved;
+    private Node best;
+    private double near;
     private V3 rested, faced;
 
     public SurfaceRoute(Cells cells, double stand, int half, int reach, int maxStep) {
@@ -150,6 +156,8 @@ public final class SurfaceRoute {
             previous.addAll(path);
         }
         expanded = 0;
+        improved = 0;
+        near = Double.MAX_VALUE;
         if (cell(goal[0], goal[1], goal[2]) == UNKNOWN) {
             fail("точка в незагруженной области");
             return;
@@ -201,25 +209,41 @@ public final class SurfaceRoute {
     }
 
     private void search(int budget) {
-        while (budget > 0 && !open.isEmpty() && expanded < LIMIT) {
+        while (budget > 0 && !open.isEmpty() && expanded < LIMIT && expanded - improved < STALL) {
             Node node = open.poll().node();
+            double left = Math.sqrt(Math.pow(node.x - goal[0], 2) + Math.pow(node.y - goal[1], 2) + Math.pow(node.z - goal[2], 2));
+            if (left < near) {
+                near = left;
+                best = node;
+                improved = expanded;
+            }
             if (Math.max(Math.abs(node.x - goal[0]), Math.max(Math.abs(node.y - goal[1]), Math.abs(node.z - goal[2]))) <= 1) {
-                List<Node> out = new ArrayList<>();
-                for (Node n = node; n != null; n = parent.get(n)) out.add(0, n);
-                path = out;
-                at = 0;
-                searching = false;
-                stale = false;
-                reason = "";
+                follow(node, "");
                 return;
             }
             budget--;
             expanded++;
             expand(node);
         }
-        if (open.isEmpty() || expanded >= LIMIT) {
-            fail(open.isEmpty() ? "точка недостижима" : "слишком далеко или нет пути");
+        if (open.isEmpty() || expanded >= LIMIT || expanded - improved >= STALL) {
+            if (!blocked.isEmpty() && reason.isEmpty()) {
+                blocked.clear();
+                searching = false;
+                return;
+            }
+            follow(best, "цель недоступна, путь до ближайшего места");
         }
+    }
+
+    private void follow(Node end, String why) {
+        List<Node> out = new ArrayList<>();
+        for (Node n = end; n != null; n = parent.get(n)) out.add(0, n);
+        path = out;
+        at = 0;
+        searching = false;
+        stale = false;
+        reason = why;
+        ticks = 0;
     }
 
     private void expand(Node c) {
@@ -353,7 +377,7 @@ public final class SurfaceRoute {
             idle = 0;
             Node ahead = path.get(Math.min(path.size() - 1, at + LOOK));
             V3 way = ahead.surface().sub(origin).across(path.get(at).normal());
-            if (way.len() > 1e-6) blocked.add(origin.add(way.unit().mul(reach)));
+            if (way.len() > 1e-6) blocked.add(origin.add(way.unit().mul(reach + 1)));
             drop();
             if (++tries > STUCK_TRIES) {
                 reason = "путь не проходится, задайте другую точку";
@@ -408,17 +432,23 @@ public final class SurfaceRoute {
                 V3 from = path.get(k - 1).normal();
                 dir = from.dot(path.get(k).surface().sub(path.get(k - 1).surface())) > 0 ? from : from.mul(-1);
             }
-            return new WalkCommand(WalkGait.rotate(rot.conjugate(new Quaterniond()), dir).x() < 0 ? -1 : 1, 0, 0);
+            V3 local = WalkGait.rotate(rot.conjugate(new Quaterniond()), dir);
+            return Math.abs(local.x()) >= Math.abs(local.z()) ? new WalkCommand(Math.signum(local.x()), 0, 0) : new WalkCommand(0, Math.signum(local.z()), 0);
         }
         V3 local = WalkGait.rotate(rot.conjugate(new Quaterniond()), dir);
         double angle = Math.atan2(local.z(), local.x());
-        int drive = 1;
-        if (n.y() < 0.5 && Math.abs(angle) > Math.PI / 2) {
-            drive = -1;
-            angle = Math.atan2(-local.z(), -local.x());
+        int far = at;
+        while (far + 1 < path.size() && far - at < FAR && path.get(far + 1).face == here.face) far++;
+        V3 run = path.get(far).surface().sub(origin).across(n);
+        double off = Math.IEEEremainder(angle, Math.PI / 2);
+        if (Math.abs(off) > TURN_ONLY) off = 0;
+        if (n.y() >= 0.5 && run.len() >= stand) {
+            V3 ahead = WalkGait.rotate(rot.conjugate(new Quaterniond()), run);
+            double course = Math.atan2(ahead.z(), ahead.x());
+            if (Math.abs(course) > SIDE) return new WalkCommand(0, 0, Math.signum(course));
+            if (Math.abs(Math.IEEEremainder(angle - course, 2 * Math.PI)) < TURN_ONLY) off = Math.abs(course) < AHEAD ? 0 : course;
         }
-        if (Math.abs(angle) > TURN_ONLY) return new WalkCommand(0, 0, Math.signum(angle));
-        return new WalkCommand(drive * Math.cos(angle), drive * Math.sin(angle), Math.abs(angle) < SQUARE ? 0 : angle * 2);
+        return new WalkCommand(Math.cos(angle), Math.sin(angle), Math.abs(off) < SQUARE ? 0 : off * 2);
     }
 
     private boolean blocked(Node c) {

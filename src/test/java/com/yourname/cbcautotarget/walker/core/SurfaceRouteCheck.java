@@ -48,7 +48,7 @@ public class SurfaceRouteCheck {
         assert !r.path().isEmpty() && r.path().get(r.path().size() - 1).face() == 1 : "goal on a wall " + r.reason();
 
         r = plan(floor, 100, 20, 30, 0);
-        assert r.path().isEmpty() && !r.reason().isEmpty() : "unreachable goal";
+        assert !r.reason().isEmpty() && r.path().get(r.path().size() - 1).equals(new SurfaceRoute.Node(20, 0, 0, 2)) : "nearest to an unreachable goal " + r.path();
 
         r = plan(floor, 10, 20, 0, 0);
         assert r.path().isEmpty() && r.reason().contains("незагруж") : "unloaded goal " + r.reason();
@@ -64,6 +64,20 @@ public class SurfaceRouteCheck {
         assert r.path().stream().anyMatch(n -> n.y() == 4) && r.path().stream().allMatch(n -> Math.abs(n.z()) <= 2) : "went around a mound " + r.reason() + r.path();
         r = tall(mound, 12, 4, 0);
         assert !r.path().isEmpty() : "mound top " + r.reason();
+
+        r = tall(floor, 20, 0, 0);
+        for (int stall = 0; stall < 8; stall++) {
+            for (int i = 0; i < 1000 && r.path().isEmpty(); i++) r.plan(new V3(0, 5.72, 0), new V3(0, 1, 0), List.of(), 100);
+            assert !r.path().isEmpty() : "walled in by its own bans after " + stall + " stalls, " + r.reason();
+            r.command(new V3(0, 5.72, 0), new Quaterniond(), false);
+            r.command(new V3(0, 5.72, 0), new Quaterniond(), true);
+        }
+
+        Predicate<V3> perch = p -> p.y() < 0 || p.x() > 10 && p.y() < 40 || p.x() > 7 && p.y() > 9 && p.y() < 10 && Math.abs(p.z() - 0.5) < 2;
+        r = tall(perch, 7, 10, 0);
+        assert !r.path().isEmpty() && !r.reason().isEmpty() : "no way towards a small platform " + r.reason();
+        SurfaceRoute.Node end = r.path().get(r.path().size() - 1);
+        assert end.face() == 1 && Math.abs(end.y() - 10) < 8 : "stopped far from the platform " + end;
 
         WalkGaitCheck.rig();
         walk(floor, false, 12, 0, 9);
@@ -83,6 +97,8 @@ public class SurfaceRouteCheck {
         }
         straightLine(floor, 20, 8);
         shelf();
+        sidestep(wall);
+        detour();
         partition(0);
         partition(12);
         System.out.println("SurfaceRouteCheck ok");
@@ -101,6 +117,44 @@ public class SurfaceRouteCheck {
             walked += g.origin().sub(was).len();
         }
         assert route.arrived() && walked < Math.hypot(x, z) * 1.1 : "detour " + walked;
+    }
+
+    private static void sidestep(Predicate<V3> solid) {
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        double turned = 0;
+        for (int z : new int[]{0, 16}) {
+            route.goal(10, 22, z);
+            turned = 0;
+            for (int i = 0; i < 300 / DT && (i < 80 || !route.arrived()); i++) {
+                route.plan(g.origin(), g.up(), g.supports(), 100);
+                Quaterniond was = g.rot();
+                g.step(route.command(g.origin(), was, !g.stop().isEmpty()), DT, ground, (at, frame) -> true);
+                Quaterniond d = g.rot().mul(was.conjugate(new Quaterniond()), new Quaterniond());
+                V3 up = g.up();
+                turned += Math.abs(2 * (d.x * up.x() + d.y * up.y() + d.z * up.z()));
+            }
+        }
+        assert route.arrived() && turned < 0.35 : "turned instead of sidestepping on a wall " + turned;
+    }
+
+    private static void detour() {
+        Predicate<V3> solid = p -> p.y() < 0 || p.x() > 14 && p.x() < 16 && p.z() > -8 && p.z() < 3 && p.y() < 10;
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        route.goal(46, 0, 0);
+        double turned = 0;
+        for (int i = 0; i < 300 / DT && (i < 80 || !route.arrived()); i++) {
+            route.plan(g.origin(), g.up(), g.supports(), 100);
+            Quaterniond was = g.rot();
+            WalkCommand cmd = route.command(g.origin(), was, !g.stop().isEmpty());
+            assert cmd.omega() == 0 || cmd.vx() != 0 || cmd.vz() != 0 : "turned in place on a detour " + g.origin();
+            g.step(cmd, DT, ground, (at, frame) -> true);
+            turned += Math.abs(2 * g.rot().mul(was.conjugate(new Quaterniond()), new Quaterniond()).y);
+        }
+        assert route.arrived() && turned < 0.7 : "turned on a detour " + turned;
     }
 
     private static void shelf() {
