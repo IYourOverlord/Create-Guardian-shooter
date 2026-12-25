@@ -120,6 +120,7 @@ public final class CarryTest {
     private CompoundTag frame;
     private SurfaceRoute route;
     private BlockPos destination, followed;
+    private List<SurfaceRoute.Node> shown;
     private volatile WalkCommand command = WalkCommand.ZERO;
     private String said = "", source = "", heard;
     private ServerLevel level;
@@ -173,6 +174,11 @@ public final class CarryTest {
         followed = to;
         route.goal(to.getX(), to.getY(), to.getZ());
         route.plan(gait.origin(), gait.up(), gait.supports(), ROUTE_BUDGET);
+        if (route.path() != shown) {
+            shown = route.path();
+            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] маршрут из {} к {}: {}", gait.origin(), to,
+                    shown.stream().map(n -> n.x() + "," + n.y() + "," + n.z() + "," + n.face()).toList());
+        }
         if (!route.reason().equals(before) && !route.reason().isEmpty()) LOG.info("[carry] {}", route.status());
     }
 

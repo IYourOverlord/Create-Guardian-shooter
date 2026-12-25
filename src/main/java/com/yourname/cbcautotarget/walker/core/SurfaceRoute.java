@@ -55,6 +55,7 @@ public final class SurfaceRoute {
     private static final double STILL = 0.3;
     private static final int PATIENCE = 200;
     private static final int STUCK_TRIES = 12;
+    private static final int LEDGE = Integer.MIN_VALUE;
 
     private final Cells cells;
     private final double stand;
@@ -307,7 +308,8 @@ public final class SurfaceRoute {
         for (int i = -1; i <= 1; i++)
             for (int k = -1; k <= 1; k++) {
                 Node foot = c.move(u, i * (reach + 1), c.face).move(v, k * (reach + 1), c.face);
-                if (solid(foot.move(n, step, c.face)) && !solid(foot.move(n, tall - 1, c.face))) return false;
+                if (solid(foot.move(n, step, c.face)) && !solid(foot.move(n, tall - 1, c.face))
+                        && ground(c, n, u, v, i * (reach + 1), k * (reach + 1)) == LEDGE) return false;
             }
         int[] shifts = {0, half + 1, -half - 1, reach, -reach};
         for (int du : shifts)
@@ -351,7 +353,7 @@ public final class SurfaceRoute {
             idle = 0;
             Node ahead = path.get(Math.min(path.size() - 1, at + LOOK));
             V3 way = ahead.surface().sub(origin).across(path.get(at).normal());
-            if (way.len() > 1e-6) blocked.add(origin.add(way.unit().mul(reach + 1)));
+            if (way.len() > 1e-6) blocked.add(origin.add(way.unit().mul(reach)));
             drop();
             if (++tries > STUCK_TRIES) {
                 reason = "путь не проходится, задайте другую точку";
@@ -431,8 +433,19 @@ public final class SurfaceRoute {
         for (int i = -reach - 1; i <= reach + 1; i++)
             for (int k = -reach - 1; k <= reach + 1; k++)
                 for (int j = step + 1; j <= (int) stand; j += 2)
-                    if (solid(c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face))) return true;
+                    if (solid(c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face)) && j >= ground(c, n, u, v, i, k)) return true;
         return false;
+    }
+
+    private int ground(Node c, int[] n, int[] u, int[] v, int i, int k) {
+        int h = 0, m = Math.max(Math.abs(i), Math.abs(k));
+        for (int d = 1; d <= m; d++) {
+            Node column = c.move(u, (int) Math.round((double) i * d / m), c.face).move(v, (int) Math.round((double) k * d / m), c.face);
+            while (h > -tall && !solid(column.move(n, h - 1, c.face))) h--;
+            for (int rise = 1; solid(column.move(n, h, c.face)); rise++, h++)
+                if (rise > step) return LEDGE;
+        }
+        return h;
     }
 
     private boolean straight(Node a, Node b) {

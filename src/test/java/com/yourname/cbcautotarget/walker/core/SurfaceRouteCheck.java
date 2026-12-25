@@ -59,6 +59,12 @@ public class SurfaceRouteCheck {
         r = tall(low, 24, 0, 0);
         assert !r.path().isEmpty() && r.path().stream().allMatch(n -> n.face() == 2 && n.y() == 0) : "climbed a ledge below standing height " + r.reason();
 
+        Predicate<V3> mound = p -> p.y() < 0 || p.y() < Math.min(4, 6 - Math.max(Math.abs(Math.floor(p.x()) - 12), Math.abs(Math.floor(p.z()))));
+        r = tall(mound, 26, 0, 0);
+        assert r.path().stream().anyMatch(n -> n.y() == 4) && r.path().stream().allMatch(n -> Math.abs(n.z()) <= 2) : "went around a mound " + r.reason() + r.path();
+        r = tall(mound, 12, 4, 0);
+        assert !r.path().isEmpty() : "mound top " + r.reason();
+
         WalkGaitCheck.rig();
         walk(floor, false, 12, 0, 9);
         walk(floor, false, -15, 0, 0);
