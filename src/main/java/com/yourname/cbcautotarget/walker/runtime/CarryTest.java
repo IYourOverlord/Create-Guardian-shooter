@@ -119,7 +119,7 @@ public final class CarryTest {
     private V3[] home;
     private CompoundTag frame;
     private SurfaceRoute route;
-    private BlockPos destination;
+    private BlockPos destination, followed;
     private volatile WalkCommand command = WalkCommand.ZERO;
     private String said = "", source = "", heard;
     private ServerLevel level;
@@ -162,15 +162,17 @@ public final class CarryTest {
     }
 
     public void plan(ServerLevel in) {
-        if (destination == null || mode != Mode.WALK) {
+        BlockPos to = destination != null || route == null || gait == null || gait.up().y() > LEVEL ? destination : followed;
+        if (to == null || mode != Mode.WALK) {
             route = null;
             return;
         }
         if (route == null) route = route(in);
         if (route == null) return;
         String before = route.reason();
-        route.goal(destination.getX(), destination.getY(), destination.getZ());
-        route.plan(gait.origin(), gait.up(), ROUTE_BUDGET);
+        followed = to;
+        route.goal(to.getX(), to.getY(), to.getZ());
+        route.plan(gait.origin(), gait.up(), gait.supports(), ROUTE_BUDGET);
         if (!route.reason().equals(before) && !route.reason().isEmpty()) LOG.info("[carry] {}", route.status());
     }
 

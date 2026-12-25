@@ -365,7 +365,7 @@ public final class WalkGait {
 
     private Hit probe(int i, V3 offset, V3 body, Quaterniond frame, Ground ground, Room room) {
         Hit hit = surface(offset, body, frame, ground);
-        if (hit == null || hit.normal().dot(rotate(frame, UP)) < OVERHANG) return null;
+        if (hit == null || hit.normal().dot(rotate(frame, UP)) < OVERHANG || hit.normal().y() < OVERHANG) return null;
         boolean same = hit.normal().dot(normal[i]) > SAME_FACE;
         double rise = hit.at().sub(from[i]).dot(hit.normal());
         if (same && Math.abs(rise) > maxStep) return null;

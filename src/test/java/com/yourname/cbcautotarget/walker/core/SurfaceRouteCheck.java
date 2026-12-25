@@ -1,5 +1,7 @@
 package com.yourname.cbcautotarget.walker.core;
 
+import com.yourname.cbcautotarget.walker.model.WalkCommand;
+import java.util.List;
 import java.util.function.Predicate;
 import org.joml.Quaterniond;
 
@@ -15,7 +17,7 @@ public class SurfaceRouteCheck {
         SurfaceRoute route = route(solid, loaded);
         route.goal(x, y, z);
         for (int i = 0; i < 1000 && route.path().isEmpty() && route.reason().isEmpty(); i++)
-            route.plan(new V3(0.5, 2.5, 0.5), new V3(0, 1, 0), 100);
+            route.plan(new V3(0.5, 2.5, 0.5), new V3(0, 1, 0), List.of(), 100);
         return route;
     }
 
@@ -67,13 +69,107 @@ public class SurfaceRouteCheck {
         walk(wall, true, 10, 14, 0, -10, 0, 0);
         walk(p -> p.y() < 0 || p.x() > 10 && p.y() < 14, true, 30, 14, 0);
         walk(low, true, 26, 0, 0);
+        Predicate<V3> roof = p -> p.y() < 0 || p.x() > 10 && p.y() < 14;
+        for (double every : new double[]{1.5, 4, 7}) chase(roof, every);
+        for (double up : new double[]{0.9, 0.7, 0.5}) {
+            replanOnEdge(roof, up, 30, 14, 0);
+            replanOnEdge(roof, up, -10, 0, 0);
+        }
+        straightLine(floor, 20, 8);
+        shelf();
+        partition(0);
+        partition(12);
         System.out.println("SurfaceRouteCheck ok");
+    }
+
+    private static void straightLine(Predicate<V3> solid, int x, int z) {
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> b < 0 ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        route.goal(x, 0, z);
+        double walked = 0;
+        for (int i = 0; i < 300 / DT && (i < 2 || !route.arrived()); i++) {
+            V3 was = g.origin();
+            route.plan(was, g.up(), g.supports(), 100);
+            g.step(route.command(g.origin(), g.rot(), !g.stop().isEmpty()), DT, ground, (at, frame) -> true);
+            walked += g.origin().sub(was).len();
+        }
+        assert route.arrived() && walked < Math.hypot(x, z) * 1.1 : "detour " + walked;
+    }
+
+    private static void shelf() {
+        Predicate<V3> solid = p -> p.y() < 0 || p.x() > 10 && p.y() < 30 || p.x() > 1 && p.x() <= 10 && p.y() > 13 && p.y() < 14 && p.z() > 4;
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        route.goal(5, 14, 16);
+        for (int i = 0; i < 300 / DT; i++) {
+            route.plan(g.origin(), g.up(), g.supports(), 100);
+            g.step(route.command(g.origin(), g.rot(), !g.stop().isEmpty()), DT, ground, (at, frame) -> true);
+            assert g.up().y() > -0.6 : "upside down under the shelf " + g.origin();
+            assert !route.arrived() || g.origin().y() > 14 : "arrived below the shelf " + g.origin();
+        }
+    }
+
+    private static void partition(int goalY) {
+        Predicate<V3> solid = p -> p.y() < 0 || p.x() > 10 && p.y() < 30 || p.x() > 7 && p.x() <= 10 && p.z() > 12 && p.z() < 13 && p.y() < 10;
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        route.goal(9, goalY, 30);
+        WalkGait.Room room = (at, frame) -> {
+            for (double x = -3; x <= 3; x += 1)
+                for (double y = -2.5; y <= 1; y += 0.5)
+                    for (double z = -3; z <= 3; z += 1)
+                        if (solid.test(at.add(WalkGait.rotate(frame, new V3(x, y, z))))) return false;
+            return true;
+        };
+        for (int i = 0; i < 400 / DT && (i < 2 || !route.arrived()); i++) {
+            route.plan(g.origin(), g.up(), g.supports(), 100);
+            g.step(route.command(g.origin(), g.rot(), !g.stop().isEmpty()), DT, ground, room);
+        }
+        assert route.arrived() && g.origin().z() > 20 : "partition " + goalY + g.origin() + " " + route.status();
+    }
+
+    private static void chase(Predicate<V3> solid, double every) {
+        int[][] trail = {{4, 0, 0}, {10, 5, 0}, {10, 10, 0}, {13, 14, 0}, {18, 14, 0}, {24, 14, 0}, {30, 14, 4}, {30, 14, 0}};
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        for (int i = 0; i < 400 / DT; i++) {
+            int[] to = trail[Math.min(trail.length - 1, (int) (i * DT / every))];
+            route.goal(to[0], to[1], to[2]);
+            if (i % 2 == 0) route.plan(g.origin(), g.up(), g.supports(), 100);
+            g.step(route.command(g.origin(), g.rot(), !g.stop().isEmpty()), DT, ground, (at, frame) -> true);
+            if (i * DT > every * trail.length && route.arrived()) break;
+        }
+        assert route.arrived() && g.up().y() > 0.99 && g.origin().y() > 14 : "chase " + every + g.origin() + g.up() + " " + route.status() + " " + g.stop();
+    }
+
+    private static void replanOnEdge(Predicate<V3> solid, double upY, int x, int y, int z) {
+        SurfaceRoute.Cells cells = (a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE;
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute(cells, g.origin().y(), 1, 3, 2);
+        route.goal(30, 14, 0);
+        boolean replaced = false;
+        for (int i = 0; i < 400 / DT && !(replaced && route.arrived()); i++) {
+            if (!replaced && g.origin().y() > 14 && Math.abs(g.up().y() - upY) < 0.05) {
+                for (int k = 0; k < 5 / DT; k++) g.step(WalkCommand.ZERO, DT, ground, (at, frame) -> true);
+                route = new SurfaceRoute(cells, 5.7207, 1, 3, 2);
+                route.goal(x, y, z);
+                replaced = true;
+            }
+            route.plan(g.origin(), g.up(), g.supports(), 100);
+            g.step(route.command(g.origin(), g.rot(), !g.stop().isEmpty()), DT, ground, (at, frame) -> true);
+        }
+        assert replaced && route.arrived() && g.up().y() > 0.99 : "hung on the edge " + upY + " to " + x + " " + replaced + g.origin() + g.up() + " " + route.status() + " " + g.stop();
     }
 
     private static SurfaceRoute tall(Predicate<V3> solid, int x, int y, int z) {
         SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
         route.goal(x, y, z);
-        for (int i = 0; i < 1000 && route.path().isEmpty() && route.reason().isEmpty(); i++) route.plan(new V3(0, 5.72, 0), new V3(0, 1, 0), 100);
+        for (int i = 0; i < 1000 && route.path().isEmpty() && route.reason().isEmpty(); i++) route.plan(new V3(0, 5.72, 0), new V3(0, 1, 0), List.of(), 100);
         return route;
     }
 
@@ -86,7 +182,7 @@ public class SurfaceRouteCheck {
             int x = goals[leg], y = goals[leg + 1], z = goals[leg + 2];
             route.goal(x, y, z);
             for (int i = 0; i < 300 / DT && (i < 2 || !route.arrived()); i++) {
-                route.plan(g.origin(), g.up(), 100);
+                route.plan(g.origin(), g.up(), g.supports(), 100);
                 Quaterniond rot = g.rot();
                 g.step(route.command(g.origin(), rot, !g.stop().isEmpty()), DT, ground, (at, frame) -> true);
             }
