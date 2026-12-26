@@ -68,6 +68,7 @@ public final class CarryTest {
     private static final double PUSH_MAX = 2;
     private static final int ROUTE_BUDGET = 100;
     private static final int CHECK = 10;
+    private static final int DAMAGE_CHECKS = 3;
     private static final double FOREIGN = 4;
     private static final double MARGIN = 1;
     private static final double REACH = 3;
@@ -151,6 +152,8 @@ public final class CarryTest {
     private double t, prepare, drift, logAge;
     private boolean changed, held, loaded, foreign, waiting;
     private long checked, gathered;
+    private int damaged;
+    private final long[] spent = new long[5];
 
     public boolean takeChanged() {
         boolean c = changed;
@@ -241,7 +244,9 @@ public final class CarryTest {
         String before = route.reason();
         followed = to;
         route.goal(to.getX(), to.getY(), to.getZ());
+        long from = System.nanoTime();
         route.plan(gait.origin(), gait.up(), gait.supports(), ROUTE_BUDGET);
+        mark(3, from);
         if (route.path() != shown) {
             shown = route.path();
             if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] маршрут из {} к {}: {}", gait.origin(), to,
@@ -319,7 +324,8 @@ public final class CarryTest {
         if (mode != Mode.PREPARE && mode != Mode.WALK) return;
         if (check) {
             String damage = damage(hull);
-            if (damage != null) {
+            damaged = damage == null ? 0 : damaged + 1;
+            if (damaged >= DAMAGE_CHECKS) {
                 fall(damage);
                 return;
             }
@@ -373,10 +379,11 @@ public final class CarryTest {
     }
 
     private String damage(ServerSubLevel hull) {
+        if (parts.stream().anyMatch(p -> body(p.id) == null)) return null;
         for (Limb l : limbs) {
             for (var driver : l.walker.drivers())
                 if (!driver.connected()) return "мотор отключён";
-            if (!level.getBlockState(l.walker.foot()).is(ModBlocks.LEG_FOOT.get())) return "стопа разрушена";
+            if (SableCompat.getSubLevelForBlock(level, l.walker.foot()) != null && !level.getBlockState(l.walker.foot()).is(ModBlocks.LEG_FOOT.get())) return "стопа разрушена";
             if (SableCompat.getSubLevelForBlock(level, l.walker.motors()[0]) != hull) return "нога оторвана от корпуса";
         }
         return null;
@@ -834,7 +841,9 @@ public final class CarryTest {
             for (Limb l : limbs) l.q = l.angles(k);
             for (Part p : parts) p.next = target(p, soon);
         } else {
+            long from = System.nanoTime();
             gather();
+            from = mark(0, from);
             boolean routed = route != null && !manual();
             WalkCommand cmd = routed ? route.command(gait.origin(), gait.rot(), !gait.stop().isEmpty()) : command;
             String now = String.format(java.util.Locale.ROOT, "vx=%.0f vz=%.0f omega=%.0f (%s)", cmd.vx(), cmd.vz(), cmd.omega(), routed ? "маршрут" : source);
@@ -842,17 +851,25 @@ public final class CarryTest {
                 heard = now;
                 LOG.info("[carry] команда {}", now);
             }
+            from = mark(1, from);
             gait.step(cmd, dt, this::probe, new WalkGait.Room() {
                 @Override
                 public boolean free(V3 origin, Quaterniond rot) {
-                    return clear(origin, rot);
+                    long start = System.nanoTime();
+                    boolean free = clear(origin, rot);
+                    mark(4, start);
+                    return free;
                 }
 
                 @Override
                 public boolean leg(int i, double[] angles, V3 origin, Quaterniond rot, WalkGait.Hit spot) {
-                    return fitsLeg(i, angles, origin, rot, spot);
+                    long start = System.nanoTime();
+                    boolean fits = fitsLeg(i, angles, origin, rot, spot);
+                    mark(4, start);
+                    return fits;
                 }
             });
+            mark(2, from);
             for (int i = 0; i < limbs.size(); i++) limbs.get(i).q = gait.angles(i);
             CarryPose.Pose hull = walking(gait.origin(), gait.rot());
             for (Part p : parts) p.next = pose(p, hull);
@@ -869,6 +886,12 @@ public final class CarryTest {
         }
         apply();
         return true;
+    }
+
+    private long mark(int part, long from) {
+        long now = System.nanoTime();
+        spent[part] += now - from;
+        return now;
     }
 
     private void apply() {
@@ -904,7 +927,9 @@ public final class CarryTest {
         } else {
             changed = true;
             if (logAge >= 1) {
-                if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[carry] корпус {} отклонение после шага={}", gait.origin(), drift);
+                if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[carry] корпус {} отклонение после шага={} мс: преграды={} команда={} походка={} из них место={} поиск={}",
+                        gait.origin(), drift, spent[0] / 1_000_000, spent[1] / 1_000_000, spent[2] / 1_000_000, spent[4] / 1_000_000, spent[3] / 1_000_000);
+                java.util.Arrays.fill(spent, 0);
                 logAge = 0;
                 drift = 0;
             }
@@ -961,6 +986,7 @@ public final class CarryTest {
         if (gait != null) frame = frame();
         limbs.clear();
         route = null;
+        damaged = 0;
         if (mode == Mode.WALK) mode = Mode.STAND;
         gait = null;
         if (mode != Mode.STAND) {

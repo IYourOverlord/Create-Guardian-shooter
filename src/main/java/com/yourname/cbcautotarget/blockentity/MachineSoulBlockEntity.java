@@ -367,6 +367,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     public void setTargetSearchActive(boolean active) {
         this.targetSearchActive = active;
         if (!active) deactivateAll();
+        else carry.unhalt();
         setChanged();
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
