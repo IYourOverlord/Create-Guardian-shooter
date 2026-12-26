@@ -93,6 +93,17 @@ public class SurfaceRouteCheck {
         SurfaceRoute.Node end = r.path().get(r.path().size() - 1);
         assert end.face() == 1 && Math.abs(end.y() - 10) < 8 : "stopped far from the platform " + end;
 
+        r = route(floor, 1000);
+        for (int i = 0; i < 200; i++) {
+            r.goal(200 + i / 5 % 2 * 4, 0, 0);
+            r.plan(new V3(0.5, 2.5, 0.5), new V3(0, 1, 0), List.of(), 10);
+        }
+        assert !r.path().isEmpty() : "a moving goal never got a route";
+        r.goal(200, 0, 30);
+        for (int i = 0; i < 1000; i++) r.plan(new V3(0.5, 2.5, 0.5), new V3(0, 1, 0), List.of(), 10);
+        SurfaceRoute.Node last = r.path().get(r.path().size() - 1);
+        assert Math.abs(last.x() - 200) <= 1 && Math.abs(last.z() - 30) <= 1 : "the last goal was lost " + last;
+
         WalkGaitCheck.rig();
         walk(floor, false, 12, 0, 9);
         walk(floor, false, -15, 0, 0);

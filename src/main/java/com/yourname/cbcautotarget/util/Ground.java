@@ -9,6 +9,8 @@ public final class Ground {
     private final Solid solid;
     private final double floor, band;
     private final Map<Long, Boolean> cache = new HashMap<>();
+    private record Step(int cx, int cz, int cell, double from, double up, double down, int r) {}
+    private final Map<Step, Double> steps = new HashMap<>();
 
     public Ground(Solid solid, double floor, double band) {
         this.solid = solid;
@@ -36,6 +38,10 @@ public final class Ground {
     }
 
     public double cellStep(int cx, int cz, int cell, double from, double up, double down, int r) {
+        return steps.computeIfAbsent(new Step(cx, cz, cell, from, up, down, r), k -> measure(cx, cz, cell, from, up, down, r));
+    }
+
+    private double measure(int cx, int cz, int cell, double from, double up, double down, int r) {
         double s = Double.NaN;
         int lo = cx * cell - cell / 2, lz = cz * cell - cell / 2;
         for (int i = 0; i < cell; i++)

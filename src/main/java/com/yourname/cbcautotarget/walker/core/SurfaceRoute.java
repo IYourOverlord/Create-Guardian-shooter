@@ -72,7 +72,7 @@ public final class SurfaceRoute {
     private final Map<Node, Boolean> tight = new HashMap<>();
     private final Set<Node> previous = new HashSet<>();
     private final PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.f(), b.f()));
-    private int[] goal;
+    private int[] goal, next;
     private List<Node> path = List.of();
     private String reason = "";
     private boolean searching, arrived, waiting, gaveUp, stale, beyond;
@@ -107,13 +107,19 @@ public final class SurfaceRoute {
     }
 
     public void goal(int x, int y, int z) {
-        if (goal != null && Math.max(Math.abs(x - goal[0]), Math.max(Math.abs(y - goal[1]), Math.abs(z - goal[2]))) <= MOVED) return;
-        goal = new int[]{x, y, z};
+        int[] last = next != null ? next : goal;
+        if (last != null && Math.max(Math.abs(x - last[0]), Math.max(Math.abs(y - last[1]), Math.abs(z - last[2]))) <= MOVED) return;
+        next = new int[]{x, y, z};
+        if (!searching) retarget();
+    }
+
+    private void retarget() {
+        goal = next;
+        next = null;
         tries = 0;
         ticks = 0;
         gaveUp = false;
         reason = "";
-        searching = false;
         arrived = false;
         stale = true;
     }
@@ -127,6 +133,7 @@ public final class SurfaceRoute {
     }
 
     public void plan(V3 origin, V3 up, List<WalkGait.Hit> feet, int budget) {
+        if (next != null && !searching) retarget();
         if (goal == null || gaveUp) return;
         ticks++;
         if (searching) search(budget);

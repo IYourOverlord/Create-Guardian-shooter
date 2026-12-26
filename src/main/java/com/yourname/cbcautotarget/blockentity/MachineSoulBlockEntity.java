@@ -133,6 +133,10 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private static final double PLAN_RANGE      = 48.0;
     private static final int    PLAN_MAX_EXPAND = 2500;
     private static final long   PLAN_INTERVAL   = 40;
+    private static final long   PLAN_BACKOFF    = 200;
+    private static final int    SNAP_CELLS      = 6;
+    private static final double SNAP_HEIGHT     = 8.0;
+    private static final int    PLAN_SLICE      = 250;
     private static final double PLAN_GOAL_SHIFT = 6.0;
     private static final double WP_REACH        = 1.5;
     private static final double TURN_DEADBAND_BLOCKED_DEG = 5.0;
@@ -235,6 +239,10 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private List<Vec3> path = List.of();
     private Vec3 pathGoal = Vec3.ZERO;
     private long pathTime = Long.MIN_VALUE / 2;
+    private boolean pathFailed;
+    private PathPlanner.Search search;
+    private int[] searchAim;
+    private double searchY;
     private int subLevelCacheTimer                  = 0;
 
     public MachineSoulBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
@@ -516,7 +524,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         be.carry.command(cmd, be.commandSource);
         be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, cmd);
         if (be.walker.takeCaptured()) be.setChanged();
-        if (!be.carrying() && !be.carry.hang() && be.carry.release(sl)) {
+        if (!be.carrying() && be.carry.release(sl)) {
             be.walker.stop();
             be.setChanged();
         }
@@ -581,6 +589,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             be.guiCheckCounter = 0;
         }
 
+        be.advancePlan();
         if (++be.scanCounter < SCAN_INTERVAL) return;
         be.scanCounter = 0;
         be.doScan(sl, pos, state);
@@ -608,7 +617,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        if (carrying() || carry.hang()) {
+        if (carrying()) {
             carry.physicsTick(subLevel, worldPosition, getBlockState().getValue(MachineSoulBlock.FACING), walker, timeStep);
             return;
         }
@@ -963,14 +972,14 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private Steer steer(ServerLevel sl, ServerLevel terrain, Vec3 center, Vec3 facing,
                         double targetYaw, double facingYaw, double hDist) {
         Vec3 fwd = new Vec3(facing.x, 0, facing.z);
-        if (cachedSubLevel == null || hDist < 2.0 || fwd.lengthSqr() < 1e-6) { path = List.of(); return Steer.FREE; }
+        if (carry.moving() || cachedSubLevel == null || hDist < 2.0 || fwd.lengthSqr() < 1e-6) { path = List.of(); search = null; return Steer.FREE; }
         long now = sl.getGameTime();
         if (now - extentTime >= EXTENT_INTERVAL) {
             extentTime = now;
             extent = SableCompat.structureExtent(sl, worldPosition, center, fwd.normalize());
         }
         SableCompat.Extent ext = extent;
-        if (ext == null) { path = List.of(); return Steer.FREE; }
+        if (ext == null) { path = List.of(); search = null; return Steer.FREE; }
 
         double reach = Math.max(ext.front(), ext.halfWidth());
         double max   = Math.min(hDist, reach + PATH_LOOKAHEAD);
@@ -981,6 +990,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         double lineMax = Math.min(hDist, PLAN_RANGE);
         if (clearRun(gr, center, targetYaw, lineMax, ext) >= lineMax) {
             path = List.of();
+            pathFailed = false;
+            search = null;
             return new Steer(0, run.applyAsDouble(targetYaw) >= need && run.applyAsDouble(facingYaw) >= need, false, true);
         }
         Vec3 wp = waypoint(gr, center, fwd, ext, targetYaw, hDist, sl.getGameTime());
@@ -1001,9 +1012,11 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     private Vec3 waypoint(Ground terrain, Vec3 c, Vec3 fwd, SableCompat.Extent e, double targetYaw, double hDist, long now) {
         double rad = Math.toRadians(targetYaw), range = Math.min(hDist, PLAN_RANGE);
         Vec3 goal = new Vec3(c.x - Math.sin(rad) * range, c.y, c.z + Math.cos(rad) * range);
-        boolean replan = path.isEmpty() || now - pathTime >= PLAN_INTERVAL
-                || Math.hypot(goal.x - pathGoal.x, goal.z - pathGoal.z) > PLAN_GOAL_SHIFT;
-        if (!replan) {
+        boolean shifted = Math.hypot(goal.x - pathGoal.x, goal.z - pathGoal.z) > PLAN_GOAL_SHIFT;
+        boolean replan = pathFailed
+                ? now - pathTime >= PLAN_BACKOFF || shifted && now - pathTime >= PLAN_INTERVAL
+                : path.isEmpty() || now - pathTime >= PLAN_INTERVAL || shifted;
+        if (!replan && !path.isEmpty()) {
             while (!path.isEmpty()) {
                 Vec3 w = path.get(0);
                 double d = Math.hypot(w.x - c.x, w.z - c.z);
@@ -1012,12 +1025,14 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
                 if (!reached) break;
                 path = path.subList(1, path.size());
             }
-            replan = path.isEmpty() || !wpClear(terrain, c, e, path.get(0));
+            if (!path.isEmpty() && !wpClear(terrain, c, e, path.get(0))) path = List.of();
+            replan = !pathFailed && path.isEmpty();
         }
-        if (replan) {
-            path = planPath(terrain, c, fwd, e, goal);
+        if (replan && search == null) {
+            startPlan(terrain, c, fwd, e, goal);
             pathGoal = goal;
             pathTime = now;
+            advancePlan();
         }
         return path.isEmpty() ? null : path.get(0);
     }
@@ -1027,15 +1042,28 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         return d < 1.0 || clearRun(lv, c, Math.toDegrees(Math.atan2(-(w.x - c.x), w.z - c.z)), d, e) >= d;
     }
 
-    private List<Vec3> planPath(Ground gr, Vec3 c, Vec3 fwd, SableCompat.Extent e, Vec3 goal) {
+    private void startPlan(Ground gr, Vec3 c, Vec3 fwd, SableCompat.Extent e, Vec3 goal) {
         int r = Math.max(0, (int) Math.ceil((e.halfWidth() - CELL / 2) / CELL)), size = (int) CELL;
         double climb = STEP_HEIGHT, foot = c.y - e.below();
         double start = gr.cellStep(cell(c.x), cell(c.z), size, foot, climb, 2 * climb, 0);
-        List<int[]> cells = PathPlanner.plan(cell(c.x), cell(c.z), Double.isNaN(start) ? foot : start, Math.atan2(fwd.z, fwd.x), cell(goal.x), cell(goal.z),
+        int[] aim = PathPlanner.nearest(cell(goal.x), cell(goal.z), cell(c.x), cell(c.z), SNAP_CELLS,
+                (x, z) -> Double.isNaN(gr.cellStep(x, z, size, foot, SNAP_HEIGHT, SNAP_HEIGHT, r)));
+        searchAim = aim;
+        searchY = c.y;
+        search = new PathPlanner.Search(cell(c.x), cell(c.z), Double.isNaN(start) ? foot : start, Math.atan2(fwd.z, fwd.x), aim[0], aim[1],
                 (fx, fz, fh, tx, tz) -> gr.cellStep(tx, tz, size, fh, climb, climb, r), PLAN_MAX_EXPAND, TURN_WEIGHT);
+    }
+
+    private void advancePlan() {
+        if (search == null) return;
+        List<int[]> cells = search.run(PLAN_SLICE);
+        if (cells == null) return;
+        search = null;
+        int[] last = cells.isEmpty() ? null : cells.get(cells.size() - 1);
+        pathFailed = last == null || last[0] != searchAim[0] || last[1] != searchAim[1];
         List<Vec3> out = new ArrayList<>(cells.size());
-        for (int[] p : cells) out.add(new Vec3(p[0] * CELL, c.y, p[1] * CELL));
-        return out;
+        for (int[] p : cells) out.add(new Vec3(p[0] * CELL, searchY, p[1] * CELL));
+        path = out;
     }
 
     private static int cell(double v) { return (int) Math.floor(v / CELL + 0.5); }
@@ -1130,6 +1158,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     private void deactivateAll() {
+        search = null;
         chase = null;
         for (CommandRole role : CommandRole.values()) deactivateSignal(role);
     }

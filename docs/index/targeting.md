@@ -36,7 +36,7 @@ Scope: cannon/commander/soul runtime AI, target filters, direct redstone signals
   - `api`: `feed(MountedBigCannonContraption, PitchOrientedContraptionEntity, ItemStackHandler)`
 - **Ground** `[util, 52L]` — Whole-block terrain sampler with long-packed column cache for step/clearance checks (`surface`, `free`, `cellStep`).
   - `api`: `surface(double, double, double, double, double)`, `free(double, double, double)`, `cellStep(...)`
-- **PathPlanner** `[util, 121L]` — Theta*-style line-of-sight A* grid/terrain planner with turning penalty and expansion cap.
+- **PathPlanner** `[util, 121L]` — Theta*-style line-of-sight A* grid/terrain planner with turning penalty and expansion cap; `Search.run(slice)` resumes across ticks, `nearest` moves a blocked goal to a free cell.
   - `api`: `plan(int, int, double, int, int, Grid, int, double)`, `plan(int, int, double, double, int, int, Terrain, int, double)`
 - **HeadingPicker** `[util, 35L]` — Sweeps `±20°` increments (`8` steps) from `targetYaw` (with cached `hint`) to find a clear run length `>= max`.
   - `api`: `Pick`, `pick(DoubleUnaryOperator, double, double, int, double)`

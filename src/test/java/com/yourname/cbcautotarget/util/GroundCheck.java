@@ -32,6 +32,16 @@ public final class GroundCheck {
         assert Double.isNaN(flat.surface(10, 0, 0, 1, 1)) : "4 block wall read as a step";
         assert flat.surface(9, 0, 0, 1, 1) == 0 && flat.surface(10, 0, 3, 1, 1) == 4;
         assert !flat.free(9, 0, -3) || flat.free(9, 0, 0);
+        Ground tall = new Ground((x, y, z) -> y < 0 || x >= 18 && y < 30, 1, 6);
+        int[] aim = PathPlanner.nearest(10, 0, 0, 0, 6, (x, z) -> Double.isNaN(tall.cellStep(x, z, 2, 0, 8, 8, 2)));
+        assert aim[0] < 10 && aim[1] == 0 : "goal inside a wall was not moved out " + aim[0] + "," + aim[1];
+        int[] asked = {0};
+        p = PathPlanner.plan(0, 0, 0, 0, aim[0], aim[1], (fx, fz, fh, tx, tz) -> {
+            asked[0]++;
+            return tall.cellStep(tx, tz, 2, fh, 1, 1, 2);
+        }, 2500, 2.0);
+        end = p.get(p.size() - 1);
+        assert end[0] == aim[0] && end[1] == aim[1] && asked[0] < 500 : "goal in a wall: " + asked[0] + " checks";
         System.out.println("GroundCheck OK");
     }
 }

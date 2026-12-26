@@ -28,6 +28,10 @@ public final class PathPlannerCheck {
 
         p = PathPlanner.plan(0, 0, 0, -8, 0, (x, z) -> false, 500, 2.0);
         assert p.get(p.size() - 1)[0] == -8;
+        PathPlanner.Search s = new PathPlanner.Search(0, 0, 0, 0, 10, 0, (fx, fz, fh, tx, tz) -> wall.blocked(tx, tz) ? Double.NaN : 0, 3000, 2.0);
+        int slices = 1;
+        while ((p = s.run(5)) == null) slices++;
+        assert slices > 1 && p.get(p.size() - 1)[0] == 10 && p.get(p.size() - 1)[1] == 0 : "sliced search " + slices;
         System.out.println("PathPlannerCheck OK");
     }
 }

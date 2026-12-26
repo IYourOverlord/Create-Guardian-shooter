@@ -197,15 +197,6 @@ public final class CarryTest {
         changed = true;
     }
 
-    public boolean hang() {
-        boolean wall = mode == Mode.WALK && gait.up().y() <= LEVEL || mode == Mode.STAND && tilted();
-        if (wall && !held) {
-            halt("ходьба выключена на стене");
-            if (mode == Mode.WALK) stop();
-        }
-        return wall;
-    }
-
     public boolean takeForeign() {
         boolean f = foreign;
         foreign = false;
