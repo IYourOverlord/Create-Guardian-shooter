@@ -243,8 +243,9 @@ public final class CarryTest {
         mark(3, from);
         if (route.path() != shown) {
             shown = route.path();
-            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] маршрут из {} к {}: {}", gait.origin(), to,
+            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] маршрут [{}] из {} к {}: {}", route.shape(), gait.origin(), to,
                     shown.stream().map(n -> n.x() + "," + n.y() + "," + n.z() + "," + n.face()).toList());
+            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] terrain up={} {}", gait.up(), route.terrain());
         }
         if (!route.reason().equals(before) && !route.reason().isEmpty()) LOG.info("[carry] {}", route.status());
     }

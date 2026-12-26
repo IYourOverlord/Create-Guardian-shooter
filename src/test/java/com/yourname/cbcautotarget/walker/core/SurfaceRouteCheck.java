@@ -123,6 +123,7 @@ public class SurfaceRouteCheck {
         straightLine(floor, 20, 8);
         shelf();
         awayFromEdge();
+        clearOfPlatform();
         sidestep(wall);
         turnBack(wall);
         detour();
@@ -189,6 +190,18 @@ public class SurfaceRouteCheck {
             route.plan(new V3(-14.5, 5.72, 12.5), new V3(0, 1, 0), List.of(), 100);
         assert route.reason().isEmpty() : "edge " + route.reason();
         for (SurfaceRoute.Node n : route.path()) assert n.face() != 1 || n.y() < 4 || n.z() <= 7 : "hugged the wall edge " + n;
+    }
+
+    private static void clearOfPlatform() {
+        Predicate<V3> solid = p -> p.y() < 63 || p.x() > -37 && p.y() < (p.z() > 46 ? 125 : 85)
+                || p.x() > -38 && p.z() > 42 && p.z() < 43 && p.y() < 120
+                || p.x() > -56 && p.x() < -37 && p.y() > 76 && p.y() < 77 && p.z() > 10 && p.z() < 41;
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 6.7169, 1, 3, 2);
+        route.goal(-51, 77, 25);
+        for (int i = 0; i < 1000 && route.path().isEmpty() && route.reason().isEmpty(); i++)
+            route.plan(new V3(-47.6234, 69.7169, 40.388), new V3(0, 1, 0), List.of(), 100);
+        assert route.reason().isEmpty() && route.path().get(route.path().size() - 1).y() == 77 : "no way onto the platform " + route.reason();
+        for (SurfaceRoute.Node n : route.path()) assert n.face() != 1 || n.y() < 72 || n.y() > 76 || n.z() >= 45 : "brushed the platform " + n;
     }
 
     private static void detour() {

@@ -37,8 +37,8 @@ public final class SurfaceRoute {
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     private static final int CEILING = 3;
-    private static final int LIMIT = 20000;
-    private static final int STALL = 8000;
+    private static final int LIMIT = 30000;
+    private static final int STALL = 12000;
     private static final double CORNER = 4;
     private static final double KEEP = 0.8;
     private static final double GREED = 1.5;
@@ -57,6 +57,10 @@ public final class SurfaceRoute {
     private static final int CHECK = 20;
     private static final int RETRY = 100;
     private static final double CROWDED = 4;
+    private static final double BESIDE = 8;
+    private static final double CLOSE = 2.5;
+    private static final double NEARBY = 1.5;
+    private static final int BERTH = 2;
     private static final double STILL = 0.3;
     private static final int PATIENCE = 200;
     private static final int STUCK_TRIES = 12;
@@ -70,7 +74,7 @@ public final class SurfaceRoute {
     private final Map<Node, Double> cost = new HashMap<>();
     private final Map<Node, Node> parent = new HashMap<>();
     private final List<V3> blocked = new ArrayList<>();
-    private final Map<Node, Boolean> tight = new HashMap<>();
+    private final Map<Node, Double> tight = new HashMap<>();
     private final Set<Node> previous = new HashSet<>();
     private final PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.f(), b.f()));
     private int[] goal, next;
@@ -89,6 +93,21 @@ public final class SurfaceRoute {
         this.reach = reach;
         this.step = maxStep;
         this.tall = Math.max(maxStep + 1, (int) Math.ceil(stand));
+    }
+
+    public String shape() {
+        return "stand=" + stand + " half=" + half + " reach=" + reach + " step=" + step + " beside=" + BESIDE;
+    }
+
+    public String terrain() {
+        StringBuilder out = new StringBuilder();
+        seen.forEach((n, v) -> {
+            if (v == FREE || v.equals(seen.get(new Node(n.x, n.y, n.z - 1, 0)))) return;
+            int z = n.z;
+            while (v.equals(seen.get(new Node(n.x, n.y, z + 1, 0)))) z++;
+            out.append(n.x).append(',').append(n.y).append(',').append(n.z).append(',').append(z).append(',').append(v).append(';');
+        });
+        return out.toString();
     }
 
     public List<Node> path() {
@@ -283,7 +302,7 @@ public final class SurfaceRoute {
     // ponytail: weighted A* (greed 1.5) may return a route longer than the shortest one; upgrade path is a coarser graph for far goals
     private void offer(Node from, Node to, double price) {
         if (to.face == CEILING || blocked(to) || !valid(to)) return;
-        double g = cost.get(from) + price * (previous.contains(to) ? KEEP : 1) * (tight.computeIfAbsent(to, this::crowded) ? CROWDED : 1);
+        double g = cost.get(from) + price * (previous.contains(to) ? KEEP : 1) * tight.computeIfAbsent(to, this::crowding);
         if (g >= cost.getOrDefault(to, Double.MAX_VALUE)) return;
         cost.put(to, g);
         parent.put(to, from);
@@ -469,16 +488,18 @@ public final class SurfaceRoute {
         return false;
     }
 
-    private boolean crowded(Node c) {
+    private double crowding(Node c) {
         int[] n = FACES[c.face], u = FACES[c.face / 2 == 0 ? 2 : 0], v = FACES[c.face / 2 == 2 ? 2 : 4];
-        for (int i = -reach - 1; i <= reach + 1; i++)
-            for (int k = -reach - 1; k <= reach + 1; k++)
-                for (int j = step + 1; j <= (int) stand; j += 2)
-                    if (solid(c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face)) && j >= ground(c, n, u, v, i, k)) return true;
+        int wide = reach + BERTH, near = wide + 1;
+        for (int i = -wide; i <= wide; i++)
+            for (int k = -wide; k <= wide; k++)
+                for (int j = step + 1; j <= (int) stand && Math.max(Math.abs(i), Math.abs(k)) < near; j++)
+                    if (solid(c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face)) && j >= ground(c, n, u, v, i, k)) near = Math.max(Math.abs(i), Math.abs(k));
+        double price = near <= reach ? BESIDE : near == reach + 1 ? CLOSE : near <= wide ? NEARBY : 1;
         for (int i = -1; i <= 1; i++)
             for (int k = -1; k <= 1; k++)
-                if (!footing(c.move(u, i * (reach + 1), c.face).move(v, k * (reach + 1), c.face), n)) return true;
-        return false;
+                if (!footing(c.move(u, i * (reach + 1), c.face).move(v, k * (reach + 1), c.face), n)) return Math.max(price, CROWDED);
+        return price;
     }
 
     private boolean footing(Node foot, int[] n) {
@@ -503,7 +524,7 @@ public final class SurfaceRoute {
         for (int i = 1; i < n; i++) {
             double k = (double) i / n;
             Node c = new Node((int) Math.round(a.x + (b.x - a.x) * k), (int) Math.round(a.y + (b.y - a.y) * k), (int) Math.round(a.z + (b.z - a.z) * k), a.face);
-            if (!valid(c) || blocked(c) || crowded(c)) return false;
+            if (!valid(c) || blocked(c) || crowding(c) > 1) return false;
         }
         return true;
     }
