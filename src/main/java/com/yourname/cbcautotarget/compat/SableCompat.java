@@ -164,7 +164,12 @@ public final class SableCompat {
 
     public static java.util.List<ServerSubLevel> structureBodies(ServerLevel level, BlockPos soulPos) {
         Linked l = collectLinked(level, soulPos, LINK_BLOCKS, LINK_BLOCKS, true);
-        return l == null ? java.util.List.of() : l.reached();
+        if (l == null) return java.util.List.of();
+        java.util.Set<ServerSubLevel> all = new java.util.LinkedHashSet<>(l.reached());
+        for (ServerSubLevel body : l.reached())
+            for (SubLevel other : dev.ryanhcode.sable.api.SubLevelHelper.getConnectedChain(body))
+                if (other instanceof ServerSubLevel s && !s.isRemoved()) all.add(s);
+        return java.util.List.copyOf(all);
     }
 
     public static double structureMass(ServerLevel level, BlockPos soulPos) {

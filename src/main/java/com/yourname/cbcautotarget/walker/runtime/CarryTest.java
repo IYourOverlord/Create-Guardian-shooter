@@ -2,6 +2,15 @@ package com.yourname.cbcautotarget.walker.runtime;
 
 import com.mojang.logging.LogUtils;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
+import com.yourname.cbcautotarget.ModBlocks;
+import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.ticket.SubLevelLoadingTicketType;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.CarryPose;
 import com.yourname.cbcautotarget.walker.core.LegKinematics;
@@ -23,6 +32,8 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,6 +67,13 @@ public final class CarryTest {
     private static final double PUSH_STEP = 0.25;
     private static final double PUSH_MAX = 2;
     private static final int ROUTE_BUDGET = 100;
+    private static final int CHECK = 10;
+    private static final double FOREIGN = 4;
+    private static final double MARGIN = 1;
+    private static final double REACH = 3;
+    private static final double SOLE = 0.15;
+    private static final SubLevelLoadingTicketType<BlockPos> TICKET = SubLevelLoadingTicketType.create(
+            ResourceLocation.fromNamespaceAndPath("cbc_autotarget", "walker"), BlockPos.CODEC);
     private static final List<CarryTest> PENDING = new ArrayList<>();
     private static final Map<UUID, CarryTest> OWNERS = new HashMap<>();
     private static boolean hooked;
@@ -70,6 +88,7 @@ public final class CarryTest {
         final Vector3d linear = new Vector3d(), angular = new Vector3d();
         int leg = -1, joint;
         PhysicsConstraintHandle handle;
+        long shape;
 
         Part(UUID id, Vector3d anchor, CarryPose.Pose world) {
             this.id = id;
@@ -109,6 +128,9 @@ public final class CarryTest {
         }
     }
 
+    private record Obstacle(AABB box, double margin) {}
+
+    private final List<Obstacle> obstacles = new ArrayList<>();
     private final List<Part> parts = new ArrayList<>();
     private final List<Limb> limbs = new ArrayList<>();
     private final List<PhysicsConstraintHandle> noContacts = new ArrayList<>();
@@ -127,7 +149,8 @@ public final class CarryTest {
     private Mode mode = Mode.IDLE;
     private String reason = "";
     private double t, prepare, drift, logAge;
-    private boolean changed;
+    private boolean changed, held, loaded, foreign, waiting;
+    private long checked, gathered;
 
     public boolean takeChanged() {
         boolean c = changed;
@@ -143,8 +166,8 @@ public final class CarryTest {
         return switch (mode) {
             case IDLE -> "";
             case PREPARE -> "подготовка";
-            case WALK -> route != null && !manual() ? route.status() + (gait.stop().isEmpty() ? "" : ", " + gait.stop()) : !gait.stop().isEmpty() ? "ходьба: " + gait.stop() : command.equals(WalkCommand.ZERO) ? "ходьба: нет команды" : "ходьба";
-            case STAND -> reason.isEmpty() ? "стоянка" : "стоянка: " + reason;
+            case WALK -> held ? "стоянка: " + reason : route != null && !manual() ? route.status() + (gait.stop().isEmpty() ? "" : ", " + gait.stop()) : !gait.stop().isEmpty() ? "ходьба: " + gait.stop() : command.equals(WalkCommand.ZERO) ? "ходьба: нет команды" : "ходьба";
+            case STAND -> waiting ? "стоянка: ждём все тела" : reason.isEmpty() ? "стоянка" : "стоянка: " + reason;
             case REFUSED -> "отказ: " + reason;
         };
     }
@@ -152,6 +175,51 @@ public final class CarryTest {
     public void command(WalkCommand cmd, String from) {
         command = cmd;
         source = from;
+        if (manual()) unhalt();
+    }
+
+    public static void register() {}
+
+    public void halt(String why) {
+        if (!moving()) return;
+        held = true;
+        reason = why;
+        changed = true;
+    }
+
+    public void unhalt() {
+        if (!held) return;
+        held = false;
+        reason = "";
+        changed = true;
+    }
+
+    public boolean hang() {
+        boolean wall = mode == Mode.WALK && gait.up().y() <= LEVEL || mode == Mode.STAND && tilted();
+        if (wall && !held) {
+            halt("ходьба выключена на стене");
+            if (mode == Mode.WALK) stop();
+        }
+        return wall;
+    }
+
+    public boolean takeForeign() {
+        boolean f = foreign;
+        foreign = false;
+        return f;
+    }
+
+    public void keepLoaded(ServerLevel in, BlockPos soul) {
+        if (in.getGameTime() % 20 != 0 || mode == Mode.STAND && !held) return;
+        boolean travelling = mode == Mode.PREPARE || mode == Mode.WALK && !held && (manual() || route != null && !route.arrived());
+        forceLoad(in, soul, travelling && CBCAutoTargetConfig.WALKER_FORCE_LOAD.get());
+    }
+
+    public void forceLoad(ServerLevel in, BlockPos soul, boolean on) {
+        ServerSubLevel hull = SableCompat.getSubLevelForBlock(in, soul);
+        if (hull == null || !(SubLevelContainer.getContainer(in) instanceof ServerSubLevelContainer c)) return;
+        if (on) c.addForceLoadTicket(hull, TICKET, soul);
+        else c.removeForceLoadTicket(hull, TICKET, soul);
     }
 
     private boolean manual() {
@@ -196,7 +264,7 @@ public final class CarryTest {
         return new SurfaceRoute((x, y, z) -> {
             var chunk = in.getChunkSource().getChunkNow(x >> 4, z >> 4);
             if (chunk == null) return SurfaceRoute.UNKNOWN;
-            return chunk.getBlockState(at.set(x, y, z)).getCollisionShape(in, at).isEmpty() ? SurfaceRoute.FREE : SurfaceRoute.SOLID;
+            return FootProbe.cell(in, at.set(x, y, z), chunk.getBlockState(at));
         }, stand, Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()) / 2, (int) Math.max(1, Math.round(reach)),
                 (int) Math.round(CBCAutoTargetConfig.WALKER_MAX_STEP.get()));
     }
@@ -223,13 +291,23 @@ public final class CarryTest {
     public void physicsTick(ServerSubLevel hull, BlockPos pos, Direction facing, WalkerController walker, double dt) {
         level = hull.getLevel();
         if (mode == Mode.REFUSED) return;
+        if (loaded) verify(hull);
+        if (held && mode == Mode.WALK) stop();
+        long time = level.getGameTime();
+        boolean check = time - checked >= CHECK;
+        if (check) checked = time;
+        if (mode == Mode.STAND) waiting = parts.stream().anyMatch(p -> body(p.id) == null);
+        if (check && (mode == Mode.WALK || mode == Mode.STAND && !waiting) && unsupported()) {
+            fall("опора разрушена");
+            return;
+        }
         if (mode == Mode.STAND) {
-            if ((!command.equals(WalkCommand.ZERO) || destination != null) && walker.limbs() != null) {
+            if (!waiting && !held && (!command.equals(WalkCommand.ZERO) || destination != null) && walker.limbs() != null) {
                 if (tilted()) resume(hull, pos, facing, walker.limbs());
                 else release(level);
             }
             if (mode == Mode.STAND) {
-                if (parts.stream().anyMatch(p -> p.handle == null || !p.handle.isValid())) pin();
+                pin();
                 return;
             }
         }
@@ -239,9 +317,17 @@ public final class CarryTest {
             begin(hull, pos, facing, found);
         }
         if (mode != Mode.PREPARE && mode != Mode.WALK) return;
+        if (check) {
+            String damage = damage(hull);
+            if (damage != null) {
+                fall(damage);
+                return;
+            }
+            refresh();
+        }
         if (!drive(dt)) {
-            LOG.warn("[carry] {} тело пропало, перенос прерван", pos);
-            stop();
+            if (parts.stream().anyMatch(p -> body(p.id) == null && !unloaded(p.id))) fall("тело конструкции разрушено");
+            else stop();
             return;
         }
         if (!hooked) {
@@ -260,6 +346,150 @@ public final class CarryTest {
         mode = Mode.REFUSED;
         reason = why;
         LOG.info("[carry] отказ: {}", why);
+    }
+
+    private void fall(String why) {
+        release(level);
+        mode = Mode.REFUSED;
+        reason = why;
+        LOG.info("[carry] ведение прекращено: {}", why);
+    }
+
+    private void verify(ServerSubLevel hull) {
+        loaded = false;
+        Part core = parts.stream().filter(p -> p.id.equals(hull.getUniqueId())).findFirst().orElse(null);
+        if (core != null && CarryPose.origin(core.world, hull.logicalPose().rotationPoint(), core.anchor).distance(hull.logicalPose().position()) <= FOREIGN) return;
+        LOG.info("[carry] сохранённые координаты чужие, сброшены");
+        parts.clear();
+        mode = Mode.IDLE;
+        frame = null;
+        held = false;
+        reason = "";
+        foreign = true;
+    }
+
+    private boolean unloaded(UUID id) {
+        return SubLevelContainer.getContainer(level) instanceof ServerSubLevelContainer c && c.getHoldingChunkMap().getHoldingSubLevel(id) != null;
+    }
+
+    private String damage(ServerSubLevel hull) {
+        for (Limb l : limbs) {
+            for (var driver : l.walker.drivers())
+                if (!driver.connected()) return "мотор отключён";
+            if (!level.getBlockState(l.walker.foot()).is(ModBlocks.LEG_FOOT.get())) return "стопа разрушена";
+            if (SableCompat.getSubLevelForBlock(level, l.walker.motors()[0]) != hull) return "нога оторвана от корпуса";
+        }
+        return null;
+    }
+
+    private String overLimit() {
+        int bodies = CBCAutoTargetConfig.WALKER_MAX_BODIES.get();
+        if (parts.size() > bodies) return "тел больше предела " + bodies;
+        double mass = 0, most = CBCAutoTargetConfig.WALKER_MAX_MASS.get();
+        for (Part p : parts) {
+            ServerSubLevel body = body(p.id);
+            if (body != null && body.getMassTracker() != null) mass += body.getMassTracker().getMass();
+        }
+        return most > 0 && mass > most ? "масса больше предела " + most : null;
+    }
+
+    private long shape(ServerSubLevel body) {
+        var b = body.getPlot().getBoundingBox();
+        var m = body.getMassTracker();
+        return java.util.Objects.hash(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ(), m == null ? 0 : m.getMass());
+    }
+
+    private void refresh() {
+        for (Part p : parts) {
+            ServerSubLevel body = body(p.id);
+            if (body == null || shape(body) == p.shape) continue;
+            p.points.clear();
+            sample(p);
+        }
+        String over = overLimit();
+        if (over != null) halt(over);
+    }
+
+    private boolean unsupported() {
+        int total = 0, supported = 0;
+        if (gait != null) {
+            for (int i = 0; i < limbs.size(); i++, total++)
+                if (gait.swinging(i) ? supported(gait.target(i), gait.targetNormal(i)) : supported(gait.foot(i), gait.normal(i))) supported++;
+        } else if (frame != null) {
+            for (Tag leg : frame.getList("Legs", Tag.TAG_COMPOUND)) {
+                double[] v = read((CompoundTag) leg, 6);
+                total++;
+                if (supported(new V3(v[0], v[1], v[2]), new V3(v[3], v[4], v[5]))) supported++;
+            }
+        }
+        return supported < Math.min(3, total);
+    }
+
+    private boolean supported(V3 foot, V3 normal) {
+        V3 c = foot.sub(normal.mul(SOLE));
+        if (!level.isLoaded(BlockPos.containing(c.x(), c.y(), c.z()))) return true;
+        return level.getBlockCollisions(null, new AABB(c.x() - SOLE, c.y() - SOLE, c.z() - SOLE, c.x() + SOLE, c.y() + SOLE, c.z() + SOLE)).iterator().hasNext();
+    }
+
+    private AABB box(Part p, CarryPose.Pose pose) {
+        var b = body(p.id).getPlot().getBoundingBox();
+        Vector3d min = new Vector3d(Double.MAX_VALUE), max = new Vector3d(-Double.MAX_VALUE), w = new Vector3d();
+        for (int i = 0; i < 8; i++) {
+            w.set((i & 1) == 0 ? b.minX() : b.maxX() + 1, (i & 2) == 0 ? b.minY() : b.maxY() + 1, (i & 4) == 0 ? b.minZ() : b.maxZ() + 1);
+            pose.rot().transform(w.sub(p.anchor)).add(pose.pos());
+            min.min(w);
+            max.max(w);
+        }
+        return new AABB(min.x, min.y, min.z, max.x, max.y, max.z);
+    }
+
+    private void gather() {
+        if (gathered == level.getGameTime()) return;
+        gathered = level.getGameTime();
+        obstacles.clear();
+        AABB around = null;
+        Set<UUID> own = new HashSet<>();
+        for (Part p : parts) {
+            own.add(p.id);
+            AABB box = box(p, p.world);
+            around = around == null ? box : around.minmax(box);
+        }
+        if (around == null) return;
+        around = around.inflate(REACH);
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container instanceof ServerSubLevelContainer c)
+            for (ServerSubLevel other : c.getAllSubLevels()) {
+                if (other.isRemoved() || own.contains(other.getUniqueId())) continue;
+                var b = other.boundingBox();
+                AABB box = new AABB(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ());
+                if (box.intersects(around)) obstacles.add(new Obstacle(box, 0));
+            }
+        for (Entity e : level.getEntitiesOfClass(Entity.class, around, e -> e instanceof LivingEntity && !e.isSpectator() || e instanceof AbstractContraptionEntity)) {
+            var on = Sable.HELPER.getTrackingOrVehicleSubLevel(e);
+            if (on == null || !own.contains(on.getUniqueId())) obstacles.add(new Obstacle(e.getBoundingBox(), 0));
+        }
+        for (BlockPos at : BlockPos.betweenClosed(BlockPos.containing(around.minX, around.minY, around.minZ), BlockPos.containing(around.maxX, around.maxY, around.maxZ))) {
+            if (!level.isLoaded(at)) continue;
+            var state = level.getBlockState(at);
+            if (FootProbe.harmful(state)) obstacles.add(new Obstacle(new AABB(at), state.getFluidState().isEmpty() ? MARGIN : 0));
+        }
+    }
+
+    // ponytail: world boxes of whole bodies overestimate tilted links, and a swinging leg is not swept, so it can clip a creature; upgrade path is oriented box overlap along the arc
+    private boolean crowds(Part p, CarryPose.Pose next) {
+        if (obstacles.isEmpty()) return false;
+        AABB now = box(p, p.world), then = box(p, next);
+        for (Obstacle o : obstacles) {
+            AABB box = p.leg < 0 ? o.box().inflate(o.margin()) : o.box();
+            if (overlap(then, box) > overlap(now, box) + 1e-3) return true;
+        }
+        return false;
+    }
+
+    private static double overlap(AABB a, AABB b) {
+        if (!a.intersects(b)) return 0;
+        AABB c = a.intersect(b);
+        return c.getXsize() * c.getYsize() * c.getZsize();
     }
 
     private static V3 plot(Direction facing, V3 v) {
@@ -287,6 +517,11 @@ public final class CarryTest {
             }
             parts.add(new Part(body.getUniqueId(), new Vector3d(body.logicalPose().rotationPoint()),
                     new CarryPose.Pose(new Vector3d(body.logicalPose().position()), new Quaterniond(body.logicalPose().orientation()))));
+        }
+        String over = overLimit();
+        if (over != null) {
+            refuse(over);
+            return;
         }
         for (Part p : parts) {
             p.rel = CarryPose.relative(from, p.world);
@@ -501,7 +736,9 @@ public final class CarryTest {
         List<WalkGait.Hit> supports = gait.supports();
         return parts.stream().noneMatch(p -> {
             List<WalkGait.Hit> under = p.leg < 0 ? List.of() : supports;
-            int next = hits(p, pose(p, hull), under);
+            CarryPose.Pose to = pose(p, hull);
+            if (crowds(p, to)) return true;
+            int next = hits(p, to, under);
             return next > 0 && next > hits(p, p.world, under);
         });
     }
@@ -531,6 +768,7 @@ public final class CarryTest {
         if (body == null) return;
         var b = body.getPlot().getBoundingBox();
         if (b.minX() > b.maxX()) return;
+        p.shape = shape(body);
         for (BlockPos at : BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
             VoxelShape shape = level.getBlockState(at).getCollisionShape(level, at);
             if (shape.isEmpty()) continue;
@@ -596,6 +834,7 @@ public final class CarryTest {
             for (Limb l : limbs) l.q = l.angles(k);
             for (Part p : parts) p.next = target(p, soon);
         } else {
+            gather();
             boolean routed = route != null && !manual();
             WalkCommand cmd = routed ? route.command(gait.origin(), gait.rot(), !gait.stop().isEmpty()) : command;
             String now = String.format(java.util.Locale.ROOT, "vx=%.0f vz=%.0f omega=%.0f (%s)", cmd.vx(), cmd.vz(), cmd.omega(), routed ? "маршрут" : source);
@@ -692,17 +931,19 @@ public final class CarryTest {
     }
 
     private void pin() {
-        for (Part p : parts) if (body(p.id) == null || ledByOther(p.id, this)) return;
-        unpin();
+        int done = 0;
         for (Part p : parts) {
             ServerSubLevel body = body(p.id);
+            if (p.handle != null && p.handle.isValid() || body == null || ledByOther(p.id, this)) continue;
             OWNERS.put(p.id, this);
             Vector3d rp = new Vector3d(body.logicalPose().rotationPoint());
             place(body, CarryPose.origin(p.world, rp, p.anchor), p.world.rot(), new Vector3d(), new Vector3d());
             p.handle = SubLevelPhysicsSystem.get(level).getPipeline().addConstraint(null, body, new FixedConstraintConfiguration(p.world.pos(), p.anchor, p.world.rot()));
+            done++;
         }
+        if (done == 0) return;
         disableContacts();
-        LOG.info("[carry] закреплено тел: {}", parts.size());
+        LOG.info("[carry] закреплено тел: {}", done);
     }
 
     private void unpin() {
@@ -760,6 +1001,8 @@ public final class CarryTest {
         stop();
         frame = null;
         reason = "";
+        held = false;
+        waiting = false;
         return true;
     }
 
@@ -775,6 +1018,10 @@ public final class CarryTest {
             list.add(c);
         }
         tag.put(KEY, list);
+        if (held) {
+            tag.putBoolean("WalkerHeld", true);
+            tag.putString("WalkerWhy", reason);
+        }
         CompoundTag now = gait != null ? frame() : frame;
         if (now != null) tag.put(FRAME, now);
     }
@@ -784,7 +1031,8 @@ public final class CarryTest {
         mode = Mode.IDLE;
         stop();
         frame = tag.contains(FRAME, Tag.TAG_COMPOUND) ? tag.getCompound(FRAME) : null;
-        reason = "";
+        held = tag.getBoolean("WalkerHeld");
+        reason = tag.getString("WalkerWhy");
         for (Tag entry : tag.getList(KEY, Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) entry;
             double[] v = new double[10];
@@ -793,5 +1041,6 @@ public final class CarryTest {
                     new CarryPose.Pose(new Vector3d(v[3], v[4], v[5]), new Quaterniond(v[6], v[7], v[8], v[9]))));
         }
         if (!parts.isEmpty()) mode = Mode.STAND;
+        loaded = !parts.isEmpty();
     }
 }

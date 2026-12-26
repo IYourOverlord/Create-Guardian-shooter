@@ -27,6 +27,7 @@ public class CBCAutoTarget {
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
+        com.yourname.cbcautotarget.walker.runtime.CarryTest.register();
         SafeNbtWriterRegistry.REGISTRY.register(
                 ModBlockEntities.COMMANDER.get(),
                 (be, tag, registries) -> {

@@ -51,7 +51,21 @@ public class SurfaceRouteCheck {
         assert !r.reason().isEmpty() && r.path().get(r.path().size() - 1).equals(new SurfaceRoute.Node(20, 0, 0, 2)) : "nearest to an unreachable goal " + r.path();
 
         r = plan(floor, 10, 20, 0, 0);
-        assert r.path().isEmpty() && r.reason().contains("незагруж") : "unloaded goal " + r.reason();
+        assert r.path().get(r.path().size() - 1).x() == 10 && r.reason().contains("незагруж") : "unloaded goal " + r.reason();
+
+        double[] edge = {10};
+        r = new SurfaceRoute((x, y, z) -> x > edge[0] ? SurfaceRoute.UNKNOWN : y < 0 ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 2.5, 1, 2, 2);
+        r.goal(20, 0, 0);
+        for (int i = 0; i < 1000; i++) {
+            if (i == 500) edge[0] = 100;
+            r.plan(new V3(0.5, 2.5, 0.5), new V3(0, 1, 0), List.of(), 100);
+        }
+        assert r.reason().isEmpty() && r.path().get(r.path().size() - 1).x() >= 19 : "route was not extended after loading " + r.reason();
+
+        r = new SurfaceRoute((x, y, z) -> y == -1 && x > 8 && x < 12 && Math.abs(z) < 8 ? SurfaceRoute.AVOID : y < 0 ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 2.5, 1, 2, 2);
+        r.goal(20, 0, 0);
+        for (int i = 0; i < 1000 && r.path().isEmpty(); i++) r.plan(new V3(0.5, 2.5, 0.5), new V3(0, 1, 0), List.of(), 100);
+        assert !r.path().isEmpty() && r.path().stream().noneMatch(n -> n.x() > 8 && n.x() < 12 && Math.abs(n.z()) < 8) : "stepped on an avoided surface " + r.path();
         r = plan(p -> floor.test(p) || p.x() > 10 && p.x() < 11 && p.y() < 30, 10, 9, 0, 0);
         assert r.path().stream().allMatch(n -> n.x() <= 10) : "route left the loaded area";
 

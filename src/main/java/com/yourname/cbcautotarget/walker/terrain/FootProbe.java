@@ -2,6 +2,14 @@ package com.yourname.cbcautotarget.walker.terrain;
 
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.walker.core.Lowest;
+import com.yourname.cbcautotarget.walker.core.SurfaceRoute;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import com.yourname.cbcautotarget.walker.core.V3;
 import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -63,7 +71,28 @@ public final class FootProbe {
     public static BlockHitResult surface(ServerLevel level, Vec3 from, Vec3 to) {
         BlockHitResult hit = clip(level, from, to);
         if (hit.getType() == HitResult.Type.MISS || hit.isInside()) return null;
-        return hazard(level, hit.getBlockPos(), hit.getBlockPos().relative(hit.getDirection())) ? null : hit;
+        return noFooting(level.getBlockState(hit.getBlockPos())) || harmful(level.getBlockState(hit.getBlockPos().relative(hit.getDirection()))) ? null : hit;
+    }
+
+    private static final TagKey<Block> FRAGILE = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("sable", "fragile"));
+    private static final double THIN = 0.25;
+
+    public static boolean harmful(BlockState s) {
+        return !s.getFluidState().isEmpty() || s.is(FRAGILE) || s.is(Blocks.TNT) || s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.CACTUS)
+                || s.is(BlockTags.CAMPFIRES) || s.is(BlockTags.FIRE) || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.POWDER_SNOW)
+                || s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL) || s.is(Blocks.END_GATEWAY)
+                || s.is(Blocks.MOVING_PISTON) || s.is(Blocks.PISTON_HEAD);
+    }
+
+    private static boolean noFooting(BlockState s) {
+        return harmful(s) || s.is(BlockTags.LEAVES) || s.is(BlockTags.FENCES) || s.is(BlockTags.WALLS) || s.is(BlockTags.FENCE_GATES)
+                || s.is(BlockTags.DOORS) || s.is(BlockTags.TRAPDOORS) || s.getBlock() instanceof IronBarsBlock || s.getBlock() instanceof PistonBaseBlock;
+    }
+
+    public static int cell(BlockGetter level, BlockPos at, BlockState s) {
+        if (noFooting(s)) return SurfaceRoute.AVOID;
+        var shape = s.getCollisionShape(level, at);
+        return shape.isEmpty() || shape.max(Direction.Axis.Y) <= THIN ? SurfaceRoute.FREE : SurfaceRoute.SOLID;
     }
 
     private static boolean hazard(ServerLevel level, BlockPos under, BlockPos beside) {

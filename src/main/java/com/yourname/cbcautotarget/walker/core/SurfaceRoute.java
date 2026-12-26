@@ -12,7 +12,7 @@ import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
 
 public final class SurfaceRoute {
-    public static final int FREE = 0, SOLID = 1, UNKNOWN = 2;
+    public static final int FREE = 0, SOLID = 1, UNKNOWN = 2, AVOID = 3;
 
     public interface Cells {
         int at(int x, int y, int z);
@@ -75,7 +75,7 @@ public final class SurfaceRoute {
     private int[] goal;
     private List<Node> path = List.of();
     private String reason = "";
-    private boolean searching, arrived, waiting, gaveUp, stale;
+    private boolean searching, arrived, waiting, gaveUp, stale, beyond;
     private int at, ticks, expanded, tries, idle, improved;
     private Node best;
     private double near;
@@ -130,7 +130,7 @@ public final class SurfaceRoute {
         if (goal == null || gaveUp) return;
         ticks++;
         if (searching) search(budget);
-        else if (path.isEmpty() || stale) {
+        else if (path.isEmpty() || stale || beyond && ticks >= RETRY) {
             if (reason.isEmpty() || ticks >= RETRY) start(origin, up, feet);
         } else if (ticks % CHECK == 0) {
             seen.clear();
@@ -158,10 +158,7 @@ public final class SurfaceRoute {
         expanded = 0;
         improved = 0;
         near = Double.MAX_VALUE;
-        if (cell(goal[0], goal[1], goal[2]) == UNKNOWN) {
-            fail("точка в незагруженной области");
-            return;
-        }
+        beyond = cell(goal[0], goal[1], goal[2]) == UNKNOWN;
         boolean level = up.dot(new Node(0, 0, 0, cardinal(up)).normal()) >= LEVEL;
         if (level) seed(nearest(origin.sub(up.mul(stand)), cardinal(up)));
         if (open.isEmpty()) for (WalkGait.Hit foot : feet) {
@@ -231,7 +228,7 @@ public final class SurfaceRoute {
                 searching = false;
                 return;
             }
-            follow(best, "цель недоступна, путь до ближайшего места");
+            follow(best, beyond ? "точка в незагруженной области, путь к краю" : "цель недоступна, путь до ближайшего места");
         }
     }
 

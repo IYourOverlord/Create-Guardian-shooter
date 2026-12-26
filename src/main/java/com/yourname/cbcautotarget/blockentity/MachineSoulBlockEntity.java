@@ -379,6 +379,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     public void setWalkerNative(boolean on) {
         this.walkerNative = on;
+        if (on) carry.unhalt();
         setChanged();
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -398,6 +399,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
             if (!Level.isInSpawnableBounds(next)) return;
         }
         destination = next;
+        carry.unhalt();
         setChanged();
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -513,11 +515,16 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         be.carry.command(cmd, be.commandSource);
         be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, cmd);
         if (be.walker.takeCaptured()) be.setChanged();
-        if (!be.carrying() && be.carry.release(sl)) {
+        if (!be.carrying() && !be.carry.hang() && be.carry.release(sl)) {
             be.walker.stop();
             be.setChanged();
         }
         if (be.carry.takeChanged()) be.setChanged();
+        if (be.carry.takeForeign()) {
+            be.destination = null;
+            be.setChanged();
+        }
+        be.carry.keepLoaded(sl, pos);
         be.carry.destination(be.destination != null ? be.destination : be.chase);
         be.carry.plan(sl);
         be.carry.draw(sl);
@@ -536,7 +543,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (!powered && be.redstoneWasPowered) {
             be.setRequireSubLevel(false);
             be.setTargetSearchActive(false);
-        }
+            be.carry.halt("пропал редстоун");
+        } else if (powered && !be.redstoneWasPowered) be.carry.unhalt();
         be.redstoneWasPowered = powered;
 
         boolean operational = be.requireSubLevel
@@ -599,7 +607,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        if (carrying()) {
+        if (carrying() || carry.hang()) {
             carry.physicsTick(subLevel, worldPosition, getBlockState().getValue(MachineSoulBlock.FACING), walker, timeStep);
             return;
         }
@@ -1127,6 +1135,8 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void setRemoved() {
+        if (level instanceof ServerLevel sl && SableCompat.isAvailable() && !sl.getBlockState(worldPosition).is(ModBlocks.MACHINE_SOUL.get()))
+            carry.forceLoad(sl, worldPosition, false);
         walker.stop();
         carry.stop();
         deactivateAll();

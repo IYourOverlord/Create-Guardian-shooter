@@ -38,6 +38,9 @@ public class CBCAutoTargetConfig {
     public static final ModConfigSpec.DoubleValue WALKER_TWIST;
     public static final ModConfigSpec.BooleanValue WALKER_TRACE;
     public static final ModConfigSpec.BooleanValue WALKER_CARRY;
+    public static final ModConfigSpec.BooleanValue WALKER_FORCE_LOAD;
+    public static final ModConfigSpec.IntValue WALKER_MAX_BODIES;
+    public static final ModConfigSpec.DoubleValue WALKER_MAX_MASS;
 
     static {
         BUILDER.comment("Targeting and ballistics.").push("targeting");
@@ -75,6 +78,9 @@ public class CBCAutoTargetConfig {
         WALKER_TWIST = BUILDER.comment("Strength of tilting the body to pull feet that do not reach the ground. 0 disables it.").defineInRange("twist", 1.0, 0.0, 4.0);
         WALKER_TRACE = BUILDER.comment("Per-tick walking trace: one line per tick with the state of each leg.", "Greatly inflates the log; enable only for debugging.").define("trace", false);
         WALKER_CARRY = BUILDER.comment("Kinematic walking: move smoothly into the stand pose, then the block places all bodies itself and walks on the floor", "by chair or target commands. Turning walking off releases the structure.").define("carry_test", false);
+        WALKER_FORCE_LOAD = BUILDER.comment("Kinematic walking: keep the structure and the chunks around it loaded while it travels.").define("carry_force_load", false);
+        WALKER_MAX_BODIES = BUILDER.comment("Kinematic walking: largest number of bodies one block may carry.").defineInRange("carry_max_bodies", 64, 1, 1024);
+        WALKER_MAX_MASS = BUILDER.comment("Kinematic walking: largest total mass one block may carry. 0 means no limit.").defineInRange("carry_max_mass", 0.0, 0.0, 1.0E9);
         BUILDER.pop();
         SPEC = BUILDER.build();
     }
