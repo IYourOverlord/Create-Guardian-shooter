@@ -51,6 +51,7 @@ public final class SurfaceRoute {
     private static final int SIGHT = 12;
     private static final int FAR = 24;
     private static final double SIDE = Math.toRadians(60);
+    private static final double BEHIND = Math.toRadians(120);
     private static final double AHEAD = 0.25;
     private static final int MOVED = 2;
     private static final int CHECK = 20;
@@ -75,7 +76,7 @@ public final class SurfaceRoute {
     private int[] goal, next;
     private List<Node> path = List.of();
     private String reason = "";
-    private boolean searching, arrived, waiting, gaveUp, stale, beyond;
+    private boolean searching, arrived, waiting, gaveUp, stale, beyond, about;
     private int at, ticks, expanded, tries, idle, improved;
     private Node best;
     private double near;
@@ -446,6 +447,12 @@ public final class SurfaceRoute {
         V3 run = path.get(far).surface().sub(origin).across(n);
         double off = Math.IEEEremainder(angle, Math.PI / 2);
         if (Math.abs(off) > TURN_ONLY) off = 0;
+        if (n.y() < 0.5 && run.len() > PASSED) {
+            V3 ahead = WalkGait.rotate(rot.conjugate(new Quaterniond()), run);
+            double course = Math.atan2(ahead.z(), ahead.x());
+            about = Math.abs(course) > (about ? AHEAD : BEHIND);
+            if (about) return new WalkCommand(0, 0, Math.signum(course));
+        }
         if (n.y() >= 0.5 && run.len() >= stand) {
             V3 ahead = WalkGait.rotate(rot.conjugate(new Quaterniond()), run);
             double course = Math.atan2(ahead.z(), ahead.x());
@@ -468,6 +475,15 @@ public final class SurfaceRoute {
             for (int k = -reach - 1; k <= reach + 1; k++)
                 for (int j = step + 1; j <= (int) stand; j += 2)
                     if (solid(c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face)) && j >= ground(c, n, u, v, i, k)) return true;
+        for (int i = -1; i <= 1; i++)
+            for (int k = -1; k <= 1; k++)
+                if (!footing(c.move(u, i * (reach + 1), c.face).move(v, k * (reach + 1), c.face), n)) return true;
+        return false;
+    }
+
+    private boolean footing(Node foot, int[] n) {
+        for (int j = -tall; j <= step; j++)
+            if (solid(foot.move(n, j, foot.face))) return true;
         return false;
     }
 

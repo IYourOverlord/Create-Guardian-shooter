@@ -142,7 +142,7 @@ public final class CarryTest {
     private V3[] home;
     private CompoundTag frame;
     private SurfaceRoute route;
-    private BlockPos destination, followed;
+    private BlockPos destination;
     private List<SurfaceRoute.Node> shown;
     private volatile WalkCommand command = WalkCommand.ZERO;
     private String said = "", source = "", heard;
@@ -163,6 +163,10 @@ public final class CarryTest {
 
     public boolean moving() {
         return mode == Mode.PREPARE || mode == Mode.WALK || mode == Mode.STAND;
+    }
+
+    public boolean climbed() {
+        return mode == Mode.WALK && gait != null ? gait.up().y() <= LEVEL : mode == Mode.STAND && tilted();
     }
 
     public String status() {
@@ -225,7 +229,7 @@ public final class CarryTest {
     }
 
     public void plan(ServerLevel in) {
-        BlockPos to = destination != null || route == null || gait == null || gait.up().y() > LEVEL ? destination : followed;
+        BlockPos to = destination;
         if (to == null || mode != Mode.WALK) {
             route = null;
             return;
@@ -233,7 +237,6 @@ public final class CarryTest {
         if (route == null) route = route(in);
         if (route == null) return;
         String before = route.reason();
-        followed = to;
         route.goal(to.getX(), to.getY(), to.getZ());
         long from = System.nanoTime();
         route.plan(gait.origin(), gait.up(), gait.supports(), ROUTE_BUDGET);
@@ -681,7 +684,7 @@ public final class CarryTest {
         CompoundTag tag = write(rot.x, rot.y, rot.z, rot.w);
         ListTag legs = new ListTag();
         for (int i = 0; i < limbs.size(); i++) {
-            V3 foot = gait.foot(i), normal = gait.normal(i);
+            V3 foot = gait.swinging(i) ? gait.target(i) : gait.foot(i), normal = gait.swinging(i) ? gait.targetNormal(i) : gait.normal(i);
             double[] q = limbs.get(i).q, v = new double[9 + q.length];
             double[] head = {foot.x(), foot.y(), foot.z(), normal.x(), normal.y(), normal.z(), home[i].x(), home[i].y(), home[i].z()};
             System.arraycopy(head, 0, v, 0, 9);

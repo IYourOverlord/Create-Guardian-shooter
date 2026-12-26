@@ -122,7 +122,9 @@ public class SurfaceRouteCheck {
         }
         straightLine(floor, 20, 8);
         shelf();
+        awayFromEdge();
         sidestep(wall);
+        turnBack(wall);
         detour();
         partition(0);
         partition(12);
@@ -162,6 +164,31 @@ public class SurfaceRouteCheck {
             }
         }
         assert route.arrived() && turned < 0.35 : "turned instead of sidestepping on a wall " + turned;
+    }
+
+    private static void turnBack(Predicate<V3> solid) {
+        WalkGait g = WalkGaitCheck.tall(WalkGaitCheck.rk2());
+        WalkGait.Ground ground = WalkGaitCheck.march(solid);
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        for (int y : new int[]{22, 8}) {
+            route.goal(10, y, 0);
+            for (int i = 0; i < 300 / DT && (i < 80 || !route.arrived()); i++) {
+                route.plan(g.origin(), g.up(), g.supports(), 100);
+                g.step(route.command(g.origin(), g.rot(), !g.stop().isEmpty()), DT, ground, (at, frame) -> true);
+            }
+        }
+        V3 face = WalkGait.rotate(g.rot(), new V3(1, 0, 0));
+        assert route.arrived() && face.y() < -0.8 : "walked backwards down a wall " + face + g.origin() + " " + route.status();
+    }
+
+    private static void awayFromEdge() {
+        Predicate<V3> solid = p -> p.y() < 0 || p.x() > 10 && p.y() < 60 && p.z() < 12;
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+        route.goal(10, 50, -2);
+        for (int i = 0; i < 1000 && route.path().isEmpty() && route.reason().isEmpty(); i++)
+            route.plan(new V3(-14.5, 5.72, 12.5), new V3(0, 1, 0), List.of(), 100);
+        assert route.reason().isEmpty() : "edge " + route.reason();
+        for (SurfaceRoute.Node n : route.path()) assert n.face() != 1 || n.y() < 4 || n.z() <= 7 : "hugged the wall edge " + n;
     }
 
     private static void detour() {

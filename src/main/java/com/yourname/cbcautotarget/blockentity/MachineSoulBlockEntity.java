@@ -890,11 +890,22 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         double targetYawDeg = Math.toDegrees(Math.atan2(-toTarget.x, toTarget.z));
         double yawDiff = wrapDeg(targetYawDeg - facingYawDeg);
 
+        if (carry.climbed()) {
+            double range = Math.max(keepDistance, standStillDistance);
+            chase = range > 0 && toTarget.length() <= range + 1.5 ? null : BlockPos.containing(worldCenter.add(toTarget));
+            for (CommandRole role : new CommandRole[]{CommandRole.MOVE_FORWARD, CommandRole.MOVE_BACKWARD,
+                    CommandRole.MOVE_LEFT, CommandRole.MOVE_RIGHT, CommandRole.MOVE_UP, CommandRole.MOVE_DOWN})
+                setSignalActive(role, false, sl);
+            setSignalActive(CommandRole.FIRE, !followMode && Math.abs(yawDiff) <= attackFov, sl);
+            return;
+        }
+
         Steer steer = steer(sl, searchLevel, worldCenter, worldFacing, targetYawDeg, facingYawDeg,
                 Math.hypot(toTarget.x, toTarget.z));
         double moveYawDiff = wrapDeg(targetYawDeg + steer.offsetDeg() - facingYawDeg);
 
-        double hDist = Math.sqrt(toTarget.x * toTarget.x + toTarget.z * toTarget.z);
+        double hDist = carrying() && Math.max(keepDistance, standStillDistance) > 0
+                ? toTarget.length() : Math.sqrt(toTarget.x * toTarget.x + toTarget.z * toTarget.z);
         boolean advancing = false;
         chase = !followMode && hDist > Math.max(5, Math.max(keepDistance, standStillDistance) + 1.5)
                 ? BlockPos.containing(worldCenter.add(toTarget)) : null;
