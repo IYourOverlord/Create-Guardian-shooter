@@ -323,6 +323,10 @@ public final class SurfaceRoute {
         return cell(n.x, n.y, n.z) == SOLID;
     }
 
+    private boolean avoid(Node n) {
+        return cell(n.x, n.y, n.z) == AVOID;
+    }
+
     private boolean stands(Node n) {
         return free(n) && solid(n.move(FACES[n.face], -1, n.face));
     }
@@ -348,6 +352,10 @@ public final class SurfaceRoute {
         if (!stands(c)) return false;
         int[] n = FACES[c.face], u = FACES[c.face / 2 == 0 ? 2 : 0], v = FACES[c.face / 2 == 2 ? 2 : 4];
         int low = Math.max(0, Math.min(step, (int) stand - 1)), high = (int) Math.ceil(stand) + half;
+        for (int i = -half - 1; i <= half + 1; i++)
+            for (int k = -half - 1; k <= half + 1; k++)
+                for (int j = low; j <= high; j++)
+                    if (avoid(c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face))) return false;
         for (int[] axis : new int[][]{u, v}) {
             int run = 1;
             for (int side = -1; side <= 1; side += 2)
@@ -495,7 +503,10 @@ public final class SurfaceRoute {
         for (int i = -wide; i <= wide; i++)
             for (int k = -wide; k <= wide; k++)
                 for (int j = step + 1; j <= (int) stand && Math.max(Math.abs(i), Math.abs(k)) < near; j++)
-                    if (solid(c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face)) && j >= ground(c, n, u, v, i, k)) near = Math.max(Math.abs(i), Math.abs(k));
+                    {
+                    Node at = c.move(u, i, c.face).move(v, k, c.face).move(n, j, c.face);
+                    if (avoid(at) || solid(at) && j >= ground(c, n, u, v, i, k)) near = Math.max(Math.abs(i), Math.abs(k));
+                }
         double price = near <= reach ? BESIDE : near == reach + 1 ? CLOSE : near <= wide ? NEARBY : 1;
         for (int i = -1; i <= 1; i++)
             for (int k = -1; k <= 1; k++)

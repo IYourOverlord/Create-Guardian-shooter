@@ -104,6 +104,14 @@ public class SurfaceRouteCheck {
         SurfaceRoute.Node last = r.path().get(r.path().size() - 1);
         assert Math.abs(last.x() - 200) <= 1 && Math.abs(last.z() - 30) <= 1 : "the last goal was lost " + last;
 
+        for (int height : new int[]{5, 8}) {
+            r = new SurfaceRoute((x, y, z) -> x >= 8 && x < 13 && y >= 0 && y < height && Math.abs(z) <= 2 ? SurfaceRoute.AVOID : y < 0 ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 5.72, 1, 3, 2);
+            r.goal(24, 0, 0);
+            for (int i = 0; i < 1000 && r.path().isEmpty(); i++) r.plan(new V3(0, 5.72, 0), new V3(0, 1, 0), List.of(), 100);
+            assert r.path().get(r.path().size() - 1).x() >= 23 : "no way around leaves " + r.reason();
+            assert r.path().stream().noneMatch(p -> p.x() >= 6 && p.x() < 15 && Math.abs(p.z()) <= 4) : "hull brushes leaves " + r.path();
+        }
+
         WalkGaitCheck.rig();
         walk(floor, false, 12, 0, 9);
         walk(floor, false, -15, 0, 0);
