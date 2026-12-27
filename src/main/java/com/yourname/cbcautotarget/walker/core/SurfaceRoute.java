@@ -65,6 +65,7 @@ public final class SurfaceRoute {
     private static final int PATIENCE = 200;
     private static final int STUCK_TRIES = 12;
     private static final int LEDGE = Integer.MIN_VALUE;
+    private static final int BARRIER = LEDGE + 1;
 
     private final Cells cells;
     private final double stand;
@@ -514,7 +515,7 @@ public final class SurfaceRoute {
             Node column = c.move(u, (int) Math.round((double) i * d / m), c.face).move(v, (int) Math.round((double) k * d / m), c.face);
             while (h > -tall && !solid(column.move(n, h - 1, c.face))) h--;
             for (int rise = 1; solid(column.move(n, h, c.face)); rise++, h++)
-                if (rise > step) return LEDGE;
+                if (rise > step) return wall(column, n) ? BARRIER : LEDGE;
         }
         return h;
     }

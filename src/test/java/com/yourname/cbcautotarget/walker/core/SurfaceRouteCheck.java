@@ -124,6 +124,7 @@ public class SurfaceRouteCheck {
         shelf();
         awayFromEdge();
         clearOfPlatform();
+        shelfBehindWall();
         sidestep(wall);
         turnBack(wall);
         detour();
@@ -202,6 +203,15 @@ public class SurfaceRouteCheck {
             route.plan(new V3(-47.6234, 69.7169, 40.388), new V3(0, 1, 0), List.of(), 100);
         assert route.reason().isEmpty() && route.path().get(route.path().size() - 1).y() == 77 : "no way onto the platform " + route.reason();
         for (SurfaceRoute.Node n : route.path()) assert n.face() != 1 || n.y() < 72 || n.y() > 76 || n.z() >= 45 : "brushed the platform " + n;
+    }
+
+    private static void shelfBehindWall() {
+        Predicate<V3> solid = p -> p.y() < 0 || p.x() > 10 && p.x() < 11 && p.y() < 20 || p.x() > 11 && p.y() > 2 && p.y() < 3;
+        SurfaceRoute route = new SurfaceRoute((a, b, c) -> solid.test(new V3(a + 0.5, b + 0.5, c + 0.5)) ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 6.7169, 1, 3, 2);
+        route.goal(9, 0, 0);
+        for (int i = 0; i < 1000 && route.path().isEmpty() && route.reason().isEmpty(); i++)
+            route.plan(new V3(0.5, 6.7169, 0.5), new V3(0, 1, 0), List.of(), 100);
+        assert !route.path().isEmpty() && route.reason().isEmpty() : "a shelf behind the wall blocked its foot " + route.reason();
     }
 
     private static void detour() {
