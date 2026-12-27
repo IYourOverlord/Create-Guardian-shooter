@@ -18,7 +18,7 @@ public record ScanReport(List<LegReport> legs, List<String> warnings) {
     }
 
     public String text() {
-        StringBuilder sb = new StringBuilder("ног OK: " + count(LegStatus.OK) + " из " + legs.size());
+        StringBuilder sb = new StringBuilder("legs OK: " + count(LegStatus.OK) + " of " + legs.size());
         for (LegReport l : legs) sb.append("\n  ").append(l.slot() == null ? "?" : l.slot().side() + " " + l.slot().index()).append(' ').append(l.status()).append(": ").append(l.message());
         for (String w : warnings) sb.append("\n  ! ").append(w);
         return sb.toString();

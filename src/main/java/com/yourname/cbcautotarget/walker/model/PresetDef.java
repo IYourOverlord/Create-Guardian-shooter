@@ -16,7 +16,7 @@ public record PresetDef(int version, String name, int legCount, List<SlotPhase> 
 
     public record SlotPhase(LegSlot slot, int group, double phase) {
         public SlotPhase {
-            Objects.requireNonNull(slot, "у слота пресета нет поля slot");
+            Objects.requireNonNull(slot, "preset slot has no slot field");
         }
     }
 
@@ -31,16 +31,16 @@ public record PresetDef(int version, String name, int legCount, List<SlotPhase> 
 
     public List<String> validate() {
         List<String> e = new ArrayList<>();
-        if (version != VERSION) e.add("версия формата " + version + ", поддерживается " + VERSION);
-        if (name == null || name.isBlank() || name.length() > 64) e.add("name: нужна непустая строка до 64 символов");
-        if (legCount < 2 || legCount > 8 || legCount % 2 != 0) e.add("legCount: чётное число от 2 до 8, получено " + legCount);
-        if (slots.size() != legCount) e.add("slots: " + slots.size() + " записей при legCount " + legCount);
+        if (version != VERSION) e.add("format version " + version + ", supported " + VERSION);
+        if (name == null || name.isBlank() || name.length() > 64) e.add("name: non-empty string up to 64 chars required");
+        if (legCount < 2 || legCount > 8 || legCount % 2 != 0) e.add("legCount: even number from 2 to 8, got " + legCount);
+        if (slots.size() != legCount) e.add("slots: " + slots.size() + " entries for legCount " + legCount);
         Set<LegSlot> seen = new HashSet<>();
         for (SlotPhase s : slots) {
             LegSlot l = s.slot();
-            if (l.side() == Side.UNKNOWN) e.add("slots: у слота " + l.index() + " нет стороны LEFT или RIGHT");
-            if (l.index() > legCount / 2) e.add("slots: номер ноги " + l.index() + " больше " + legCount / 2);
-            if (!seen.add(l)) e.add("slots: повторяется слот " + l.side() + " " + l.index());
+            if (l.side() == Side.UNKNOWN) e.add("slots: slot " + l.index() + " has no LEFT or RIGHT side");
+            if (l.index() > legCount / 2) e.add("slots: leg number " + l.index() + " exceeds " + legCount / 2);
+            if (!seen.add(l)) e.add("slots: duplicate slot " + l.side() + " " + l.index());
             range(e, "group", s.group(), 0, 7);
             range(e, "phase", s.phase(), 0, 1);
         }
@@ -57,7 +57,7 @@ public record PresetDef(int version, String name, int legCount, List<SlotPhase> 
     }
 
     private static void range(List<String> e, String field, double v, double lo, double hi) {
-        if (!(v >= lo && v <= hi)) e.add(field + ": вне диапазона " + lo + ".." + hi + ", получено " + v);
+        if (!(v >= lo && v <= hi)) e.add(field + ": out of range " + lo + ".." + hi + ", got " + v);
     }
 
     public String toJson() {
@@ -69,9 +69,9 @@ public record PresetDef(int version, String name, int legCount, List<SlotPhase> 
         try {
             p = GSON.fromJson(json, PresetDef.class);
         } catch (RuntimeException ex) {
-            return new Result(null, List.of("некорректный JSON пресета: " + ex.getMessage() + (ex.getCause() == null ? "" : " (" + ex.getCause().getMessage() + ")")));
+            return new Result(null, List.of("bad preset JSON: " + ex.getMessage() + (ex.getCause() == null ? "" : " (" + ex.getCause().getMessage() + ")")));
         }
-        if (p == null) return new Result(null, List.of("пустой JSON пресета"));
+        if (p == null) return new Result(null, List.of("empty preset JSON"));
         List<String> errors = p.validate();
         return new Result(errors.isEmpty() ? p : null, errors);
     }

@@ -153,9 +153,9 @@ public class GaitEngine {
             double[] q0 = zero(l);
             V3 st = l.tip();
             String name = l.slot().side() + " " + l.slot().index();
-            if (!kin.solve(st, UP, q0).reached()) throw new IllegalArgumentException("поза скана недостижима для IK, нога " + name);
+            if (!kin.solve(st, UP, q0).reached()) throw new IllegalArgumentException("scan pose unreachable for IK, leg " + name);
             double base = radius(kin, st, q0, 0);
-            if (strict && base < MIN_RADIUS) throw new IllegalArgumentException("в позе скана нога " + name + " не может шагнуть: запас " + base);
+            if (strict && base < MIN_RADIUS) throw new IllegalArgumentException("in the scan pose leg " + name + " cannot step: room " + base);
             double lifted = lift;
             while (lifted > 0 && !ring(kin, st, q0, lifted, LIFT_KEEP * base)) lifted -= LIFT_STEP;
             lift = Math.max(0, Math.min(lift, lifted));

@@ -51,7 +51,7 @@ public class SurfaceRouteCheck {
         assert !r.reason().isEmpty() && r.path().get(r.path().size() - 1).equals(new SurfaceRoute.Node(20, 0, 0, 2)) : "nearest to an unreachable goal " + r.path();
 
         r = plan(floor, 10, 20, 0, 0);
-        assert r.path().get(r.path().size() - 1).x() == 10 && r.reason().contains("незагруж") : "unloaded goal " + r.reason();
+        assert r.path().get(r.path().size() - 1).x() == 10 && r.reason().contains("unloaded") : "unloaded goal " + r.reason();
 
         double[] edge = {10};
         r = new SurfaceRoute((x, y, z) -> x > edge[0] ? SurfaceRoute.UNKNOWN : y < 0 ? SurfaceRoute.SOLID : SurfaceRoute.FREE, 2.5, 1, 2, 2);

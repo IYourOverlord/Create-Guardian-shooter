@@ -52,11 +52,11 @@ public record RigProfile(double legShare, double margin, double[] margin3, doubl
     }
 
     public String brief(double configured) {
-        return String.format(Locale.ROOT, "ноги %.0f%%, на 3 стопах %.2f, сдвиг %.2f%s", legShare * 100, low(), shift, warns(configured) ? " > " + configured + "!" : "");
+        return String.format(Locale.ROOT, "legs %.0f%%, on 3 feet %.2f, shift %.2f%s", legShare * 100, low(), shift, warns(configured) ? " > " + configured + "!" : "");
     }
 
     public String text() {
-        return String.format(Locale.ROOT, "ноги %.0f%% массы, запас на %d стопах %.2f, при подъёме ноги %s, сдвиг центра до центра опоры %s, weight_shift >= %.2f, допуск >= %.2f",
+        return String.format(Locale.ROOT, "legs %.0f%% of mass, margin on %d feet %.2f, leg lifted %s, shift to support center %s, weight_shift >= %.2f, tolerance >= %.2f",
                 legShare * 100, margin3.length, margin, Arrays.toString(Arrays.stream(margin3).map(v -> Math.round(v * 100) / 100.0).toArray()),
                 Arrays.toString(Arrays.stream(need).map(v -> Math.round(v * 100) / 100.0).toArray()), shift, tolerance);
     }

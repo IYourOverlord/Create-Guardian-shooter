@@ -364,7 +364,7 @@ public class WalkGaitCheck {
                     assert jump <= MAX_JOINT_STEP : "leg " + i + " joint " + j + " jumped " + jump;
                     prevQ[i][j] = q[j];
                 }
-                if (!g.swinging(i)) assert KIN[i].fk(q).tip().sub(WalkGait.turn(g.foot(i).sub(g.origin()), -g.heading())).len() < 0.05 : "leg " + i + " misses its foot";
+                if (!g.swinging(i)) assert KIN[i].fk(q).tip().sub(WalkGait.turn(g.foot(i).sub(g.body()), -g.heading())).len() < 0.05 : "leg " + i + " misses its foot";
             }
             assert up <= 2 : "too many legs in the air";
         }

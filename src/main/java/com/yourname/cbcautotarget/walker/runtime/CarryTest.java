@@ -45,6 +45,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -90,6 +93,7 @@ public final class CarryTest {
         int leg = -1, joint;
         PhysicsConstraintHandle handle;
         long shape;
+        double mass;
 
         Part(UUID id, Vector3d anchor, CarryPose.Pose world) {
             this.id = id;
@@ -103,6 +107,7 @@ public final class CarryTest {
         final V3[] axes, points;
         final double[] from, to;
         double[] q;
+        boolean air;
 
         Limb(WalkerController.Limb walker) {
             this.walker = walker;
@@ -172,10 +177,10 @@ public final class CarryTest {
     public String status() {
         return switch (mode) {
             case IDLE -> "";
-            case PREPARE -> "подготовка";
-            case WALK -> held ? "стоянка: " + reason : route != null && !manual() ? route.status() + (gait.stop().isEmpty() ? "" : ", " + gait.stop()) : !gait.stop().isEmpty() ? "ходьба: " + gait.stop() : command.equals(WalkCommand.ZERO) ? "ходьба: нет команды" : "ходьба";
-            case STAND -> waiting ? "стоянка: ждём все тела" : reason.isEmpty() ? "стоянка" : "стоянка: " + reason;
-            case REFUSED -> "отказ: " + reason;
+            case PREPARE -> "preparing";
+            case WALK -> held ? "parked: " + reason : route != null && !manual() ? route.status() + (gait.stop().isEmpty() ? "" : ", " + gait.stop()) : !gait.stop().isEmpty() ? "walking: " + gait.stop() : command.equals(WalkCommand.ZERO) ? "walking: no command" : "walking";
+            case STAND -> waiting ? "parked: waiting for all bodies" : reason.isEmpty() ? "parked" : "parked: " + reason;
+            case REFUSED -> "refused: " + reason;
         };
     }
 
@@ -221,7 +226,7 @@ public final class CarryTest {
     }
 
     private boolean manual() {
-        return source.equals("кресло") && !command.equals(WalkCommand.ZERO);
+        return source.equals("chair") && !command.equals(WalkCommand.ZERO);
     }
 
     public void destination(BlockPos to) {
@@ -243,7 +248,7 @@ public final class CarryTest {
         mark(3, from);
         if (route.path() != shown) {
             shown = route.path();
-            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] маршрут [{}] из {} к {}: {}", route.shape(), gait.origin(), to,
+            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] route [{}] {} -> {}: {}", route.shape(), gait.origin(), to,
                     shown.stream().map(n -> n.x() + "," + n.y() + "," + n.z() + "," + n.face()).toList());
             if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !shown.isEmpty()) LOG.info("[carry] terrain up={} {}", gait.up(), route.terrain());
         }
@@ -298,7 +303,7 @@ public final class CarryTest {
         if (check) checked = time;
         if (mode == Mode.STAND) waiting = parts.stream().anyMatch(p -> body(p.id) == null);
         if (check && (mode == Mode.WALK || mode == Mode.STAND && !waiting) && unsupported()) {
-            fall("опора разрушена");
+            fall("support destroyed");
             return;
         }
         if (mode == Mode.STAND) {
@@ -327,7 +332,7 @@ public final class CarryTest {
             refresh();
         }
         if (!drive(dt)) {
-            if (parts.stream().anyMatch(p -> body(p.id) == null && !unloaded(p.id))) fall("тело конструкции разрушено");
+            if (parts.stream().anyMatch(p -> body(p.id) == null && !unloaded(p.id))) fall("structure body destroyed");
             else stop();
             return;
         }
@@ -346,21 +351,21 @@ public final class CarryTest {
         stop();
         mode = Mode.REFUSED;
         reason = why;
-        LOG.info("[carry] отказ: {}", why);
+        LOG.info("[carry] refused: {}", why);
     }
 
     private void fall(String why) {
         release(level);
         mode = Mode.REFUSED;
         reason = why;
-        LOG.info("[carry] ведение прекращено: {}", why);
+        LOG.info("[carry] stopped driving: {}", why);
     }
 
     private void verify(ServerSubLevel hull) {
         loaded = false;
         Part core = parts.stream().filter(p -> p.id.equals(hull.getUniqueId())).findFirst().orElse(null);
         if (core != null && CarryPose.origin(core.world, hull.logicalPose().rotationPoint(), core.anchor).distance(hull.logicalPose().position()) <= FOREIGN) return;
-        LOG.info("[carry] сохранённые координаты чужие, сброшены");
+        LOG.info("[carry] foreign saved coordinates dropped");
         parts.clear();
         mode = Mode.IDLE;
         frame = null;
@@ -377,22 +382,22 @@ public final class CarryTest {
         if (parts.stream().anyMatch(p -> body(p.id) == null)) return null;
         for (Limb l : limbs) {
             for (var driver : l.walker.drivers())
-                if (!driver.connected()) return "мотор отключён";
-            if (SableCompat.getSubLevelForBlock(level, l.walker.foot()) != null && !level.getBlockState(l.walker.foot()).is(ModBlocks.LEG_FOOT.get())) return "стопа разрушена";
-            if (SableCompat.getSubLevelForBlock(level, l.walker.motors()[0]) != hull) return "нога оторвана от корпуса";
+                if (!driver.connected()) return "motor disconnected";
+            if (SableCompat.getSubLevelForBlock(level, l.walker.foot()) != null && !level.getBlockState(l.walker.foot()).is(ModBlocks.LEG_FOOT.get())) return "foot destroyed";
+            if (SableCompat.getSubLevelForBlock(level, l.walker.motors()[0]) != hull) return "leg torn off the hull";
         }
         return null;
     }
 
     private String overLimit() {
         int bodies = CBCAutoTargetConfig.WALKER_MAX_BODIES.get();
-        if (parts.size() > bodies) return "тел больше предела " + bodies;
+        if (parts.size() > bodies) return "body limit exceeded: " + bodies;
         double mass = 0, most = CBCAutoTargetConfig.WALKER_MAX_MASS.get();
         for (Part p : parts) {
             ServerSubLevel body = body(p.id);
             if (body != null && body.getMassTracker() != null) mass += body.getMassTracker().getMass();
         }
-        return most > 0 && mass > most ? "масса больше предела " + most : null;
+        return most > 0 && mass > most ? "mass limit exceeded: " + most : null;
     }
 
     private long shape(ServerSubLevel body) {
@@ -402,11 +407,18 @@ public final class CarryTest {
     }
 
     private void refresh() {
+        boolean hit = false;
         for (Part p : parts) {
             ServerSubLevel body = body(p.id);
             if (body == null || shape(body) == p.shape) continue;
+            double was = p.mass;
             p.points.clear();
             sample(p);
+            hit |= p.mass < was;
+        }
+        if (hit && gait != null) {
+            gait.flinch();
+            sound(gait.origin(), SoundEvents.IRON_GOLEM_DAMAGE, 0.7f);
         }
         String over = overLimit();
         if (over != null) halt(over);
@@ -503,7 +515,7 @@ public final class CarryTest {
         Vector3d f = tilted.transform(new Vector3d(facing.getStepX(), 0, facing.getStepZ()));
         f.y = 0;
         if (f.lengthSquared() < 1e-6) {
-            refuse("машина смотрит вертикально");
+            refuse("machine faces vertically");
             return;
         }
         f.normalize();
@@ -514,7 +526,7 @@ public final class CarryTest {
         from = new CarryPose.Pose(center, tilted);
         for (ServerSubLevel body : SableCompat.structureBodies(level, pos)) {
             if (ledByOther(body.getUniqueId(), this)) {
-                refuse("конструкцию уже ведёт другой блок");
+                refuse("structure is driven by another block");
                 return;
             }
             parts.add(new Part(body.getUniqueId(), new Vector3d(body.logicalPose().rotationPoint()),
@@ -538,7 +550,7 @@ public final class CarryTest {
             Vector3d at = upright.transform(new Vector3d(flat.x(), 0, flat.z())).add(soulNow);
             ground[i] = FootProbe.ground(level, new Vec3(at.x, at.y, at.z), 0, GROUND_SEARCH);
             if (Double.isNaN(ground[i])) {
-                refuse("под стопой нет земли");
+                refuse("no ground under a foot");
                 return;
             }
             heights[i] = ground[i] - tip.y();
@@ -562,7 +574,7 @@ public final class CarryTest {
             kin[i] = new LegKinematics(w.spec());
             LegKinematics.Solution s = kin[i].solve(new V3(tip.x(), y, tip.z()), new V3(0, 1, 0), zero);
             if (!s.reached() || Math.abs(y - tip.y()) > STAND_ADAPT) {
-                refuse("стопа не достаёт до земли");
+                refuse("foot cannot reach the ground");
                 return;
             }
             group[i] = group(w);
@@ -578,7 +590,7 @@ public final class CarryTest {
             limb.q = end;
             for (int j = 0; j < n; j++) longest = Math.max(longest, Math.abs(end[j] - limb.from[j]) / PREPARE_TURN);
             if (!attach(hull, facing, limb)) {
-                refuse("не определены тела ноги " + (i + 1));
+                refuse("no bodies found for leg " + (i + 1));
                 return;
             }
         }
@@ -588,7 +600,7 @@ public final class CarryTest {
         prepare = Math.max(longest, center.distance(stand.pos()) / PREPARE_SPEED);
         for (Part p : parts)
             if (blocked(p, target(p, prepare))) {
-                refuse("нет места для стойки");
+                refuse("no room to stand");
                 return;
             }
 
@@ -601,7 +613,7 @@ public final class CarryTest {
         t = 0;
         drift = 0;
         logAge = 0;
-        LOG.info("[carry] {} подготовка {} с: тел {}, в ногах {}", pos, prepare, parts.size(), parts.stream().filter(p -> p.leg >= 0).count());
+        LOG.info("[carry] {} preparing {} s: bodies {}, in legs {}", pos, prepare, parts.size(), parts.stream().filter(p -> p.leg >= 0).count());
     }
 
     private static int group(WalkerController.Limb w) {
@@ -633,7 +645,7 @@ public final class CarryTest {
     private void resume(ServerSubLevel hull, BlockPos pos, Direction facing, List<WalkerController.Limb> found) {
         ListTag legs = frame.getList("Legs", Tag.TAG_COMPOUND);
         Part core = parts.stream().filter(p -> p.id.equals(hull.getUniqueId())).findFirst().orElse(null);
-        reason = "строение изменилось, продолжить нельзя";
+        reason = "structure changed, cannot resume";
         if (core == null || legs.size() != found.size() || parts.stream().anyMatch(p -> body(p.id) == null || ledByOther(p.id, this))) return;
         Vec3 soul = pos.getCenter();
         arm = new Vector3d(soul.x, soul.y, soul.z).sub(core.anchor);
@@ -677,7 +689,7 @@ public final class CarryTest {
         mode = Mode.WALK;
         said = "";
         heard = null;
-        LOG.info("[carry] {} продолжение с опоры", pos);
+        LOG.info("[carry] {} resumed from supports", pos);
     }
 
     private CompoundTag frame() {
@@ -771,6 +783,7 @@ public final class CarryTest {
         var b = body.getPlot().getBoundingBox();
         if (b.minX() > b.maxX()) return;
         p.shape = shape(body);
+        p.mass = body.getMassTracker() == null ? 0 : body.getMassTracker().getMass();
         for (BlockPos at : BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
             VoxelShape shape = level.getBlockState(at).getCollisionShape(level, at);
             if (shape.isEmpty()) continue;
@@ -841,10 +854,10 @@ public final class CarryTest {
             from = mark(0, from);
             boolean routed = route != null && !manual();
             WalkCommand cmd = routed ? route.command(gait.origin(), gait.rot(), !gait.stop().isEmpty()) : command;
-            String now = String.format(java.util.Locale.ROOT, "vx=%.0f vz=%.0f omega=%.0f (%s)", cmd.vx(), cmd.vz(), cmd.omega(), routed ? "маршрут" : source);
+            String now = String.format(java.util.Locale.ROOT, "vx=%.0f vz=%.0f omega=%.0f (%s)", cmd.vx(), cmd.vz(), cmd.omega(), routed ? "route" : source);
             if (!now.equals(heard)) {
                 heard = now;
-                LOG.info("[carry] команда {}", now);
+                LOG.info("[carry] cmd {}", now);
             }
             from = mark(1, from);
             gait.step(cmd, dt, this::probe, new WalkGait.Room() {
@@ -865,12 +878,17 @@ public final class CarryTest {
                 }
             });
             mark(2, from);
-            for (int i = 0; i < limbs.size(); i++) limbs.get(i).q = gait.angles(i);
-            CarryPose.Pose hull = walking(gait.origin(), gait.rot());
+            for (int i = 0; i < limbs.size(); i++) {
+                Limb l = limbs.get(i);
+                l.q = gait.angles(i);
+                if (l.air && !gait.swinging(i)) thud(gait.foot(i), gait.normal(i));
+                l.air = gait.swinging(i);
+            }
+            CarryPose.Pose hull = walking(gait.body(), gait.rot());
             for (Part p : parts) p.next = pose(p, hull);
             if (!gait.stop().equals(said)) {
                 said = gait.stop();
-                LOG.info("[carry] {}", said.isEmpty() ? "движение продолжено" : "остановка: " + said);
+                LOG.info("[carry] {}", said.isEmpty() ? "moving again" : "stopped: " + said);
             }
         }
         for (Part p : parts) {
@@ -881,6 +899,17 @@ public final class CarryTest {
         }
         apply();
         return true;
+    }
+
+    private void thud(V3 foot, V3 normal) {
+        V3 under = foot.sub(normal.mul(SOLE));
+        BlockPos at = BlockPos.containing(under.x(), under.y(), under.z());
+        var type = level.getBlockState(at).getSoundType(level, at, null);
+        sound(foot, type.getStepSound(), type.getPitch() * 0.6f);
+    }
+
+    private void sound(V3 at, SoundEvent sound, float pitch) {
+        level.playSound(null, at.x(), at.y(), at.z(), sound, SoundSource.BLOCKS, 1, pitch);
     }
 
     private long mark(int part, long from) {
@@ -916,14 +945,14 @@ public final class CarryTest {
                 mode = Mode.WALK;
                 said = "";
                 heard = null;
-                LOG.info("[carry] стойка принята, отклонение после шага={}", drift);
+                LOG.info("[carry] stance taken, drift={}", drift);
                 drift = 0;
             }
         } else {
             changed = true;
             if (logAge >= 1) {
-                if (CBCAutoTargetConfig.WALKER_DEBUG.get()) LOG.info("[carry] корпус {} отклонение после шага={} мс: преграды={} команда={} походка={} из них место={} поиск={}",
-                        gait.origin(), drift, spent[0] / 1_000_000, spent[1] / 1_000_000, spent[2] / 1_000_000, spent[4] / 1_000_000, spent[3] / 1_000_000);
+                if (CBCAutoTargetConfig.WALKER_DEBUG.get() && (drift > 0.05 || !command.equals(WalkCommand.ZERO) || route != null)) LOG.info("[carry] pos={} drift={} ms: obstacles={} cmd={} gait={} room={} route={}",
+                        String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", gait.origin().x(), gait.origin().y(), gait.origin().z()), String.format(java.util.Locale.ROOT, "%.2f", drift), spent[0] / 1_000_000, spent[1] / 1_000_000, spent[2] / 1_000_000, spent[4] / 1_000_000, spent[3] / 1_000_000);
                 java.util.Arrays.fill(spent, 0);
                 logAge = 0;
                 drift = 0;
@@ -963,7 +992,7 @@ public final class CarryTest {
         }
         if (done == 0) return;
         disableContacts();
-        LOG.info("[carry] закреплено тел: {}", done);
+        LOG.info("[carry] pinned bodies: {}", done);
     }
 
     private void unpin() {
@@ -1016,7 +1045,7 @@ public final class CarryTest {
                 ServerSubLevel body = body(p.id);
                 if (body != null) place(body, new Vector3d(body.logicalPose().position()).add(push), new Quaterniond(body.logicalPose().orientation()), new Vector3d(), new Vector3d());
             }
-            LOG.info("[carry] отпущено, сдвиг {}", push.length());
+            LOG.info("[carry] released, push {}", push.length());
         }
         mode = Mode.IDLE;
         stop();

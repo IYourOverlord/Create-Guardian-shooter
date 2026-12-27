@@ -64,11 +64,11 @@ public final class StandPose {
                     }
             if (best == null) {
                 legs.add(spec);
-                notes.add(String.format(Locale.ROOT, "%s: стопа наклонена на %.0f°, рядом нет достижимой позы с ровной стопой", name, Math.toDegrees(was)));
+                notes.add(String.format(Locale.ROOT, "%s: foot tilted %.0f deg, no reachable flat-foot pose nearby", name, Math.toDegrees(was)));
                 continue;
             }
             legs.add(best);
-            notes.add(String.format(Locale.ROOT, "%s: стопа наклонена на %.0f°, выровнена, сдвиг %.2f, запас шага %.2f, запас до упора %.2f>%.2f", name, Math.toDegrees(was), bestMove, bestRoom, slack0, slack(best)));
+            notes.add(String.format(Locale.ROOT, "%s: foot tilted %.0f deg, leveled, shift %.2f, step room %.2f, stop slack %.2f>%.2f", name, Math.toDegrees(was), bestMove, bestRoom, slack0, slack(best)));
         }
         return new Aligned(new Rig(legs, rig.bodySize()), notes);
     }

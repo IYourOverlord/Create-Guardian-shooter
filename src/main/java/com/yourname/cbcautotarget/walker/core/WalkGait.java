@@ -44,18 +44,25 @@ public final class WalkGait {
     private static final double TILT = 1.4;
     private static final double SQUEEZE = 0.1;
     private static final double MAX_SQUEEZE = 0.15;
+    private static final double SWAY = 0.08;
+    private static final double FLINCH = 0.2;
+    private static final double FLINCH_RATE = 2.5;
+    private static final double TUCK = 0.7;
+    private static final double TUCK_AFTER = 2;
+    private static final double WIDEN_AFTER = 2;
     private static final double[] LEADS = {1, 0.5, 0};
     private static final double[][] NEAR = {{0.5, 0}, {-0.5, 0}, {0, 0.5}, {0, -0.5}, {0.5, 0.5}, {0.5, -0.5}, {-0.5, 0.5}, {-0.5, -0.5}};
 
     private final LegKinematics[] kin;
-    private final V3[] home, foot, from, to, normal, toNormal;
+    private final V3[] rest, home, foot, from, to, normal, toNormal;
     private final int[] group;
     private final double[][] q;
     private final double speed, maxStep, stride, turnRate;
     private final boolean tall;
     private final Quaterniond rot;
     private V3 origin, ctrl = new V3(0, 0, 0);
-    private double heading, phase, stuck, spin;
+    private double heading, phase, stuck, spin, calm, hurt = 1;
+    private boolean tucked;
     private int active = -1, last = 1, urgent = -1;
     private String stop = "", cause = "";
 
@@ -67,6 +74,7 @@ public final class WalkGait {
     public WalkGait(LegKinematics[] kin, V3[] home, int[] group, V3 origin, Quaterniondc rot, V3[] feet, V3[] normals, double[][] angles, double speed, double maxStep) {
         int n = kin.length;
         this.kin = kin;
+        this.rest = home.clone();
         this.home = home.clone();
         this.group = group.clone();
         this.origin = origin;
@@ -104,6 +112,19 @@ public final class WalkGait {
 
     public V3 up() {
         return rotate(rot, UP);
+    }
+
+    public V3 body() {
+        double sway = active < 0 ? 0 : SWAY * Math.sin(Math.PI * phase);
+        return origin.add(up().mul(sway - FLINCH * Math.sin(Math.PI * hurt)));
+    }
+
+    public void flinch() {
+        if (hurt >= 1) hurt = 0;
+    }
+
+    public boolean tucked() {
+        return tucked;
     }
 
     public V3 normal(int i) {
@@ -194,12 +215,39 @@ public final class WalkGait {
         move(v, omega, fastest, dt, room);
         if (active < 0) start(v, omega, fastest, rate, ground, room);
         if (active >= 0) swing(v, omega, fastest, rate, ground, room, dt);
+        posture(dt, room);
+        hurt = Math.min(1, hurt + FLINCH_RATE * dt);
         for (int i = 0; i < kin.length; i++) follow(i, dt);
+    }
+
+    // ponytail: one fixed tuck for legs only, so a gap narrower than the tucked stance or the hull still stops the walker; upgrade path is a tuck depth fitted to the gap
+    private void posture(double dt, Room room) {
+        calm = stuck == 0 ? calm + dt : 0;
+        if (!tucked && stuck > TUCK_AFTER && cause.equals("obstacle ahead")) tuck(true);
+        else if (tucked && calm > WIDEN_AFTER && roomy(room)) tuck(false);
+    }
+
+    private boolean roomy(Room room) {
+        V3 up = up();
+        for (int i = 0; i < kin.length; i++) {
+            V3 wide = origin.add(rotate(rot, rest[i]));
+            LegKinematics.Solution s = kin[i].solve(rest[i], new V3(0, 1, 0), q[i]);
+            if (!s.reached() || !room.leg(i, s.angles(), origin, rot, new Hit(wide, up))) return false;
+        }
+        return true;
+    }
+
+    private void tuck(boolean in) {
+        tucked = in;
+        calm = 0;
+        if (in) stuck = 0;
+        double k = in ? TUCK : 1;
+        for (int i = 0; i < kin.length; i++) home[i] = new V3(rest[i].x() * k, rest[i].y(), rest[i].z() * k);
     }
 
     // ponytail: joint speed is capped so an IK branch flip at a corner sweeps instead of teleporting a leg, the foot lags its target meanwhile; upgrade path is planning the swing in joint space
     private void follow(int i, double dt) {
-        LegKinematics.Solution s = kin[i].solve(local(foot[i], origin, rot), local(normal[i], new V3(0, 0, 0), rot), q[i]);
+        LegKinematics.Solution s = kin[i].solve(local(foot[i], body(), rot), local(normal[i], new V3(0, 0, 0), rot), q[i]);
         if (!s.reached() && swinging(i)) return;
         double[] next = q[i].clone();
         double most = JOINT_RATE * dt;
@@ -315,12 +363,12 @@ public final class WalkGait {
             boolean stretched = flat(will, home[i]) > stride && flat(will, home[i]) > flat(was, home[i]) + 1e-9;
             if (stretched || !kin[i].reaches(will, willUp, q[i]) && kin[i].reaches(was, wasUp, q[i])) {
                 urgent = group[i];
-                cause = "нога не достаёт, шагнуть некуда";
+                cause = "leg cannot reach, nowhere to step";
                 return false;
             }
         }
         if (!room.free(at, frame)) {
-            cause = "преграда на пути";
+            cause = "obstacle ahead";
             return false;
         }
         return true;

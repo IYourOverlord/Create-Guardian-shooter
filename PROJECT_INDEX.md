@@ -1,6 +1,6 @@
 # PROJECT_INDEX — Create: Guardian-Shooter (`cbc_autotarget`)
 
-- **Verified**: 2026-12-16 | **Git**: `80d7033` | **Sources**: 151 Java (`147 main + 4 test`), 111 resources/templates (`262` total in `src/`)
+- **Verified**: 2026-12-27 (walker and counts only) | **Git**: `b5dd53e` + wave 6 | **Sources**: 169 Java (`151 main + 18 test`), 111 resources/templates (`280` total in `src/`)
 - **Stack**: MC `1.21.1` / NeoForge `21.1.227` / Java `21` / Parchment `1.21.11-2025.12.20` / Create `6.0.10` / CBC `5.11.7` / opt. Sable & Synaxis | **Root**: `com.yourname.cbcautotarget`
 
 ## Shards (`docs/index/*.md`)
@@ -30,4 +30,5 @@
 - **Cannon Auto-Target**: `CommanderBlock` redstone -> `CommanderBlockEntity.broadcastActivate` -> `ControllerBlockEntity.applyFromCommander` -> `scanForTarget` (`TargetFilterData` + `LineOfSightUtil`) -> `BallisticSolver.solve` (+ `ShipAimSolver` if Sable) -> `tickYaw`/`tickPitch` -> `requestFire` + `fireFrequency` peer volley.
 - **MachineSoul AI & Signal**: `MachineSoulBlockEntity.serverTick` -> `doScan` (`ServerPlayer` / `CommanderHit` / `LivingEntity`) -> `steer` (`SableCompat.structureExtent` + `Ground` + `PathPlanner`/`HeadingPicker`) -> `Create RedstoneLink` or `SoulDirectSignals.activate` -> `MixinBlockStateBase.getSignal`.
 - **Synaxis Walker Loop**: `MachineSoulBlockEntity.serverTick` -> `WalkerController.serverTick` -> `LegScanner.scan` (`RigBuilder.build`) -> `GaitEngine`/`FreeGait` -> `WalkerController.physicsTick` (`StancePlanner` + `FootPlan` + `PlantManager` + `LegKinematics` + `SynaxisJointDriver`).
+- **Kinematic walking** (`walker.carry_test`): `MachineSoulBlockEntity` -> `CarryTest.physicsTick` -> `SurfaceRoute` -> `WalkGait` (`LegKinematics`) -> `CarryPose` teleport + `SynaxisJointDriver`; replaces the Walker Loop above while walking.
 - **UI & Binding**: `MachineSoulBlock` / `MachineSoulLinkInteractionHandler` -> `OpenMachineSoulHomePacket.openFor` -> `SwitchMachineSoulTabPacket` -> `BeginSoulDirectBindPacket` -> `SoulDirectBindHandler.onRightClickBlock` -> `SoulDirectSignals`.

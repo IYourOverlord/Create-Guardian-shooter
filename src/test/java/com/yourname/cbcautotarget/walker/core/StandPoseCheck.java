@@ -37,7 +37,7 @@ public final class StandPoseCheck {
             if (i < 2) assert StandPose.tilt(out.rig().legs().get(i).sole()) <= StandPose.LEVEL && !StandPose.cramped(out.rig()) : "a sole a knee can level was left tilted or against the stops, leg " + i;
             else {
                 assert out.rig().legs().get(i) == rig.legs().get(i) : "a sole that no knee can level within the joint stops must stay as scanned, leg " + i;
-                assert out.notes().get(i).contains("нет достижимой") : out.notes();
+                assert out.notes().get(i).contains("no reachable") : out.notes();
             }
         }
         assert out.rig().legs().get(3) == rig.legs().get(3) : "a level leg must stay as scanned";

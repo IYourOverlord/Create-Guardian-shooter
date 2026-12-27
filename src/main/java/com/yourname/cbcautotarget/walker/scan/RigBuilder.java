@@ -51,7 +51,7 @@ public final class RigBuilder {
         for (JointRec root : byOwner.getOrDefault(in.hull(), List.of())) {
             if (!root.rotary()) continue;
             // ponytail: a leg that lost its foot block is skipped like a turret; upgrade path is comparing the leg count with the saved pose
-            if (root.companion() != null && tipOf(root.companion(), byOwner, feet, in.hull()) == null) warnings.add("мотор «" + root.name() + "» без стопы, не считается ногой");
+            if (root.companion() != null && tipOf(root.companion(), byOwner, feet, in.hull()) == null) warnings.add("motor '" + root.name() + "' has no foot, not counted as a leg");
             else chains.add(walk(in.hull(), root, byOwner, warnings));
         }
         for (int i = 0; i < chains.size(); i++) {
@@ -60,8 +60,8 @@ public final class RigBuilder {
             int n = c.joints().size();
             JointRec last = c.joints().get(n - 1);
             V3 tip = tipOf(last.companion(), byOwner, feet, in.hull());
-            if (n < 2 || n > MAX_JOINTS) chains.set(i, new Chain(c.joints(), LegStatus.UNSUPPORTED_DOF, "поддерживаются ноги с 2–" + MAX_JOINTS + " моторами, найдено: " + n, null));
-            else if (tip == null) chains.set(i, new Chain(c.joints(), LegStatus.NO_FOOT, "нет блока-стопы за мотором «" + last.name() + "»", null));
+            if (n < 2 || n > MAX_JOINTS) chains.set(i, new Chain(c.joints(), LegStatus.UNSUPPORTED_DOF, "legs with 2-" + MAX_JOINTS + " motors are supported, found: " + n, null));
+            else if (tip == null) chains.set(i, new Chain(c.joints(), LegStatus.NO_FOOT, "no foot block after motor '" + last.name() + "'", null));
             else chains.set(i, new Chain(c.joints(), LegStatus.OK, "", tip));
         }
 
@@ -79,7 +79,7 @@ public final class RigBuilder {
             }
             int n = c.joints().size();
             V3 hip = c.joints().get(0).anchor();
-            if (c.tip().y() >= hip.y()) warnings.add("нога " + slot.side() + " " + slot.index() + ": кончик стопы не ниже бедра");
+            if (c.tip().y() >= hip.y()) warnings.add("leg " + slot.side() + " " + slot.index() + ": foot tip is not below the hip");
             List<JointSpec> specs = new ArrayList<>();
             List<Double> segments = new ArrayList<>();
             for (int i = 0; i < n; i++) {
@@ -92,14 +92,14 @@ public final class RigBuilder {
             }
             V3 up = gather(c.joints().get(n - 1).companion(), byOwner, soles, in.hull()).stream().reduce(new V3(0, 0, 0), V3::add);
             legs.add(new LegSpec(slot, hip, specs, c.tip(), segments, up.len() < 1e-9 ? null : up.unit()));
-            reports.add(new LegReport(slot, LegStatus.OK, c.joints().get(0).name() + ": моторов " + n + ", звенья " + segments));
+            reports.add(new LegReport(slot, LegStatus.OK, c.joints().get(0).name() + ": motors " + n + ", links " + segments));
         }
         legs.sort(Comparator.comparing((LegSpec l) -> l.slot().side()).thenComparingInt(l -> l.slot().index()));
         return new Output(new Rig(legs, in.bodySize()), new ScanReport(reports, warnings), renames, binds);
     }
 
     private static Chain walk(String hull, JointRec root, Map<String, List<JointRec>> byOwner, List<String> warnings) {
-        if (root.companion() == null) return new Chain(List.of(root), LegStatus.NO_MOTOR, "мотор «" + root.name() + "» не подключён", null);
+        if (root.companion() == null) return new Chain(List.of(root), LegStatus.NO_MOTOR, "motor '" + root.name() + "' not connected", null);
         List<JointRec> chain = new ArrayList<>(List.of(root));
         Set<String> seen = new HashSet<>(List.of(hull, root.companion()));
         JointRec cur = root;
@@ -107,13 +107,13 @@ public final class RigBuilder {
             List<JointRec> next = new ArrayList<>();
             for (JointRec j : byOwner.getOrDefault(cur.companion(), List.of())) {
                 if (!j.rotary()) continue;
-                if (j.companion() == null) warnings.add("мотор «" + j.name() + "» не подключён");
+                if (j.companion() == null) warnings.add("motor '" + j.name() + "' not connected");
                 else next.add(j);
             }
             if (next.isEmpty()) return new Chain(chain, LegStatus.OK, "", null);
-            if (next.size() > 1) return new Chain(chain, LegStatus.AMBIGUOUS, "ветвление после «" + cur.name() + "»: " + next.stream().map(JointRec::name).toList(), null);
+            if (next.size() > 1) return new Chain(chain, LegStatus.AMBIGUOUS, "branching after '" + cur.name() + "': " + next.stream().map(JointRec::name).toList(), null);
             JointRec n = next.get(0);
-            if (!seen.add(n.companion())) return new Chain(chain, LegStatus.AMBIGUOUS, "цепочка замыкается после «" + n.name() + "»", null);
+            if (!seen.add(n.companion())) return new Chain(chain, LegStatus.AMBIGUOUS, "chain loops after '" + n.name() + "'", null);
             chain.add(n);
             cur = n;
         }
@@ -125,7 +125,7 @@ public final class RigBuilder {
         for (Chain c : chains) {
             if (c.status() != LegStatus.OK) continue;
             double z = c.joints().get(0).anchor().z();
-            if (Math.abs(z) < SIDE_EPS) replace(chains, c, new Chain(c.joints(), LegStatus.AMBIGUOUS, "бедро на оси симметрии, сторона не определена", null));
+            if (Math.abs(z) < SIDE_EPS) replace(chains, c, new Chain(c.joints(), LegStatus.AMBIGUOUS, "hip on the symmetry axis, side undefined", null));
             else bySide.computeIfAbsent(z < 0 ? Side.LEFT : Side.RIGHT, k -> new ArrayList<>()).add(c);
         }
         for (Map.Entry<Side, List<Chain>> e : bySide.entrySet()) {
@@ -134,7 +134,7 @@ public final class RigBuilder {
             for (int i = 0; i < list.size(); i++) {
                 slots.put(list.get(i), new LegSlot(e.getKey(), i + 1));
                 if (i > 0 && Math.abs(list.get(i - 1).joints().get(0).anchor().x() - list.get(i).joints().get(0).anchor().x()) < SIDE_EPS)
-                    warnings.add("две ноги стороны " + e.getKey() + " на одной высоте вдоль оси вперёд, порядок произвольный");
+                    warnings.add("two legs on side " + e.getKey() + " level along the forward axis, order is arbitrary");
             }
         }
         return slots;

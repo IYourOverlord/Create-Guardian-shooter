@@ -202,7 +202,7 @@ public final class WalkerController {
             }
             fsm.moving(!cmd.equals(WalkCommand.ZERO));
             if (CBCAutoTargetConfig.WALKER_TRACE.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING)) trace(level.getGameTime(), pos, cmd);
-            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING) && ++logTimer >= 20) {
+            if (CBCAutoTargetConfig.WALKER_DEBUG.get() && !CBCAutoTargetConfig.WALKER_CARRY.get() && (fsm.state() == WalkerStatus.State.READY || fsm.state() == WalkerStatus.State.WALKING) && ++logTimer >= 20) {
                 logTimer = 0;
                 double y = yaw;
                 LOG.info("[walker] {} cmd vx={} vz={} omega={} yaw={} dyaw/s={} tilt={}", pos, cmd.vx(), cmd.vz(), cmd.omega(), y, ((y - lastYaw + 540) % 360) - 180, tilt);
@@ -286,26 +286,26 @@ public final class WalkerController {
 
     private void scanStep(ServerLevel level, BlockPos pos, Direction facing) {
         if (!SynaxisJointDriver.available()) {
-            fsm.fail("Synaxis не загружен");
+            fsm.fail("Synaxis not loaded");
             return;
         }
         if (++scans > MAX_SCANS) scans = 0;
         Optional<LegScanner.Result> r = facing.getAxis().isVertical() ? Optional.empty() : LegScanner.scan(level, pos, facing);
-        if (facing.getAxis().isVertical()) problem = "Soul должен смотреть горизонтально";
-        else if (r.isEmpty()) problem = "корпус ещё не доступен";
+        if (facing.getAxis().isVertical()) problem = "Soul must face horizontally";
+        else if (r.isEmpty()) problem = "hull not available yet";
         else problem = check(level, r.get());
         if (!problem.isEmpty()) {
             stable = 0;
             last = null;
-            fsm.note("сканирование: " + problem.lines().findFirst().orElse(problem));
+            fsm.note("scanning: " + problem.lines().findFirst().orElse(problem));
             return;
         }
         Rig rig = r.get().output().rig();
         boolean same = last != null && last.similar(rig, ANGLE_TOL, POS_TOL);
         stable = same ? stable + 1 : 1;
-        if (!same && last != null) problem = "поза меняется между сканами";
+        if (!same && last != null) problem = "pose changes between scans";
         last = rig;
-        fsm.note(stable >= STABLE_SCANS ? "сканирование" : "сканирование: " + (problem.isEmpty() ? "ожидание стабильности " + stable + "/" + STABLE_SCANS : problem));
+        fsm.note(stable >= STABLE_SCANS ? "scanning" : "scanning: " + (problem.isEmpty() ? "waiting for stability " + stable + "/" + STABLE_SCANS : problem));
         if (stable < STABLE_SCANS) return;
         RigBuilder.Output o = r.get().output();
         if (pose != null && pose.fits(o.rig(), Rig.SAVED_TOL) && !StandPose.tilted(pose) && !StandPose.cramped(pose)) o = new RigBuilder.Output(pose, o.report(), o.renames(), o.binds());
@@ -319,10 +319,10 @@ public final class WalkerController {
 
     private String check(ServerLevel level, LegScanner.Result r) {
         RigBuilder.Output o = r.output();
-        if (!r.complete()) return "скан неполный";
+        if (!r.complete()) return "incomplete scan";
         if (o.report().count(LegStatus.OK) != o.report().legs().size() || o.rig().legs().isEmpty()) return o.report().text();
         for (RigBuilder.Bind b : o.binds()) {
-            if (driver(level, b) == null) return "нет мотора " + b.id();
+            if (driver(level, b) == null) return "missing motor " + b.id();
         }
         return "";
     }
@@ -343,8 +343,8 @@ public final class WalkerController {
             for (int j = 0; j < legs[i].drivers.length; j++)
                 drives.computeIfAbsent(legs[i].drivers[j].drive(), k -> new ArrayList<>()).add(rig.legs().get(i).slot().side() + "" + rig.legs().get(i).slot().index() + "." + (j + 1));
         boolean mixed = drives.size() > 1;
-        if (mixed) LOG.warn("[walker] приводы ног различаются: {}", drives);
-        else LOG.info("[walker] приводы ног: {}", drives);
+        if (mixed) LOG.warn("[walker] leg drives differ: {}", drives);
+        else LOG.info("[walker] leg drives: {}", drives);
         ServerSubLevel hull = SableCompat.getSubLevelForBlock(level, pos);
         List<ServerSubLevel> bodies = SableCompat.structureBodies(level, pos);
         V3 com = hull == null ? null : massCentre(hull, pos, facing, bodies);
@@ -367,15 +367,15 @@ public final class WalkerController {
         double legs3 = Arrays.stream(legMass).sum();
         RigProfile p = RigProfile.of(feet, com, total - legs3, legMass, engine.stepLength());
         double configured = CBCAutoTargetConfig.WALKER_SHIFT.get(), shift = p.shiftFor(configured, SHIFT_CAP);
-        LOG.info("[walker] профиль: {}", p.text());
-        if (shift > configured) LOG.info("[walker] weight_shift {} поднят до {} по позе скана", configured, String.format(java.util.Locale.ROOT, "%.2f", shift));
-        if (p.warns(shift)) LOG.warn("[walker] weight_shift {} меньше оценки {}: корпус может не успеть сместить центр масс над опорой", shift, String.format(java.util.Locale.ROOT, "%.2f", p.shift()));
+        LOG.info("[walker] profile: {}", p.text());
+        if (shift > configured) LOG.info("[walker] weight_shift {} raised to {} by scan pose", configured, String.format(java.util.Locale.ROOT, "%.2f", shift));
+        if (p.warns(shift)) LOG.warn("[walker] weight_shift {} below estimate {}: hull may not move the center of mass over the support in time", shift, String.format(java.util.Locale.ROOT, "%.2f", p.shift()));
         double support = CBCAutoTargetConfig.WALKER_SUPPORT.get(), floor = p.warns(shift) ? support : p.floor(support);
         if (shift > configured || engine instanceof FreeGait && floor > support) {
             engine.balance(shift, floor, CBCAutoTargetConfig.WALKER_HOLD.get(), CBCAutoTargetConfig.WALKER_CONTACT.get());
-            if (floor > support) LOG.info("[walker] support_margin {} поднят до {} по профилю конструкции", support, String.format(java.util.Locale.ROOT, "%.2f", floor));
+            if (floor > support) LOG.info("[walker] support_margin {} raised to {} by structure profile", support, String.format(java.util.Locale.ROOT, "%.2f", floor));
         }
-        profile = p.brief(shift) + (mixed ? ", приводы разные" : "");
+        profile = p.brief(shift) + (mixed ? ", drives differ" : "");
     }
 
     private static double mass(ServerSubLevel b) {
@@ -386,8 +386,8 @@ public final class WalkerController {
         Rig rig = o.rig();
         PresetDef preset = Presets.pick(rig.legs().size(), CBCAutoTargetConfig.WALKER_PRESET.get());
         if (preset == null) {
-            problem = "нет пресета для ног: " + rig.legs().size();
-            fsm.note("сканирование: " + problem);
+            problem = "no preset for leg count: " + rig.legs().size();
+            fsm.note("scanning: " + problem);
             stable = 0;
             return;
         }
@@ -454,7 +454,7 @@ public final class WalkerController {
             try {
                 report(level, pos, facing, rig, engine, legs, legBinds);
             } catch (RuntimeException e) {
-                LOG.warn("[walker] профиль конструкции не построен", e);
+                LOG.warn("[walker] structure profile not built", e);
             }
             fsm.ready();
         } catch (RuntimeException e) {
@@ -491,7 +491,7 @@ public final class WalkerController {
         for (Leg l : r.legs())
             for (JointDriver d : l.drivers)
                 if (!d.connected()) {
-                    fault = "мотор " + d.deviceName() + " отключён";
+                    fault = "motor " + d.deviceName() + " disconnected";
                     fsm.fail(fault);
                     return;
                 }
@@ -548,7 +548,7 @@ public final class WalkerController {
         r.engine().sense(massCentre(hull, pos, f, r.bodies()), up, grounded);
         GaitEngine.Out[] out = r.engine().step(cmd, dt);
         char expired = r.engine().expired();
-        if (expired != '0') LOG.info("[walker] {} отрыв по таймауту: {}", pos, expired == 'c' ? "опорная нога без контакта" : "мал запас опоры");
+        if (expired != '0') LOG.info("[walker] {} lift on timeout: {}", pos, expired == 'c' ? "support leg has no contact" : "low support margin");
         double[] off = terrain(r, hull, handle, pos, f, up, out, !cmd.equals(WalkCommand.ZERO), dt);
         offsets = off;
         double[][] next = new double[r.legs().length][];
@@ -561,7 +561,7 @@ public final class WalkerController {
             double[] angles = fit == null ? l.q : fit.solution().angles();
             for (double a : angles)
                 if (!Double.isFinite(a)) {
-                    fault = "угол не число, нога " + i;
+                    fault = "angle is not a number, leg " + i;
                     return;
                 }
             next[i] = angles;
@@ -728,7 +728,7 @@ public final class WalkerController {
             blocked |= swinging[i] && soles[i] != null && !Double.isNaN(clear[i]) && soles[i].world().y < clear[i] - CLEAR_MARGIN + LIFT_OK
                     && !maxedOut(r.legs()[i], i < offsets.length ? offsets[i] : 0, r.maxStep(), stallAge);
         stallAge = blocked ? stallAge + dt : 0;
-        if (blocked && stallAge >= STALL_TIMEOUT && stallAge - dt < STALL_TIMEOUT) LOG.info("[walker] {} нога не поднялась над препятствием за {} с, шаг продолжен", pos, STALL_TIMEOUT);
+        if (blocked && stallAge >= STALL_TIMEOUT && stallAge - dt < STALL_TIMEOUT) LOG.info("[walker] {} leg did not clear the obstacle in {} s, step continued", pos, STALL_TIMEOUT);
         r.engine().freeze(blocked && stallAge < STALL_TIMEOUT);
         int contactCount = 0;
         for (int i = 0; i < n; i++) if (contact[i]) contactCount++;

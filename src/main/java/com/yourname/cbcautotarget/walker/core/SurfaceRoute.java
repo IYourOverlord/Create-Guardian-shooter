@@ -124,7 +124,7 @@ public final class SurfaceRoute {
     }
 
     public String status() {
-        return !reason.isEmpty() ? "маршрут: " + reason : arrived ? "маршрут: точка достигнута" : searching ? "маршрут: поиск" : "ходьба по маршруту";
+        return !reason.isEmpty() ? "route: " + reason : arrived ? "route: point reached" : searching ? "route: searching" : "following route";
     }
 
     public void goal(int x, int y, int z) {
@@ -195,7 +195,7 @@ public final class SurfaceRoute {
         }
         if (open.isEmpty()) seed(nearest(origin.sub(up.mul(stand)), cardinal(up)));
         if (open.isEmpty()) {
-            fail("нет опоры под машиной");
+            fail("no support under the machine");
             return;
         }
         searching = true;
@@ -256,7 +256,7 @@ public final class SurfaceRoute {
                 searching = false;
                 return;
             }
-            follow(best, beyond ? "точка в незагруженной области, путь к краю" : "цель недоступна, путь до ближайшего места");
+            follow(best, beyond ? "point is unloaded, going to the edge" : "goal unreachable, going to the nearest spot");
         }
     }
 
@@ -413,7 +413,7 @@ public final class SurfaceRoute {
             if (way.len() > 1e-6) blocked.add(origin.add(way.unit().mul(reach + 1)));
             drop();
             if (++tries > STUCK_TRIES) {
-                reason = "путь не проходится, задайте другую точку";
+                reason = "path is impassable, set another point";
                 gaveUp = true;
                 blocked.clear();
             }

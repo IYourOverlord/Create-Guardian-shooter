@@ -429,11 +429,11 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (cachedSubLevel != null && com.yourname.cbcautotarget.walker.drive.SynaxisJointDriver.available()) {
             double[] c = com.yourname.cbcautotarget.walker.drive.SynaxisJointDriver.chairInput(sl, p -> SableCompat.getSubLevelForBlock(sl, p) == cachedSubLevel);
             if (c != null) {
-                commandSource = "кресло";
+                commandSource = "chair";
                 return new com.yourname.cbcautotarget.walker.model.WalkCommand(c[0], c[1], c[2]);
             }
         }
-        commandSource = "сигналы " + wanted;
+        commandSource = "signals " + wanted;
         double vx = (wanted.contains(CommandRole.MOVE_FORWARD) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_BACKWARD) ? 1 : 0);
         double omega = (wanted.contains(CommandRole.MOVE_RIGHT) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_LEFT) ? 1 : 0);
         return new com.yourname.cbcautotarget.walker.model.WalkCommand(carrying() || omega == 0 ? vx : 0, 0, omega);
@@ -552,7 +552,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         if (!powered && be.redstoneWasPowered) {
             be.setRequireSubLevel(false);
             be.setTargetSearchActive(false);
-            be.carry.halt("пропал редстоун");
+            be.carry.halt("redstone lost");
         } else if (powered && !be.redstoneWasPowered) be.carry.unhalt();
         be.redstoneWasPowered = powered;
 

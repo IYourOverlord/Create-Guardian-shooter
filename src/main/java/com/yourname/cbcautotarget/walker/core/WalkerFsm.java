@@ -16,7 +16,7 @@ public final class WalkerFsm {
 
     public void enable(boolean on) {
         if (!on) set(State.OFF, "");
-        else if (state() == State.OFF) set(State.SCANNING, "сканирование");
+        else if (state() == State.OFF) set(State.SCANNING, "scanning");
     }
 
     public void ready() {
@@ -37,7 +37,7 @@ public final class WalkerFsm {
     }
 
     public void rescan() {
-        if (state() != State.OFF) set(State.SCANNING, "повторное сканирование");
+        if (state() != State.OFF) set(State.SCANNING, "rescanning");
     }
 
     private void set(State s, String reason) {

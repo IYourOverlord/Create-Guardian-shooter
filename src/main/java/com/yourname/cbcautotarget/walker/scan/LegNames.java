@@ -23,22 +23,22 @@ public final class LegNames {
     private LegNames() {}
 
     public static String format(Side side, int leg, int joint) {
-        if (side == null || side == Side.UNKNOWN || leg < 1 || joint < FOOT) throw new IllegalArgumentException("имя ноги: сторона, номер ноги от 1, сустав от 0");
+        if (side == null || side == Side.UNKNOWN || leg < 1 || joint < FOOT) throw new IllegalArgumentException("leg name: side, leg number from 1, joint from 0");
         return (side == Side.LEFT ? "Left" : "Right") + "_" + leg + "_" + (joint == FOOT ? "Foot" : String.valueOf(joint));
     }
 
     public static Result parse(String name) {
-        if (name == null || name.isBlank()) return fail("пустое имя");
+        if (name == null || name.isBlank()) return fail("empty name");
         List<String> t = new ArrayList<>(List.of(SPLIT.split(name.strip().toLowerCase(Locale.ROOT))));
         t.removeIf("leg"::equals);
         if (t.size() == 2) return legacy(t.get(0), num(t.get(1)), name);
         if (t.size() == 3) return canonical(t.get(0), num(t.get(1)), t.get(2), name);
-        return fail("не похоже на имя ноги: " + name);
+        return fail("not a leg name: " + name);
     }
 
     private static Result legacy(String kind, int leg, String name) {
         Integer joint = LEGACY.get(kind);
-        if (joint == null || leg < 1) return fail("не похоже на имя ноги: " + name);
+        if (joint == null || leg < 1) return fail("not a leg name: " + name);
         return ok(Side.UNKNOWN, leg, joint);
     }
 
@@ -49,7 +49,7 @@ public final class LegNames {
             default -> null;
         };
         int j = joint.equals("foot") ? FOOT : num(joint);
-        if (s == null || leg < 1 || j < 0 || (j == 0 && !joint.equals("foot"))) return fail("не похоже на имя ноги: " + name);
+        if (s == null || leg < 1 || j < 0 || (j == 0 && !joint.equals("foot"))) return fail("not a leg name: " + name);
         return ok(s, leg, j);
     }
 
