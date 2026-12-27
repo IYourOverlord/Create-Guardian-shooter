@@ -22,7 +22,7 @@ public final class StandSlackCheck {
         assert !StandPose.cramped(out) : "stance still sits against the joint stops";
         assert !StandPose.tilted(out) : "sole not level";
         LegKinematics kin = new LegKinematics(out.legs().get(0));
-        LegKinematics.Fit fit = kin.fit(out.legs().get(0).tip().add(new V3(-0.3, 1, 0)), 1, 0, new V3(0, 1, 0), new V3(0, 1, 0), GaitEngine.zero(out.legs().get(0)));
+        LegKinematics.Fit fit = kin.fit(out.legs().get(0).tip().add(new V3(-0.3, 1, 0)), 1, 0, new V3(0, 1, 0), new V3(0, 1, 0), LegKinematics.zero(out.legs().get(0)));
         assert fit != null && fit.step() == 0 : "full swing hump not reachable";
     }
 }

@@ -21,7 +21,6 @@ public final class StandPose {
     private static final double PROBE_LIFT = 0.5;
     private static final double SLACK_GOAL = 0.5;
     private static final double MIN_SLACK = 0.3;
-    private static final double SPREAD_WEIGHT = 0.3;
 
     private StandPose() {}
 
@@ -37,7 +36,7 @@ public final class StandPose {
                 continue;
             }
             LegKinematics kin = new LegKinematics(spec);
-            double[] q0 = GaitEngine.zero(spec);
+            double[] q0 = LegKinematics.zero(spec);
             V3 tip = spec.tip();
             LegSpec best = null;
             double bestScore = Double.NEGATIVE_INFINITY, bestRoom = 0, bestMove = 0;
@@ -55,7 +54,7 @@ public final class StandPose {
                         if (GOAL + Math.min(slack, SLACK_GOAL) - MOVE_WEIGHT * move <= bestScore) continue;
                         double room = room(moved);
                         double score = Math.min(room, GOAL) + Math.min(slack, SLACK_GOAL) - MOVE_WEIGHT * move;
-                        if (room >= GaitEngine.MIN_RADIUS && score > bestScore) {
+                        if (room >= LegKinematics.MIN_RADIUS && score > bestScore) {
                             best = moved;
                             bestScore = score;
                             bestRoom = room;
@@ -71,49 +70,6 @@ public final class StandPose {
             notes.add(String.format(Locale.ROOT, "%s: foot tilted %.0f deg, leveled, shift %.2f, step room %.2f, stop slack %.2f>%.2f", name, Math.toDegrees(was), bestMove, bestRoom, slack0, slack(best)));
         }
         return new Aligned(new Rig(legs, rig.bodySize()), notes);
-    }
-
-    // ponytail: one shared out-distance pair and height for all legs on a 0.25 grid; upgrade path is a separate pair per leg row for 6+ legs
-    public static Rig symmetric(Rig rig, V3 com) {
-        int n = rig.legs().size();
-        V3 mid = new V3(0, 0, 0);
-        double y = 0;
-        for (LegSpec l : rig.legs()) {
-            mid = mid.add(l.hip().mul(1.0 / n));
-            y += l.tip().y() / n;
-        }
-        Rig best = rig;
-        double bestScore = Double.NEGATIVE_INFINITY;
-        for (double ax = 0.5; ax <= 4; ax += 0.25)
-            for (double az = 0.5; az <= 4; az += 0.25) {
-                List<LegSpec> legs = new ArrayList<>();
-                double room = GOAL * 2, slack = SLACK_GOAL, spread = 3, move = 0;
-                for (LegSpec l : rig.legs()) {
-                    V3 d = l.hip().sub(mid);
-                    V3 at = new V3(com.x() + d.x() + side(d.x()) * ax, y, com.z() + d.z() + side(d.z()) * az);
-                    LegKinematics kin = new LegKinematics(l);
-                    LegKinematics.Solution s = kin.solve(at, UP, GaitEngine.zero(l));
-                    if (!s.reached() || tilt(kin.fk(s.angles()).sole()) > Math.max(KEEP, tilt(l.sole()))) break;
-                    LegSpec moved = moved(l, kin, s.angles());
-                    double r = room(moved);
-                    if (r < GaitEngine.MIN_RADIUS || slack(moved) <= 0) break;
-                    room = Math.min(room, r);
-                    slack = Math.min(slack, slack(moved));
-                    spread = Math.min(spread, Math.min(Math.abs(at.x() - com.x()), Math.abs(at.z() - com.z())));
-                    move += at.sub(l.tip()).len() / n;
-                    legs.add(moved);
-                }
-                double score = room + slack + SPREAD_WEIGHT * spread - MOVE_WEIGHT * move;
-                if (legs.size() == n && score > bestScore) {
-                    best = new Rig(legs, rig.bodySize());
-                    bestScore = score;
-                }
-            }
-        return best;
-    }
-
-    private static double side(double v) {
-        return Math.abs(v) < 0.1 ? 0 : Math.signum(v);
     }
 
     public static boolean tilted(Rig rig) {
@@ -146,7 +102,7 @@ public final class StandPose {
 
     private static double room(LegSpec leg) {
         LegKinematics kin = new LegKinematics(leg);
-        double[] q = GaitEngine.zero(leg);
-        return Math.min(GaitEngine.radius(kin, leg.tip(), q, 0), GaitEngine.radius(kin, leg.tip(), q, PROBE_LIFT));
+        double[] q = LegKinematics.zero(leg);
+        return Math.min(LegKinematics.radius(kin, leg.tip(), q, 0), LegKinematics.radius(kin, leg.tip(), q, PROBE_LIFT));
     }
 }

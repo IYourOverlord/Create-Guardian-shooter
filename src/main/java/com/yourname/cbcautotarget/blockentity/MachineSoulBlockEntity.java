@@ -436,7 +436,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         commandSource = "signals " + wanted;
         double vx = (wanted.contains(CommandRole.MOVE_FORWARD) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_BACKWARD) ? 1 : 0);
         double omega = (wanted.contains(CommandRole.MOVE_RIGHT) ? 1 : 0) - (wanted.contains(CommandRole.MOVE_LEFT) ? 1 : 0);
-        return new com.yourname.cbcautotarget.walker.model.WalkCommand(carrying() || omega == 0 ? vx : 0, 0, omega);
+        return new com.yourname.cbcautotarget.walker.model.WalkCommand(vx, 0, omega);
     }
 
     public void setGyroStabilizationActive(boolean active) {
@@ -524,7 +524,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         be.carry.command(cmd, be.commandSource);
         be.walker.serverTick(sl, pos, state.getValue(MachineSoulBlock.FACING), be.walkerNative, cmd);
         if (be.walker.takeCaptured()) be.setChanged();
-        if (!be.carrying() && be.carry.release(sl)) {
+        if (!be.walkerNative && be.carry.release(sl)) {
             be.walker.stop();
             be.setChanged();
         }
@@ -611,18 +611,13 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         return local;
     }
 
-    private boolean carrying() {
-        return walkerNative && com.yourname.cbcautotarget.CBCAutoTargetConfig.WALKER_CARRY.get();
-    }
-
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        if (carrying()) {
+        if (walkerNative) {
             carry.physicsTick(subLevel, worldPosition, getBlockState().getValue(MachineSoulBlock.FACING), walker, timeStep);
             return;
         }
         if (com.yourname.cbcautotarget.walker.runtime.CarryTest.ledByOther(subLevel.getUniqueId(), carry)) return;
-        if (walkerNative && carry.status().isEmpty()) walker.physicsTick(subLevel, handle, worldPosition, timeStep);
         if (!gyroStabilizationActive) return;
         if (!handle.isValid()) return;
 
@@ -904,7 +899,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
                 Math.hypot(toTarget.x, toTarget.z));
         double moveYawDiff = wrapDeg(targetYawDeg + steer.offsetDeg() - facingYawDeg);
 
-        double hDist = carrying() && Math.max(keepDistance, standStillDistance) > 0
+        double hDist = walkerNative && Math.max(keepDistance, standStillDistance) > 0
                 ? toTarget.length() : Math.sqrt(toTarget.x * toTarget.x + toTarget.z * toTarget.z);
         boolean advancing = false;
         chase = !followMode && hDist > Math.max(5, Math.max(keepDistance, standStillDistance) + 1.5)

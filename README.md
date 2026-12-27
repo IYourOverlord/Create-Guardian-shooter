@@ -57,7 +57,7 @@
 Подсистема `walker/` управляет многоногими машинами на базе поворотных моторов **Synaxis** и блоков **`leg_foot`** (`sable:friction = 1.65`, `sable:restitution = 0.0`, тег `#sable:frictive`).
 
 * **Автосканирование (`LegScanner`, `RigBuilder`, `LegNames`):** находит цепи моторов от корпуса к блокам `leg_foot` (имена `L1.1`, `R2.1`, `0` = стопа) и строит кинематическую модель.
-* **Походки и кинематика (`GaitEngine`, `FreeGait`, `LegKinematics`, `StancePlanner`, `PlantManager`):** поддержка 5 встроенных JSON-пресетов (`biped_walk`, `quad_trot`, `quad_crawl`, `hex_tripod`, `octo_tetrapod` в `data/cbc_autotarget/walker/presets/`), обратная кинематика ног, проверка полигона опоры, адаптация к рельефу (`FootProbe`, `FootPlan`) и фиксация стоп на поверхности.
+* **Кинематическая ходьба (`WalkGait`, `SurfaceRoute`, `LegKinematics`):** блок сам ведёт конструкцию по полу и стенам, строит маршрут к точке и двигает ноги обратной кинематикой. Поддерживаются 2, 4, 6 или 8 ног.
 
 ### 5. Сборщик патронов (`cartridge_collector`)
 * Каждые `100` тиков (`5` сек) собирает выпавшие `createbigcannons:big_cartridge` и `createbigcannons:empty_autocannon_cartridge` в радиусе **`10` блоков** (ёмкость — `36` слотов).
@@ -76,7 +76,7 @@
   * `default_gravity` (`-0.05`, `-1.0–0.0`), `default_drag` (`0.0`, `0.0–1.0`), `barrel_length` (`0.0`, `0.0–32.0`).
   * `max_raycast_candidates` (`9`, `1–50`) — максимум кандидатов для проверки прямой видимости за скан.
   * `max_pitch_depression` (`45.0`), `max_pitch_elevation` (`80.0`), `max_yaw_from_mount_facing` (`90.0`).
-* **`[walker]`:** `enabled` (`true`), `debug` (`false`), `trace` (`false`), `max_legs` (`8`), `preset` (`""` — автоподбор), `speed` (`1.0`), `terrain` (`true`), `stick` (`true`), `stick_rigid` (`false`), `max_step` (`2.0`), `stick_force` (`0.5`), `assist` (`4.0`), `spot_radius` (`1.0`), `max_tilt` (`20.0`), `lag` (`1.0`), `belly_clearance` (`1.0`), `weight_shift` (`2.0`), `support_margin` (`0.1`), `hold_timeout` (`1.5`), `contact_timeout` (`0.5`), `twist` (`1.0`).
+* **`[walker]`:** `enabled` (`true`), `debug` (`false`), `speed` (`1.0`), `max_step` (`2.0`), `carry_force_load` (`false`), `carry_max_bodies` (`64`), `carry_max_mass` (`0`, без предела).
 
 ---
 

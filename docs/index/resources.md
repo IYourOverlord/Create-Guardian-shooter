@@ -6,7 +6,7 @@ Scope: server config flags, Mixins, mod metadata, assets, data packs, and Gradle
 
 - **CBCAutoTargetConfig** `[config, 79L]` — NeoForge `ModConfig.Type.SERVER` spec (`SPEC`) with `[targeting]` and `[walker]` sections:
   - `[targeting]`: `scan_interval_ticks=20` (`1..200`), `max_sim_ticks=400` (`50..2000`), `muzzle_speed_blocks_per_tick=10.0`, `default_gravity=-0.05`, `default_drag=0.0`, `barrel_length=0.0`, `max_raycast_candidates=9`, `max_pitch_depression=45.0`, `max_pitch_elevation=80.0`, `max_yaw_from_mount_facing=90.0`.
-  - `[walker]`: `enabled=true`, `debug=false`, `max_legs=8` (`2..8`), `preset=""`, `speed=1.0`, `terrain=true`, `stick=true`, `max_step=2.0`, `stick_force=0.5`, `stick_rigid=false`, `assist=4.0`, `spot_radius=1.0`, `max_tilt=20.0`, `lag=1.0`, `belly_clearance=1.0`, `weight_shift=2.0`, `support_margin=0.1`, `hold_timeout=1.5`, `contact_timeout=0.5`, `twist=1.0`, `trace=false`.
+  - `[walker]`: `enabled=true`, `debug=false`, `speed=1.0` (`0.2..2`), `max_step=2.0` (`0..3`), `carry_force_load=false`, `carry_max_bodies=64`, `carry_max_mass=0`.
 
 ## Mixins (`mixin/`, `src/main/resources/cbc_autotarget.mixins.json`)
 
@@ -23,7 +23,6 @@ Scope: server config flags, Mixins, mod metadata, assets, data packs, and Gradle
 
 ## Data (`src/main/resources/data/` — 26 files)
 
-- `data/cbc_autotarget/walker/presets/` (5): `biped_walk.json`, `hex_tripod.json`, `octo_tetrapod.json`, `quad_crawl.json`, `quad_trot.json`.
 - `data/cbc_autotarget/physics_block_properties/leg_foot.json` (1): `sable:friction=1.65`, `sable:restitution=0.0`, `priority=1001`.
 - `data/cbc_autotarget/tags/block/structure_destroy_whitelist.json` (1): preserves chests/barrels (`#c:chests`, `#c:barrels`) on `destroyStructure`.
 - `data/cbc_autotarget/loot_table/blocks/*.json` (8): self-drop loot tables for `cartridge_collector`, `commander`, `controller_t1..t4`, `leg_foot`, `machine_soul`.

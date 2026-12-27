@@ -2,9 +2,14 @@ package com.yourname.cbcautotarget.walker.core;
 
 import com.yourname.cbcautotarget.walker.model.JointSpec;
 import com.yourname.cbcautotarget.walker.model.LegSpec;
+import com.yourname.cbcautotarget.walker.model.Rig;
 import java.util.List;
 
 public final class LegKinematics {
+    static final double MIN_RADIUS = 0.3;
+    private static final double RADIUS_STEP = 0.1;
+    private static final double RADIUS_CAP = 4;
+    private static final int RADIUS_DIRS = 8;
     private static final double PARALLEL = 0.99;
     private static final double MAX_SHANK_TILT = Math.toRadians(90);
     private static final double KNEE_MARGIN = 0.98;
@@ -280,5 +285,34 @@ public final class LegKinematics {
 
     static double clip(double v, double lo, double hi) {
         return Math.max(lo, Math.min(hi, v));
+    }
+
+    static double[] zero(LegSpec leg) {
+        double[] q = new double[leg.joints().size()];
+        for (int i = 0; i < q.length; i++) q[i] = leg.joints().get(i).zeroAngle();
+        return q;
+    }
+
+    static double radius(LegKinematics kin, V3 stand, double[] q0, double lift) {
+        V3 up = new V3(0, 1, 0);
+        double best = Double.MAX_VALUE;
+        for (int d = 0; d < RADIUS_DIRS; d++) {
+            double a = 2 * Math.PI * d / RADIUS_DIRS, r = 0;
+            while (r < RADIUS_CAP && kin.solve(new V3(stand.x() + (r + RADIUS_STEP) * Math.cos(a), stand.y() + lift, stand.z() + (r + RADIUS_STEP) * Math.sin(a)), up, q0).reached()) r += RADIUS_STEP;
+            best = Math.min(best, r);
+        }
+        return kin.solve(new V3(stand.x(), stand.y() + lift, stand.z()), up, q0).reached() ? best : 0;
+    }
+
+    public static String unfit(Rig rig) {
+        for (LegSpec leg : rig.legs()) {
+            LegKinematics kin = new LegKinematics(leg);
+            double[] q = zero(leg);
+            String name = leg.slot().side() + " " + leg.slot().index();
+            if (!kin.solve(leg.tip(), new V3(0, 1, 0), q).reached()) return "scan pose unreachable for IK, leg " + name;
+            double room = radius(kin, leg.tip(), q, 0);
+            if (room < MIN_RADIUS) return "in the scan pose leg " + name + " cannot step: room " + room;
+        }
+        return "";
     }
 }

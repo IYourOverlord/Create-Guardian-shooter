@@ -3,7 +3,6 @@ package com.yourname.cbcautotarget.walker.core;
 import com.yourname.cbcautotarget.walker.model.JointSpec;
 import com.yourname.cbcautotarget.walker.model.LegSlot;
 import com.yourname.cbcautotarget.walker.model.LegSpec;
-import com.yourname.cbcautotarget.walker.model.PresetDef;
 import com.yourname.cbcautotarget.walker.model.Rig;
 import com.yourname.cbcautotarget.walker.model.Side;
 import java.util.List;
@@ -30,7 +29,6 @@ public final class StandPoseCheck {
                 leg(Side.RIGHT, 2, new double[][]{{8e-09,-1.0,-1.2e-08,-1.000000193,-2.000000379,1.000000182,-0.624761232},{0.584903631,-9.8e-07,0.811102794,-0.999785121,-3.001035879,0.999819696,-1.515171232},{0.584448463,-6.9065e-05,0.811430829,-3.432181743,-3.174535254,2.752107664,0.582756874}}, new V3(-1.000000193, -2.000000379, 1.000000182), new V3(-4.493564142, -4.769168871, 3.516499548), "none", 0)),
                 new V3(3, 3, 3));
         StandPose.Aligned out = StandPose.align(rig);
-        PresetDef p = new PresetDef(1, "quad_crawl", 4, List.of(), 0.78, 0.95, 1, 0.5, 1.6, 2.5, 1.25, 0.4, true, true, 1);
         assert out.notes().size() == 3 : "expected a note for each tilted leg: " + out.notes();
         for (int i = 0; i < 3; i++) {
             assert StandPose.tilt(rig.legs().get(i).sole()) > StandPose.LEVEL : "scenario leg " + i + " is not tilted";
@@ -42,7 +40,7 @@ public final class StandPoseCheck {
         }
         assert out.rig().legs().get(3) == rig.legs().get(3) : "a level leg must stay as scanned";
         assert StandPose.tilted(rig) && StandPose.tilted(out.rig()) : "a tilted sole was not reported";
-        GaitEngine.of(out.rig(), p, 1, true);
+        assert LegKinematics.unfit(out.rig()).isEmpty() : LegKinematics.unfit(out.rig());
         List<String> again = StandPose.align(out.rig()).notes();
         assert again.size() == 1 : "a second pass changed the notes: " + again;
         out.notes().forEach(System.out::println);

@@ -90,7 +90,7 @@ public final class WalkGait {
         double room = Double.MAX_VALUE, far = 1;
         for (int i = 0; i < n; i++) {
             double[] zero = angles[i];
-            room = Math.min(room, GaitEngine.radius(kin[i], home[i], zero, 0));
+            room = Math.min(room, LegKinematics.radius(kin[i], home[i], zero, 0));
             far = Math.max(far, Math.hypot(home[i].x(), home[i].z()));
         }
         stride = Math.max(MIN_STRIDE, Math.min(MAX_STRIDE, room));
