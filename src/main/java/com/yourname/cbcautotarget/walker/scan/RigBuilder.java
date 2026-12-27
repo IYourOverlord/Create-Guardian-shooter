@@ -48,8 +48,12 @@ public final class RigBuilder {
         List<String> warnings = new ArrayList<>();
 
         List<Chain> chains = new ArrayList<>();
-        for (JointRec root : byOwner.getOrDefault(in.hull(), List.of()))
-            if (root.rotary()) chains.add(walk(in.hull(), root, byOwner, warnings));
+        for (JointRec root : byOwner.getOrDefault(in.hull(), List.of())) {
+            if (!root.rotary()) continue;
+            // ponytail: a leg that lost its foot block is skipped like a turret; upgrade path is comparing the leg count with the saved pose
+            if (root.companion() != null && tipOf(root.companion(), byOwner, feet, in.hull()) == null) warnings.add("мотор «" + root.name() + "» без стопы, не считается ногой");
+            else chains.add(walk(in.hull(), root, byOwner, warnings));
+        }
         for (int i = 0; i < chains.size(); i++) {
             Chain c = chains.get(i);
             if (c.status() != LegStatus.OK) continue;

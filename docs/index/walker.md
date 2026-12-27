@@ -19,7 +19,7 @@ Scope: Synaxis procedural multi-legged walker runtime, IK/gait/balance core, sca
 
 - **LegScanner** `[scan, 144L]` — Reads Sable/Synaxis physics joints and `LEG_FOOT` blocks (`SableCompat`; sole point + sole normal per block) into hull-local `RigBuilder.Input` and delegates to `RigBuilder.build`.
   - `api`: `Result`, `scan(ServerLevel, BlockPos, Direction)`
-- **RigBuilder** `[scan, 170L]` — Walks rotary joint chains from hull to `LEG_FOOT` tips, infers `LegSlot`s (`LEFT`/`RIGHT` + index), takes the summed foot-block sole normal into `LegSpec.sole`, builds `Rig` + `ScanReport` + `Rename`s + `Bind`s.
+- **RigBuilder** `[scan, 170L]` — Walks rotary joint chains from hull to `LEG_FOOT` tips (hull motors with no foot behind them, such as turrets, are skipped with a warning; check: `RigBuilderCheck`), infers `LegSlot`s (`LEFT`/`RIGHT` + index), takes the summed foot-block sole normal into `LegSpec.sole`, builds `Rig` + `ScanReport` + `Rename`s + `Bind`s.
   - `api`: `JointRec`, `BodyRec`, `Input`, `Output`, `build(Input)`
 - **LegNames** `[scan, 67L]` — Parses/formats joint & foot names (`L1.1`, `R2.3`, or legacy `leg_1_hip`); `FOOT = 0`.
   - `api`: `FOOT`, `parse(String)`, `format(Side, int, int)`

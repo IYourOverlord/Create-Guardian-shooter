@@ -8,7 +8,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import com.yourname.cbcautotarget.walker.core.V3;
 import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
@@ -78,15 +77,14 @@ public final class FootProbe {
     private static final double THIN = 0.25;
 
     public static boolean harmful(BlockState s) {
-        return !s.getFluidState().isEmpty() || s.is(FRAGILE) || s.is(Blocks.TNT) || s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.CACTUS)
+        return !s.getFluidState().isEmpty() || s.is(FRAGILE) && !s.is(BlockTags.LEAVES) || s.is(Blocks.TNT) || s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.CACTUS)
                 || s.is(BlockTags.CAMPFIRES) || s.is(BlockTags.FIRE) || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.POWDER_SNOW)
                 || s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL) || s.is(Blocks.END_GATEWAY)
                 || s.is(Blocks.MOVING_PISTON) || s.is(Blocks.PISTON_HEAD);
     }
 
     private static boolean noFooting(BlockState s) {
-        return harmful(s) || s.is(BlockTags.LEAVES) || s.is(BlockTags.FENCES) || s.is(BlockTags.WALLS) || s.is(BlockTags.FENCE_GATES)
-                || s.is(BlockTags.DOORS) || s.is(BlockTags.TRAPDOORS) || s.getBlock() instanceof IronBarsBlock || s.getBlock() instanceof PistonBaseBlock;
+        return harmful(s) || s.getBlock() instanceof PistonBaseBlock;
     }
 
     public static int cell(BlockGetter level, BlockPos at, BlockState s) {
