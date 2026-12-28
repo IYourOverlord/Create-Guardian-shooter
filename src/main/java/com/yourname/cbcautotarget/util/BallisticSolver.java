@@ -46,7 +46,7 @@ public class BallisticSolver {
         return new double[]{ yawDeg, pitchDeg };
     }
 
-    private static Double solvePitch(double horizDist, double dY, double muzzleSpeed,
+    static Double solvePitch(double horizDist, double dY, double muzzleSpeed,
                                      double gravity, double drag) {
         if (horizDist < 0.001) return Math.toRadians(90.0);
 
@@ -88,9 +88,9 @@ public class BallisticSolver {
         double cosTheta = Math.cos(thetaRad);
         if (Math.abs(cosTheta) < 1e-9) return dX * Math.tan(thetaRad);
         double denom = drag * dX / (speed * cosTheta);
-        if (denom >= 1.0) return dX * Math.tan(thetaRad);
+        if (denom >= 1.0) return -1e9;
         double logVal = Math.log(1.0 - denom);
-        return dX * Math.tan(thetaRad) + dX * g / (drag * speed * cosTheta) + g * logVal / (drag * drag);
+        return dX * Math.tan(thetaRad) - dX * g / (drag * speed * cosTheta) - g * logVal / (drag * drag);
     }
 
     private static double brentSolve(double a, double b, java.util.function.DoubleUnaryOperator f) {

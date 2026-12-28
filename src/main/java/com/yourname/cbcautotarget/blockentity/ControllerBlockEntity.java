@@ -8,6 +8,7 @@ import com.yourname.cbcautotarget.block.ControllerBlock;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.menu.ControllerMenu;
 import com.yourname.cbcautotarget.network.SyncWhitelistPacket;
+import com.yourname.cbcautotarget.util.AimDebug;
 import com.yourname.cbcautotarget.util.BallisticSolver;
 import com.yourname.cbcautotarget.util.BigCannonBreechFeeder;
 import com.yourname.cbcautotarget.util.LineOfSightUtil;
@@ -62,6 +63,9 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     private static final int    INVENTORY_SIZE           = 27;
     private static final int    TRANSFER_INTERVAL        = 10;
     private static final int    MIN_FIRE_COOLDOWN        = 20;
+    private static final double SHOT_MATCH_MIN_COS       = Math.cos(Math.toRadians(10.0));
+    private static final double SHOT_MATCH_MAX_LENGTH    = 32.0;
+    private static final double SHOT_MATCH_MAX_OFFSET    = 1.0;
     private static final int    REQUIRED_ALIGNED_TICKS   = 3;
     private static final double AIM_RATE_TOLERANCE_GAIN = 0.5;
     private static final double AIM_RATE_TOLERANCE_MAX  = 4.0;
@@ -96,6 +100,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         boolean fireRequested = false, cancelRequested = false, broadcastFireRequested = false;
         int fireCooldown = 0;
+        int fireHold = 1;
         int alignedTicks = 0;
 
         boolean hasPrevWantedAim = false;
@@ -176,6 +181,8 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     private final List<MountState> mounts = new ArrayList<>();
+    // ponytail: measured from real shots and not saved, so the first shot after loading uses config values; persist in NBT if that matters
+    private final Map<Direction, double[]> measuredBallistics = new EnumMap<>(Direction.class);
     private final Map<Direction, float[]> pendingMountAngles = new EnumMap<>(Direction.class);
 
     private boolean running = false;
@@ -341,7 +348,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
-        if (!active || ownerCommanderUUID == null) return;
+        boolean armed = active && ownerCommanderUUID != null;
+        for (MountState ms : mounts) tickFire(level, ms, armed);
+
+        if (!armed) return;
         if (mounts.isEmpty()) return;
 
         Vec3 tickWorldCenter = getControllerWorldPos();
@@ -350,7 +360,6 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         for (MountState ms : mounts) {
             if (ms.yawDirty)   tickYaw(ms);
             if (ms.pitchDirty) tickPitch(ms);
-            tickFire(level, ms);
 
             if (level instanceof ServerLevel
                     && (ms.cannonYaw != ms.prevCannonYaw || ms.cannonPitch != ms.prevCannonPitch)) {
@@ -479,21 +488,26 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    private void tickFire(Level level, MountState ms) {
+    private void tickFire(Level level, MountState ms, boolean armed) {
         ServerLevel sl = resolveServerLevel(level);
         if (sl == null) return;
         if (!(ms.contraption.getContraption() instanceof AbstractMountedCannonContraption cannon)) return;
 
-        if (ms.cancelRequested) {
-            ms.cancelRequested = false;
-            ms.fireRequested    = false;
-            cannon.onRedstoneUpdate(sl, ms.contraption, false, 0, this);
-            return;
-        }
-        if (!ms.fireRequested && !ms.broadcastFireRequested) return;
+        boolean cancel = !armed || ms.cancelRequested;
+        boolean fire = !cancel && (ms.fireRequested || ms.broadcastFireRequested);
+        ms.cancelRequested        = false;
         ms.fireRequested          = false;
         ms.broadcastFireRequested = false;
-        cannon.onRedstoneUpdate(sl, ms.contraption, true, 15, this);
+
+        if (fire) {
+            ms.fireHold = MIN_FIRE_COOLDOWN + 1;
+            cannon.onRedstoneUpdate(sl, ms.contraption, true, 15, this);
+        } else if (ms.fireHold > 0 && (cancel || ms.fireHold == 1)) {
+            ms.fireHold = 0;
+            cannon.onRedstoneUpdate(sl, ms.contraption, false, 0, this);
+        } else if (ms.fireHold > 0) {
+            ms.fireHold--;
+        }
     }
 
     private void applyAim(MountState ms, float wantedYaw, float wantedPitch) {
@@ -739,7 +753,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             var _entry = ml == null ? null : subLevelTarget(ml, approxMuzzle);
             if (_entry != null) rawTarget = SableCompat.toWorldPos(_entry.subLevel(), _entry.entity().position());
         }
-        double aimY    = rawTarget.y + target.getBbHeight() * 0.2;
+        double aimY    = rawTarget.y + target.getBbHeight() * 0.5;
         Vec3 targetPos = new Vec3(rawTarget.x, aimY, rawTarget.z);
 
         Vec3 platVel = getPlatformVelocity();
@@ -791,12 +805,11 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             Vec3 traverseAdjustedTarget = traverseTicks > 0.0
                     ? targetPos.add(relVel.scale(traverseTicks))
                     : targetPos;
+            double[] b = ballistics(ms);
             float depLimit = worldMaxDepression(ms, sgn);
             float eleLimit = worldMaxElevation(ms, sgn);
             ms.entityAimCache       = BallisticSolver.solve(muzzle, traverseAdjustedTarget, relVel,
-                    CBCAutoTargetConfig.MUZZLE_SPEED_BLOCKS_PER_TICK.get(),
-                    CBCAutoTargetConfig.DEFAULT_GRAVITY.get(),
-                    CBCAutoTargetConfig.DEFAULT_DRAG.get(),
+                    b[0], b[1], b[2],
                     false, depLimit, eleLimit);
             ms.entityAimCacheMuzzle = muzzle;
             ms.entityAimCacheTarget = targetPos;
@@ -828,9 +841,14 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 && Math.abs(angleDiff(wantedYaw, c.yaw)) < BallisticSolver.YAW_TOLERANCE + yawTolExtra);
         boolean pitchOk = !allowVertical
                 || Math.abs(wantedPitch - currentPitch) < BallisticSolver.PITCH_TOLERANCE + pitchTolExtra;
+        logAim("entity " + target.getName().getString(), ms, muzzle, targetPos, relVel, aim, wantedYaw, wantedPitch, yawOk && pitchOk);
 
         if (ms.fireCooldown > 0) ms.fireCooldown--;
         ms.alignedTicks = (yawOk && pitchOk) ? ms.alignedTicks + 1 : 0;
+        if (!(yawOk && pitchOk)) {
+            ms.doCancelFire();
+            ms.fireCooldown = 0;
+        }
 
         if (yawOk && pitchOk && ms.alignedTicks >= REQUIRED_ALIGNED_TICKS
                 && ms.fireCooldown == 0 && confirmTicks >= 1) {
@@ -916,10 +934,9 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         if (needRecalc) {
             float sgnC = ms.getContraptionSign();
+            double[] b = ballistics(ms);
             ms.cmdAimCache       = BallisticSolver.solve(muzzle, targetPos, relVel,
-                    CBCAutoTargetConfig.MUZZLE_SPEED_BLOCKS_PER_TICK.get(),
-                    CBCAutoTargetConfig.DEFAULT_GRAVITY.get(),
-                    CBCAutoTargetConfig.DEFAULT_DRAG.get(),
+                    b[0], b[1], b[2],
                     false, worldMaxDepression(ms, sgnC), worldMaxElevation(ms, sgnC));
             ms.cmdAimCacheMuzzle = muzzle;
             ms.cmdAimCacheTarget = targetPos;
@@ -941,6 +958,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 && Math.abs(angleDiff(wantedYaw, c.yaw)) < BallisticSolver.YAW_TOLERANCE);
         boolean pitchOk = !allowVertical
                 || Math.abs(wantedPitch - currentPitch) < BallisticSolver.PITCH_TOLERANCE;
+        logAim("commander", ms, muzzle, targetPos, relVel, aim, wantedYaw, wantedPitch, yawOk && pitchOk);
 
         ServerSubLevel targetSub = targetCmd.getCommanderSubLevel();
         boolean commanderLos;
@@ -960,10 +978,91 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         if (ms.fireCooldown > 0) ms.fireCooldown--;
         ms.alignedTicks = (yawOk && pitchOk) ? ms.alignedTicks + 1 : 0;
+        if (!(yawOk && pitchOk)) {
+            ms.doCancelFire();
+            ms.fireCooldown = 0;
+        }
 
         if (yawOk && pitchOk && ms.alignedTicks >= REQUIRED_ALIGNED_TICKS && ms.fireCooldown == 0) {
             requestFire(level, ms);
         }
+    }
+
+    private double[] ballistics(MountState ms) {
+        double[] measured = measuredBallistics.get(ms.getMountFacing());
+        return measured != null ? measured : new double[]{
+                CBCAutoTargetConfig.MUZZLE_SPEED_BLOCKS_PER_TICK.get(),
+                CBCAutoTargetConfig.DEFAULT_GRAVITY.get(),
+                CBCAutoTargetConfig.DEFAULT_DRAG.get()};
+    }
+
+    public static void recordShot(net.minecraft.resources.ResourceKey<Level> dimension,
+                                  Vec3 spawnPos, Vec3 velocity, double gravity, double drag) {
+        Vec3 heading = velocity.normalize();
+        ControllerBlockEntity owner = null;
+        MountState shooter = null;
+        double closest = SHOT_MATCH_MAX_OFFSET;
+        for (ControllerBlockEntity controller : getControllersInDimension(dimension)) {
+            for (MountState ms : controller.mounts) {
+                if (ms.contraption == null) continue;
+                Vec3 barrel = controller.worldBarrel(ms);
+                Vec3 offset = spawnPos.subtract(controller.computeRealMuzzlePos(ms));
+                double along = offset.dot(barrel);
+                double aside = offset.subtract(barrel.scale(along)).length();
+                if (heading.dot(barrel) < SHOT_MATCH_MIN_COS || Math.abs(along) > SHOT_MATCH_MAX_LENGTH
+                        || aside >= closest) continue;
+                closest = aside;
+                owner = controller;
+                shooter = ms;
+            }
+        }
+        if (owner != null) owner.storeShot(shooter, velocity, gravity, drag);
+    }
+
+    private void storeShot(MountState ms, Vec3 velocity, double gravity, double drag) {
+        double speed = velocity.length();
+        double[] old = measuredBallistics.get(ms.getMountFacing());
+        if (old != null && Math.abs(speed - old[0]) < old[0] * 0.15) speed = old[0] * 0.7 + speed * 0.3;
+        measuredBallistics.put(ms.getMountFacing(), new double[]{speed, gravity, drag});
+        if (CBCAutoTargetConfig.AIM_DEBUG.get()) {
+            AimDebug.LOG.info("MATCH t={} mount={} shot={} barrelWorld={} barrelLocal={} shipUp={} speed={}",
+                    level.getGameTime(), ms.getMountFacing(), AimDebug.angles(velocity),
+                    AimDebug.angles(worldBarrel(ms)), AimDebug.angles(localBarrel(ms)),
+                    ShipAimSolver.toWorldVelocity(new Vec3(0, 1, 0), controllerSubLevel), AimDebug.num(speed));
+        }
+    }
+
+    private Vec3 worldBarrel(MountState ms) {
+        return ShipAimSolver.toWorldVelocity(localBarrel(ms), controllerSubLevel).normalize();
+    }
+
+    private static Vec3 localBarrel(MountState ms) {
+        PitchOrientedContraptionEntity c = ms.contraption;
+        Vec3 center = Vec3.atCenterOf(BlockPos.ZERO);
+        return c.toGlobalVector(center.add(Vec3.atLowerCornerOf(c.getInitialOrientation().getNormal())), 0)
+                .subtract(c.toGlobalVector(center, 0)).normalize();
+    }
+
+    private void logAim(String kind, MountState ms, Vec3 muzzle, Vec3 targetPos, Vec3 relVel, double[] aim,
+                        float wantedYaw, float wantedPitch, boolean aligned) {
+        if (!CBCAutoTargetConfig.AIM_DEBUG.get() || level.getGameTime() % AimDebug.INTERVAL != 0) return;
+        PitchOrientedContraptionEntity c = ms.contraption;
+        Vec3 center = Vec3.atCenterOf(BlockPos.ZERO);
+        Vec3 localBarrel = localBarrel(ms);
+        Vec3 worldBarrel = worldBarrel(ms);
+        Vec3 solved = Vec3.directionFromRotation((float) -aim[1], (float) aim[0]).normalize();
+        double[] b = ballistics(ms);
+        AimDebug.LOG.info("AIM t={} ctrl={} sublevel={} shipUp={} shipVel={} | {} targetPos={} relVel={} dist={} | muzzle={} muzzleRaw={}"
+                        + " | solver yaw/pitch={} local wanted={} contraption={} | barrelLocal={} barrelWorld={} errorDeg={} aligned={} | speed={} gravity={} drag={}",
+                level.getGameTime(), worldPosition.toShortString(), controllerSubLevel != null,
+                AimDebug.vec(ShipAimSolver.toWorldVelocity(new Vec3(0, 1, 0), controllerSubLevel)), AimDebug.vec(getPlatformVelocity()),
+                kind, AimDebug.vec(targetPos), AimDebug.vec(relVel), AimDebug.num(muzzle.distanceTo(targetPos)),
+                AimDebug.vec(muzzle), AimDebug.vec(c.toGlobalVector(center, 0)),
+                AimDebug.angles(aim[0], aim[1]), AimDebug.angles(wantedYaw, wantedPitch),
+                AimDebug.angles(c.yaw, c.pitch * ms.getContraptionSign()),
+                AimDebug.angles(localBarrel), AimDebug.angles(worldBarrel),
+                AimDebug.num(Math.toDegrees(Math.acos(Mth.clamp(worldBarrel.dot(solved), -1.0, 1.0)))), aligned,
+                AimDebug.num(b[0]), b[1], b[2]);
     }
 
     private static final int TRAVERSE_LEAD_MAX_TICKS = 40;

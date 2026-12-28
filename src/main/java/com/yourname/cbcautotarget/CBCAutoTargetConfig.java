@@ -16,6 +16,7 @@ public class CBCAutoTargetConfig {
     public static final ModConfigSpec.DoubleValue MAX_PITCH_DEPRESSION;
     public static final ModConfigSpec.DoubleValue MAX_PITCH_ELEVATION;
     public static final ModConfigSpec.DoubleValue MAX_YAW_FROM_MOUNT_FACING;
+    public static final ModConfigSpec.BooleanValue AIM_DEBUG;
     public static final ModConfigSpec.BooleanValue WALKER_ENABLED;
     public static final ModConfigSpec.BooleanValue WALKER_DEBUG;
     public static final ModConfigSpec.DoubleValue WALKER_SPEED;
@@ -36,6 +37,7 @@ public class CBCAutoTargetConfig {
         MAX_PITCH_DEPRESSION    = BUILDER.comment("Maximum downward aiming angle, in degrees.").defineInRange("max_pitch_depression", 45.0, 0.0, 90.0);
         MAX_PITCH_ELEVATION     = BUILDER.comment("Maximum upward aiming angle, in degrees.").defineInRange("max_pitch_elevation", 80.0, 0.0, 90.0);
         MAX_YAW_FROM_MOUNT_FACING = BUILDER.comment("How many degrees the turret may turn sideways from its mounting direction.").defineInRange("max_yaw_from_mount_facing", 90.0, 0.0, 180.0);
+        AIM_DEBUG               = BUILDER.comment("Log target position, cannon direction and every spawned cannon projectile.").define("aim_debug_log", true);
         BUILDER.pop();
         BUILDER.comment("Walking structures.").push("walker");
         WALKER_ENABLED  = BUILDER.comment("Master switch for the walking system. false disables walking entirely.").define("enabled", true);
