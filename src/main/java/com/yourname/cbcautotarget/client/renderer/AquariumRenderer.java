@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class AquariumRenderer implements BlockEntityRenderer<ControllerBlockEntity> {
 
     private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/entity/guardian.png");
-    private static final float SCALE = 0.375f;
+    private static final float SCALE = 0.1875f;
 
     private final ModelPart guardian;
 

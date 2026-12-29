@@ -1,22 +1,21 @@
 # UI & Menus Shard (`docs/index/ui.md`)
 
-Scope: client setup, screens, block entity renderers, hidden-block registry, and container menus (33 `.java` files).
+Scope: client setup, screens, block entity renderers, hidden-block registry, and container menus (32 `.java` files).
 
 ## Client Setup, Renderers & Helpers (`client/`, `client/renderer/`)
 
-- **ClientSetup** `[client]` — `@EventBusSubscriber(Dist.CLIENT)` registering all 9 menu screens, `COMMANDER`/`CARTRIDGE_COLLECTOR`/`CONTROLLER` BERs, water tint for filled aquariums, and the commander cutout layer.
-- **AquariumRenderer** `[ber]` — Draws the guardian inside filled aquariums within `3` blocks; orbits (`util/AquariumOrbit`) while active.
-  - `api`: `onRegisterScreens(...)`, `onRegisterRenderers(...)`, `onRegisterBlockColors(...)`, `onClientSetup(...)`
+- **ClientSetup** `[client, 49L]` — `@EventBusSubscriber(Dist.CLIENT)` registering all 9 menu screens, `COMMANDER`/`CARTRIDGE_COLLECTOR` BERs, and cutout render layers for controllers & commander.
+  - `api`: `onRegisterScreens(...)`, `onRegisterRenderers(...)`, `onClientSetup(...)`
 - **HiddenBlocks** `[client, 35L]` — Client-side `LongOpenHashSet` of hidden Synaxis block positions per `MachineSoul` soul; marks chunk sections dirty on updates.
   - `api`: `contains(BlockPos)`, `set(BlockPos, List<BlockPos>)`, `clear()`
 - **MachineSoulGuiSupport** `[client, 37L]` — Package-private helper rendering rotating `ElderGuardian` entity preview inside MachineSoul screens.
 - **CartridgeCollectorBlockEntityRenderer** `[ber, 72L]` — Renders spinning `Pufferfish` (small vs. puffed) inside `CartridgeCollectorBlock`.
-- **CommanderBlockEntityRenderer** `[ber, 22L]` — Empty `BlockEntityRenderer<CommanderBlockEntity>` stub.
+- **CommanderBlockEntityRenderer** `[ber]` — Draws a static elder guardian (vanilla `ModelLayers.ELDER_GUARDIAN`, 6 px, tilted 30° up) pressed into the pillow block model; view distance 3 blocks.
 - **CannonMountOverlayRenderer** `[ber, 79L]` — **NOT REGISTERED** in `ClientSetup`; renders `1.02x` dark prismarine overlay on active controllers.
 
 ## Controller & Commander Screens (`client/`)
 
-- **ControllerScreen** `[screen]` — `27`-slot cannon ammo container screen, rotation toggles, `FireFrequencyScreen` button, and a "no guardian" notice for empty aquariums.
+- **ControllerScreen** `[screen, 120L]` — `27`-slot cannon ammo container screen (`INVENTORY_SIZE = 27`), horizontal/vertical rotation toggles, and `FireFrequencyScreen` button.
 - **FireFrequencyScreen** `[screen, 141L]` — Numeric modal setting controller volley `fireFrequency` (`0` = independent) via `SetFireFrequencyPacket`.
 - **CommanderScreen** `[screen, 156L]` — Activate/Deactivate buttons, `AllianceKey` edit box + randomizer, and `CommanderFilterScreen` button; receives `SyncCommanderDataPacket`.
 - **CommanderFilterScreen** `[screen, 180L]` — Category checkboxes (`TargetCategory`) + link to `CommanderWhitelistScreen`.
