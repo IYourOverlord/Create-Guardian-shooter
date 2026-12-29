@@ -1169,15 +1169,17 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
         for (CommandRole role : CommandRole.values()) deactivateSignal(role);
     }
 
+    private boolean unloading;
+
     @Override
     public void setRemoved() {
-        if (level instanceof ServerLevel sl && SableCompat.isAvailable() && !sl.getBlockState(worldPosition).is(ModBlocks.MACHINE_SOUL.get()))
+        if (!unloading && level instanceof ServerLevel sl && SableCompat.isAvailable() && !sl.getBlockState(worldPosition).is(ModBlocks.MACHINE_SOUL.get()))
             carry.forceLoad(sl, worldPosition, false);
         walker.stop();
         carry.stop();
         deactivateAll();
         if (creativeLocked && level instanceof ServerLevel sl) HiddenSynaxisSync.set(sl, worldPosition, false);
-        if ((destroyStructure || destroySynaxis) && level instanceof ServerLevel sl && SableCompat.isAvailable()
+        if (!unloading && (destroyStructure || destroySynaxis) && level instanceof ServerLevel sl && SableCompat.isAvailable()
                 && !sl.getBlockState(worldPosition).is(ModBlocks.MACHINE_SOUL.get())) {
             final BlockPos p = worldPosition;
             final boolean all = destroyStructure;
@@ -1192,6 +1194,7 @@ public class MachineSoulBlockEntity extends BlockEntity implements MenuProvider,
 
     @Override
     public void onChunkUnloaded() {
+        unloading = true;
         walker.stop();
         carry.stop();
         deactivateAll();
