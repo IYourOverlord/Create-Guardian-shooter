@@ -4,6 +4,7 @@ import com.yourname.cbcautotarget.CBCAutoTarget;
 import com.yourname.cbcautotarget.filter.TargetCategory;
 import com.yourname.cbcautotarget.filter.TargetFilterData;
 import com.yourname.cbcautotarget.CBCAutoTargetConfig;
+import com.yourname.cbcautotarget.ModBlocks;
 import com.yourname.cbcautotarget.block.ControllerBlock;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.menu.ControllerMenu;
@@ -274,6 +275,25 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         @Override protected void onContentsChanged(int slot) { setChanged(); }
     };
 
+    private ItemStack guardian = ItemStack.EMPTY;
+
+    public boolean isFilled() {
+        return getBlockState().getBlock() instanceof ControllerBlock cb && cb.isFilled();
+    }
+
+    public ItemStack getGuardian() {
+        return guardian.isEmpty() ? new ItemStack(ModBlocks.GUARDIAN_BUCKET.get()) : guardian;
+    }
+
+    public void setGuardian(ItemStack stack) {
+        guardian = stack;
+        setChanged();
+    }
+
+    public void clearInventory() {
+        for (int slot = 0; slot < inventory.getSlots(); slot++) inventory.setStackInSlot(slot, ItemStack.EMPTY);
+    }
+
     public ControllerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
@@ -315,7 +335,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
-        boolean assemblyPowered = level.hasNeighborSignal(pos);
+        boolean assemblyPowered = isFilled() && level.hasNeighborSignal(pos);
         if (assemblyPowered != prevAssemblyPowered) {
             prevAssemblyPowered = assemblyPowered;
             if (assemblyPowered) {
@@ -1328,6 +1348,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                     BlockEntity restoredBe = serverLevel.getBlockEntity(worldPosition);
                     if (restoredBe instanceof ControllerBlockEntity restoredController
                             && controllerNbtBackup != null) {
+                        controllerNbtBackup.put("Inventory", inventory.serializeNBT(controllerNbtBackupReg));
                         restoredController.loadAdditional(controllerNbtBackup, controllerNbtBackupReg);
                         restoredController.setChanged();
                     }
@@ -1419,7 +1440,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     @Nullable public UUID getOwnerCommanderUUID() { return ownerCommanderUUID; }
 
     public void setActive(boolean newActive) {
-        if (active == newActive) return;
+        if (active == newActive || newActive && !isFilled()) return;
         active = newActive;
         if (level == null || level.isClientSide) return;
         if (level instanceof ServerLevel) {
@@ -1578,6 +1599,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     public void applyFromCommander(TargetFilterData cf, boolean activate, BlockPos srcCommanderPos, @Nullable UUID srcCommanderUUID) {
+        if (!isFilled()) return;
         if (activate) {
             if (ownerCommanderUUID != null && !ownerCommanderUUID.equals(srcCommanderUUID)) {
                 return;
@@ -1650,6 +1672,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider reg) {
         super.saveAdditional(tag, reg);
         tag.put("Inventory", inventory.serializeNBT(reg));
+        if (!guardian.isEmpty()) tag.put("Guardian", guardian.saveOptional(reg));
         tag.putBoolean("Active", active);
         if (currentTargetUUID   != null) tag.putUUID("CurrentTargetUUID",  currentTargetUUID);
         if (commanderPos        != null) tag.putLong("CommanderPos",        commanderPos.asLong());
@@ -1737,6 +1760,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
 
         if (tag.contains("Inventory")) inventory.deserializeNBT(reg, tag.getCompound("Inventory"));
+        guardian           = ItemStack.parseOptional(reg, tag.getCompound("Guardian"));
         active             = tag.getBoolean("Active");
         currentTargetUUID  = tag.hasUUID("CurrentTargetUUID")  ? tag.getUUID("CurrentTargetUUID")             : null;
         commanderPos       = tag.contains("CommanderPos")      ? BlockPos.of(tag.getLong("CommanderPos"))      : null;

@@ -2,6 +2,20 @@ package com.yourname.cbcautotarget.block;
 
 import com.mojang.serialization.MapCodec;
 import com.yourname.cbcautotarget.ModBlockEntities;
+import com.yourname.cbcautotarget.ModBlocks;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Containers;
+import net.minecraft.world.item.ItemUtils;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import com.yourname.cbcautotarget.blockentity.ControllerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -42,21 +56,39 @@ public class ControllerBlock extends BaseEntityBlock {
 
     public static final int[] TIER_RADII = { 25, 50, 100, 200 };
 
+    private static final VoxelShape SHAPE = Block.box(0.8, 0.8, 0.8, 15.2, 15.2, 15.2);
+
     private final int tier;
+    private final boolean filled;
 
     public ControllerBlock(Properties props) {
-        this(props, 1);
+        this(props, 1, true);
     }
 
-    public ControllerBlock(Properties props, int tier) {
+    public ControllerBlock(Properties props, int tier, boolean filled) {
         super(props);
         this.tier = tier;
+        this.filled = filled;
         registerDefaultState(stateDefinition.any()
                 .setValue(FACING, Direction.NORTH)
                 .setValue(ACTIVE, false));
     }
 
     public int getTier() { return tier; }
+
+    public boolean isFilled() { return filled; }
+
+    private Block counterpart() {
+        var tiers = filled
+                ? java.util.List.of(ModBlocks.AQUARIUM_T1, ModBlocks.AQUARIUM_T2, ModBlocks.AQUARIUM_T3, ModBlocks.AQUARIUM_T4)
+                : java.util.List.of(ModBlocks.CONTROLLER_T1, ModBlocks.CONTROLLER_T2, ModBlocks.CONTROLLER_T3, ModBlocks.CONTROLLER_T4);
+        return tiers.get(tier - 1).get();
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return SHAPE;
+    }
 
     public int getScanRadius() {
         return TIER_RADII[Math.max(0, Math.min(tier - 1, TIER_RADII.length - 1))];
@@ -74,7 +106,14 @@ public class ControllerBlock extends BaseEntityBlock {
             BlockState state,
             net.minecraft.world.level.storage.loot.LootParams.Builder builder) {
         if (builder.getLevel().isClientSide()) return java.util.List.of();
-        return java.util.List.of(new ItemStack(this));
+        ItemStack drop = new ItemStack(this);
+        if (filled && builder.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof ControllerBlockEntity be) {
+            ItemStack guardian = be.getGuardian();
+            if (!ItemStack.isSameItemSameComponents(guardian, new ItemStack(ModBlocks.GUARDIAN_BUCKET.get()))) {
+                drop.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(java.util.List.of(guardian)));
+            }
+        }
+        return java.util.List.of(drop);
     }
 
     @Override
@@ -116,9 +155,39 @@ public class ControllerBlock extends BaseEntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!filled && stack.is(ModBlocks.GUARDIAN_BUCKET.get())) {
+            if (!level.isClientSide && level.getBlockEntity(pos) instanceof ControllerBlockEntity be) {
+                swap(level, pos, be, stack.copyWithCount(1), SoundEvents.BUCKET_EMPTY_FISH);
+                player.setItemInHand(hand, ItemUtils.createFilledResult(stack, player, new ItemStack(Items.BUCKET)));
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (!filled && (stack.is(Items.BUCKET) || stack.is(Items.WATER_BUCKET))) return ItemInteractionResult.CONSUME;
+        if (filled && stack.is(Items.BUCKET)) {
+            if (!level.isClientSide && level.getBlockEntity(pos) instanceof ControllerBlockEntity be) {
+                ItemStack guardian = be.getGuardian().copy();
+                swap(level, pos, be, ItemStack.EMPTY, SoundEvents.BUCKET_FILL_FISH);
+                player.setItemInHand(hand, ItemUtils.createFilledResult(stack, player, guardian, false));
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         return stack.getItem() instanceof BlockItem
                 ? ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION
                 : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
+    private void swap(Level level, BlockPos pos, ControllerBlockEntity be, ItemStack guardian, SoundEvent sound) {
+        be.setActive(false);
+        be.disassembleAllCannons();
+        if (!(level.getBlockEntity(pos) instanceof ControllerBlockEntity current)) return;
+        CompoundTag tag = current.saveWithoutMetadata(level.registryAccess());
+        current.clearInventory();
+        level.setBlock(pos, counterpart().withPropertiesOf(current.getBlockState()).setValue(ACTIVE, false), 3);
+        if (level.getBlockEntity(pos) instanceof ControllerBlockEntity next) {
+            next.loadWithComponents(tag, level.registryAccess());
+            next.setGuardian(guardian);
+        }
+        level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0f, 1.0f);
     }
 
     @Override
@@ -134,12 +203,22 @@ public class ControllerBlock extends BaseEntityBlock {
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof ControllerBlockEntity be) be.onPlaced();
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof ControllerBlockEntity be) {
+            if (filled) be.setGuardian(stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyOne());
+            be.onPlaced();
+        }
     }
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof ControllerBlockEntity be) be.onRemoved();
+        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof ControllerBlockEntity be) {
+            be.onRemoved();
+            var inventory = be.getInventory();
+            for (int slot = 0; slot < inventory.getSlots(); slot++) {
+                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), inventory.getStackInSlot(slot));
+                inventory.setStackInSlot(slot, ItemStack.EMPTY);
+            }
+        }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 }

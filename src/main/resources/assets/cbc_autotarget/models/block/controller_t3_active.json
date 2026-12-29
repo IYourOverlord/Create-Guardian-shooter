@@ -1,0 +1,6 @@
+{
+  "parent": "cbc_autotarget:block/aquarium_active_base",
+  "textures": {
+    "frame": "cbc_autotarget:block/aquarium_frame_t3"
+  }
+}

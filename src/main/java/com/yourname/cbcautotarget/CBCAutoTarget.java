@@ -5,6 +5,13 @@ import com.yourname.cbcautotarget.blockentity.ControllerBlockEntity;
 import com.yourname.cbcautotarget.blockentity.MachineSoulBlockEntity;
 import com.yourname.cbcautotarget.network.ModPackets;
 import com.simibubi.create.api.schematic.nbt.SafeNbtWriterRegistry;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.dispenser.BlockSource;
+import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.world.item.DispensibleContainerItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.DispenserBlock;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -28,6 +35,18 @@ public class CBCAutoTarget {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         com.yourname.cbcautotarget.walker.runtime.CarryTest.register();
+        event.enqueueWork(() -> DispenserBlock.registerBehavior(ModBlocks.GUARDIAN_BUCKET.get(), new DefaultDispenseItemBehavior() {
+            private final DefaultDispenseItemBehavior fallback = new DefaultDispenseItemBehavior();
+
+            @Override
+            protected ItemStack execute(BlockSource source, ItemStack stack) {
+                DispensibleContainerItem bucket = (DispensibleContainerItem) stack.getItem();
+                BlockPos pos = source.pos().relative(source.state().getValue(DispenserBlock.FACING));
+                if (!bucket.emptyContents(null, source.level(), pos, null)) return fallback.dispense(source, stack);
+                bucket.checkExtraContent(null, source.level(), stack, pos);
+                return new ItemStack(Items.BUCKET);
+            }
+        }));
         SafeNbtWriterRegistry.REGISTRY.register(
                 ModBlockEntities.COMMANDER.get(),
                 (be, tag, registries) -> {

@@ -19,6 +19,11 @@ public class ModCreativeTab {
                         output.accept(ModBlocks.CONTROLLER_T2.get());
                         output.accept(ModBlocks.CONTROLLER_T3.get());
                         output.accept(ModBlocks.CONTROLLER_T4.get());
+                        output.accept(ModBlocks.AQUARIUM_T1.get());
+                        output.accept(ModBlocks.AQUARIUM_T2.get());
+                        output.accept(ModBlocks.AQUARIUM_T3.get());
+                        output.accept(ModBlocks.AQUARIUM_T4.get());
+                        output.accept(ModBlocks.GUARDIAN_BUCKET.get());
                         output.accept(ModBlocks.MACHINE_SOUL.get());
                         output.accept(ModBlocks.COMMANDER.get());
                         output.accept(ModBlocks.CARTRIDGE_COLLECTOR.get());

@@ -1,14 +1,14 @@
 # Core Shard (`docs/index/core.md`)
 
-Scope: mod entry & NeoForge registries, public API, blocks, cartridge collector, Sable integration, world/interaction event handlers (22 `.java` files).
+Scope: mod entry & NeoForge registries, public API, blocks, cartridge collector, Sable integration, world/interaction event handlers (24 `.java` files).
 
 ## Mod Entry & Registries (`com.yourname.cbcautotarget`)
 
 - **CBCAutoTarget** `[mod, 53L]` — Entry point; registers blocks/items/BEs/menus/packets/tab, server config, and Create schematic `SafeNbtWriterRegistry` hooks.
   - `api`: `MOD_ID = "cbc_autotarget"`, `CBCAutoTarget(IEventBus, ModContainer)`
-- **ModBlocks** `[reg, 84L]` — Registers blocks and block items (`controller_t1..t4`, `machine_soul`, `commander`, `leg_foot`, `cartridge_collector`).
-  - `api`: `BLOCKS`, `ITEMS`, `CONTROLLER_T1..T4`, `MACHINE_SOUL`, `COMMANDER`, `LEG_FOOT`, `CARTRIDGE_COLLECTOR`
-- **ModBlockEntities** `[reg, 54L]` — Registers `BlockEntityType` holders (`CONTROLLER` spans T1–T4).
+- **ModBlocks** `[reg]` — Registers blocks, block items and `guardian_bucket` (`controller_t1..t4` filled, `aquarium_t1..t4` empty, `machine_soul`, `commander`, `leg_foot`, `cartridge_collector`).
+  - `api`: `BLOCKS`, `ITEMS`, `CONTROLLER_T1..T4`, `AQUARIUM_T1..T4`, `GUARDIAN_BUCKET`, `MACHINE_SOUL`, `COMMANDER`, `LEG_FOOT`, `CARTRIDGE_COLLECTOR`
+- **ModBlockEntities** `[reg, 54L]` — Registers `BlockEntityType` holders (`CONTROLLER` spans all 8 controller/aquarium blocks).
   - `api`: `BLOCK_ENTITY_TYPES`, `CONTROLLER`, `COMMANDER`, `MACHINE_SOUL`, `CARTRIDGE_COLLECTOR`
 - **ModMenus** `[reg, 49L]` — Registers 9 `IMenuTypeExtension` menu types (`CONTROLLER_MENU`, `COMMANDER_MENU`, `MACHINE_SOUL_MENU`, `MACHINE_SOUL_*`).
   - `api`: `MENU_TYPES`, `CONTROLLER_MENU`, `COMMANDER_MENU`, `MACHINE_SOUL_HOME..NPC`
@@ -32,7 +32,9 @@ Scope: mod entry & NeoForge registries, public API, blocks, cartridge collector,
 
 ## Blocks & Collector (`block/`, `blockentity/CartridgeCollectorBlockEntity`)
 
-- **ControllerBlock** `[block, 145L]` — Tiered directional cannon controller (`FACING`, `ACTIVE`, `TIER_RADII = {25,50,100,200}`); opens menu, drops inventory on break, disassembles mounts.
+- **ControllerBlock** `[block]` — Tiered aquarium (`filled`, `FACING`, `ACTIVE`, `TIER_RADII = {25,50,100,200}`); guardian bucket swaps empty/filled keeping BE data, drops inventory on any removal, filled drop keeps the guardian in `DataComponents.CONTAINER`, disassembles mounts.
+- **GuardianBucketItem** `[item]` — `MobBucketItem` for guardians; restores name/health and persistence. Dispenser behavior is registered in `CBCAutoTarget.commonSetup`.
+- **GuardianBucketHandler** `[event]` — Water bucket on a guardian (not elder) yields `guardian_bucket`.
   - `api`: `TIER_RADII`, `getTier()`, `getScanRadius()`
 - **CommanderBlock** `[block, 148L]` — Redstone-gated commander (`POWERED`); neighbor redstone edges call `broadcastActivate`/`broadcastDeactivate`, saves `AllianceKey` & `FilterMask` on break.
   - `api`: `POWERED`

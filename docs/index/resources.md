@@ -1,6 +1,6 @@
 # Resources, Configs & Mixins Shard (`docs/index/resources.md`)
 
-Scope: server config flags, Mixins, mod metadata, assets, data packs, and Gradle build/runtime properties (4 `.java` files + 111 resource/template files).
+Scope: server config flags, Mixins, mod metadata, assets, data packs, and Gradle build/runtime properties (4 `.java` files + 129 resource/template files).
 
 ## Server Config (`com.yourname.cbcautotarget`)
 
@@ -21,18 +21,18 @@ Scope: server config flags, Mixins, mod metadata, assets, data packs, and Gradle
 - `src/main/resources/pack.mcmeta` (6L) — `pack_format = 34`.
 - `gradle.properties` / `build.gradle`: `org.gradle.jvmargs=-Xmx2G`, daemon/parallel/caching/config-cache enabled; NeoForge runs set `-Dneoforge.enabledGameTestNamespaces=cbc_autotarget` and `-Dforge.logging.markers=REGISTRIES` (`DEBUG`).
 
-## Data (`src/main/resources/data/` — 26 files)
+## Data (`src/main/resources/data/` — 30 files)
 
 - `data/cbc_autotarget/physics_block_properties/leg_foot.json` (1): `sable:friction=1.65`, `sable:restitution=0.0`, `priority=1001`.
 - `data/cbc_autotarget/tags/block/structure_destroy_whitelist.json` (1): preserves chests/barrels (`#c:chests`, `#c:barrels`) on `destroyStructure`.
-- `data/cbc_autotarget/loot_table/blocks/*.json` (8): self-drop loot tables for `cartridge_collector`, `commander`, `controller_t1..t4`, `leg_foot`, `machine_soul`.
-- `data/createbigcannons/recipe/*.json` (7): crafting recipes for `cartridge_collector`, `commander`, `controller_t1..t4`, `machine_soul`.
+- `data/cbc_autotarget/loot_table/blocks/*.json` (12): self-drop loot tables for `cartridge_collector`, `commander`, `controller_t1..t4`, `aquarium_t1..t4`, `leg_foot`, `machine_soul`.
+- `data/createbigcannons/recipe/*.json` (12): `cartridge_collector`, `commander`, `machine_soul`, `aquarium_t1..t4` (shaped), `controller_t1..t4` (shapeless aquarium + bucket), `guardian_bucket`.
 - `data/createbigcannons/tags/entity_type/` (2): `targeted_entities.json` (26 hostile types), `neutral_entities.json`.
 - `data/minecraft/tags/block/mineable/pickaxe.json` (1) & `data/sable/tags/block/frictive.json` (1, `cbc_autotarget:leg_foot`).
 
-## Assets (`src/main/resources/assets/cbc_autotarget/` — 82 files)
+## Assets (`src/main/resources/assets/cbc_autotarget/` — 96 files)
 
-- `blockstates/*.json` (8): `cartridge_collector`, `commander`, `controller_t1..t4`, `leg_foot`, `machine_soul`.
+- `blockstates/*.json` (12): `aquarium_t1..t4`, `cartridge_collector`, `commander`, `controller_t1..t4`, `leg_foot`, `machine_soul`.
 - `lang/*.json` (20): `cs_cz`, `de_de`, `en_us`, `es_es`, `fr_fr`, `hu_hu`, `id_id`, `it_it`, `ja_jp`, `ko_kr`, `nl_nl`, `pl_pl`, `pt_br`, `ru_ru`, `sv_se`, `th_th`, `tr_tr`, `uk_ua`, `vi_vn`, `zh_cn`.
-- `models/block/*.json` (13) & `models/item/*.json` (8).
-- `textures/block/*.png` (26), `textures/gui/controller.png` (1), `textures/item/*.png` (6).
+- `models/block/*.json` (20) & `models/item/*.json` (13).
+- `textures/block/*.png` (20), `textures/gui/controller.png` (1), `textures/item/*.png` (10).

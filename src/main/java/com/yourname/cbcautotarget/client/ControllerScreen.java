@@ -114,6 +114,10 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!menu.getBlockEntity().isFilled()) {
+            graphics.drawCenteredString(font, Component.translatable("gui.cbc_autotarget.no_guardian"),
+                    imageWidth / 2, -12, 0xFF5555);
+        }
         graphics.drawString(font, title, 8, TOP_PANEL_HEIGHT + 6, 0xE0E0E0, false);
         graphics.drawString(font, playerInventoryTitle, 8, imageHeight - 94, 0xE0E0E0, false);
     }

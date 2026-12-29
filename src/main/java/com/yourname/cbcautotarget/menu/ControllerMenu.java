@@ -73,6 +73,7 @@ public class ControllerMenu extends AbstractContainerMenu {
     public boolean stillValid(Player player) {
         return access.evaluate((level, pos) ->
                 level.getBlockState(pos).getBlock() instanceof com.yourname.cbcautotarget.block.ControllerBlock
+                && level.getBlockEntity(pos) == blockEntity
                 && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) < 64.0,
                 true);
     }

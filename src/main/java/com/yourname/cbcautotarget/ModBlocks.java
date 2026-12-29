@@ -4,6 +4,8 @@ import com.yourname.cbcautotarget.block.CartridgeCollectorBlock;
 import com.yourname.cbcautotarget.block.MachineSoulBlock;
 import com.yourname.cbcautotarget.block.CommanderBlock;
 import com.yourname.cbcautotarget.block.ControllerBlock;
+import com.yourname.cbcautotarget.item.GuardianBucketItem;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -27,25 +29,53 @@ public class ModBlocks {
                 .noOcclusion();
     }
 
+    private static int activeLight(net.minecraft.world.level.block.state.BlockState state) {
+        return state.getValue(ControllerBlock.ACTIVE) ? 10 : 0;
+    }
+
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T1 =
-            BLOCKS.register("controller_t1", () -> new ControllerBlock(controllerProps(), 1));
+            BLOCKS.register("controller_t1", () -> new ControllerBlock(controllerProps().lightLevel(ModBlocks::activeLight), 1, true));
     public static final DeferredItem<BlockItem> CONTROLLER_T1_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t1", CONTROLLER_T1);
 
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T2 =
-            BLOCKS.register("controller_t2", () -> new ControllerBlock(controllerProps(), 2));
+            BLOCKS.register("controller_t2", () -> new ControllerBlock(controllerProps().lightLevel(ModBlocks::activeLight), 2, true));
     public static final DeferredItem<BlockItem> CONTROLLER_T2_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t2", CONTROLLER_T2);
 
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T3 =
-            BLOCKS.register("controller_t3", () -> new ControllerBlock(controllerProps(), 3));
+            BLOCKS.register("controller_t3", () -> new ControllerBlock(controllerProps().lightLevel(ModBlocks::activeLight), 3, true));
     public static final DeferredItem<BlockItem> CONTROLLER_T3_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t3", CONTROLLER_T3);
 
     public static final DeferredBlock<ControllerBlock> CONTROLLER_T4 =
-            BLOCKS.register("controller_t4", () -> new ControllerBlock(controllerProps(), 4));
+            BLOCKS.register("controller_t4", () -> new ControllerBlock(controllerProps().lightLevel(ModBlocks::activeLight), 4, true));
     public static final DeferredItem<BlockItem> CONTROLLER_T4_ITEM =
             ITEMS.registerSimpleBlockItem("controller_t4", CONTROLLER_T4);
+
+    public static final DeferredBlock<ControllerBlock> AQUARIUM_T1 =
+            BLOCKS.register("aquarium_t1", () -> new ControllerBlock(controllerProps().sound(SoundType.GLASS), 1, false));
+    public static final DeferredItem<BlockItem> AQUARIUM_T1_ITEM =
+            ITEMS.registerSimpleBlockItem("aquarium_t1", AQUARIUM_T1);
+
+    public static final DeferredBlock<ControllerBlock> AQUARIUM_T2 =
+            BLOCKS.register("aquarium_t2", () -> new ControllerBlock(controllerProps().sound(SoundType.GLASS), 2, false));
+    public static final DeferredItem<BlockItem> AQUARIUM_T2_ITEM =
+            ITEMS.registerSimpleBlockItem("aquarium_t2", AQUARIUM_T2);
+
+    public static final DeferredBlock<ControllerBlock> AQUARIUM_T3 =
+            BLOCKS.register("aquarium_t3", () -> new ControllerBlock(controllerProps().sound(SoundType.GLASS), 3, false));
+    public static final DeferredItem<BlockItem> AQUARIUM_T3_ITEM =
+            ITEMS.registerSimpleBlockItem("aquarium_t3", AQUARIUM_T3);
+
+    public static final DeferredBlock<ControllerBlock> AQUARIUM_T4 =
+            BLOCKS.register("aquarium_t4", () -> new ControllerBlock(controllerProps().sound(SoundType.GLASS), 4, false));
+    public static final DeferredItem<BlockItem> AQUARIUM_T4_ITEM =
+            ITEMS.registerSimpleBlockItem("aquarium_t4", AQUARIUM_T4);
+
+    public static final DeferredItem<GuardianBucketItem> GUARDIAN_BUCKET =
+            ITEMS.register("guardian_bucket", () -> new GuardianBucketItem(
+                    new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET)));
 
     public static final DeferredBlock<MachineSoulBlock> MACHINE_SOUL =
             BLOCKS.register("machine_soul", () -> new MachineSoulBlock(

@@ -5,7 +5,9 @@ Scope: cannon/commander/soul runtime AI, target filters, direct redstone signals
 ## Core BlockEntities (`com.yourname.cbcautotarget.blockentity`)
 
 - **ControllerBlockEntity** `[be, 1672L]` — Implements `ControlPitchContraption.Block`; assembles adjacent CBC cannons on redstone, transfers munitions (`TRANSFER_INTERVAL = 10`), scans entities/commanders, solves lead ballistics, slews yaw/pitch (`24.0` deg/tick max), and coordinates `fireFrequency` volleys (`5.0` block peer radius).
-  - `api`: `PITCH_TOLERANCE`, `serverTick(...)`, `clientTick(...)`, `applyFromCommander(TargetFilterData, boolean, BlockPos, UUID)`, `receiveBroadcastFire()`, `disassembleAllCannons()`, `setActive(boolean)`, `setFireFrequency(int)`, `getControllersInDimension(...)`
+  - `api`: `PITCH_TOLERANCE`, `serverTick(...)`, `clientTick(...)`, `applyFromCommander(TargetFilterData, boolean, BlockPos, UUID)`, `receiveBroadcastFire()`, `disassembleAllCannons()`, `setActive(boolean)`, `setFireFrequency(int)`, `getControllersInDimension(...)`, `isFilled()`, `getGuardian()`, `setGuardian(ItemStack)`, `clearInventory()`
+  - empty aquariums never activate, assemble or accept commander updates
+- **AquariumOrbit** `[util]` — Pure orbit math for the swimming guardian; checked by `AquariumOrbitCheck`
 - **CommanderBlockEntity** `[be, 432L]` — Dimension-indexed commander (`COMMANDER_REGISTRY`); broadcasts activation/deactivation/filter updates to controllers within `COMMANDER_RADIUS = 20` (main level, Sable sublevels, Create contraptions) and resolves hostile-commander hits.
   - `api`: `COMMANDER_RADIUS`, `findCommandersInRadius(...)`, `broadcastActivate()`, `broadcastDeactivate()`, `broadcastFilterUpdate()`, `getWorldPos()`, `generateRandomAllianceKey()`, `getFilterData()`
 - **MachineSoulBlockEntity** `[be, 1510L]` — Implements `BlockEntitySubLevelActor`; drives `WalkerController`, stabilizes Sable hull roll/pitch/yaw via angular impulses, scans targets (`5..128`, def `30`), plans paths (`Ground`/`PathPlanner`/`HeadingPicker`), and emits Create `RedstoneLink` or `SoulDirectSignals` (`MOVE_*`, `FIRE`).

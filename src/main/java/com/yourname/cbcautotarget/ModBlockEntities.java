@@ -22,7 +22,11 @@ public class ModBlockEntities {
                             ModBlocks.CONTROLLER_T1.get(),
                             ModBlocks.CONTROLLER_T2.get(),
                             ModBlocks.CONTROLLER_T3.get(),
-                            ModBlocks.CONTROLLER_T4.get()
+                            ModBlocks.CONTROLLER_T4.get(),
+                            ModBlocks.AQUARIUM_T1.get(),
+                            ModBlocks.AQUARIUM_T2.get(),
+                            ModBlocks.AQUARIUM_T3.get(),
+                            ModBlocks.AQUARIUM_T4.get()
                     ).build(null));
 
     @SuppressWarnings("DataFlowIssue")
