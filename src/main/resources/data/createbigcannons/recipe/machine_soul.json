@@ -6,7 +6,7 @@
     "ESE"
   ],
   "key": {
-    "E": { "item": "minecraft:echo_shard" },
+    "E": { "item": "minecraft:chain" },
     "S": { "item": "minecraft:soul_sand" },
     "C": { "item": "cbc_autotarget:commander" }
   },

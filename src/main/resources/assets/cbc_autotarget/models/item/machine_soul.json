@@ -1,2 +1,1 @@
-{ "parent": "cbc_autotarget:block/machine_soul_model" }
-
+{ "parent": "minecraft:item/generated", "textures": { "layer0": "cbc_autotarget:item/machine_soul" } }

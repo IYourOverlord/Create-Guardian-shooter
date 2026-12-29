@@ -6,6 +6,7 @@ import com.yourname.cbcautotarget.ModMenus;
 import com.yourname.cbcautotarget.client.renderer.AquariumRenderer;
 import com.yourname.cbcautotarget.client.renderer.CartridgeCollectorBlockEntityRenderer;
 import com.yourname.cbcautotarget.client.renderer.CommanderBlockEntityRenderer;
+import com.yourname.cbcautotarget.client.renderer.MachineSoulRenderer;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.neoforged.api.distmarker.Dist;
@@ -37,6 +38,7 @@ public class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.COMMANDER.get(),           CommanderBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CARTRIDGE_COLLECTOR.get(), CartridgeCollectorBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CONTROLLER.get(),          AquariumRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.MACHINE_SOUL.get(),        MachineSoulRenderer::new);
     }
 
     @SubscribeEvent

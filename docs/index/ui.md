@@ -11,6 +11,7 @@ Scope: client setup, screens, block entity renderers, hidden-block registry, and
 - **MachineSoulGuiSupport** `[client, 37L]` — Package-private helper rendering rotating `ElderGuardian` entity preview inside MachineSoul screens.
 - **CartridgeCollectorBlockEntityRenderer** `[ber, 72L]` — Renders spinning `Pufferfish` (small vs. puffed) inside `CartridgeCollectorBlock`.
 - **CommanderBlockEntityRenderer** `[ber]` — Draws an elder guardian (vanilla `ModelLayers.ELDER_GUARDIAN`, 6 px, tilted 30° up) on the pillow block model, turned horizontally to the camera; view distance 3 blocks.
+- **MachineSoulRenderer** `[ber]` — The whole visible `MachineSoul` block: translucent elder guardian (6 px, turns to the camera) plus vanilla-textured chains to every adjacent block with collision; view distance 3 blocks.
 - **CannonMountOverlayRenderer** `[ber, 79L]` — **NOT REGISTERED** in `ClientSetup`; renders `1.02x` dark prismarine overlay on active controllers.
 
 ## Controller & Commander Screens (`client/`)
