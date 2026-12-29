@@ -1,14 +1,19 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "EPE",
-    "PAP",
-    "EPE"
+    " E ",
+    "RYR"
   ],
   "key": {
-    "E": { "item": "minecraft:sculk_sensor" },
-    "P": { "item": "minecraft:prismarine_bricks" },
-    "A": { "item": "minecraft:amethyst_shard" }
+    "E": {
+      "item": "cbc_autotarget:elder_guardian_bucket"
+    },
+    "R": {
+      "item": "minecraft:red_wool"
+    },
+    "Y": {
+      "item": "minecraft:yellow_wool"
+    }
   },
   "result": {
     "id": "cbc_autotarget:commander",

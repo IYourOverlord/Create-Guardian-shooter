@@ -7,6 +7,7 @@
   "block.cbc_autotarget.aquarium_t2": "Пустой аквариум (Уровень 2)",
   "block.cbc_autotarget.aquarium_t3": "Пустой аквариум (Уровень 3)",
   "block.cbc_autotarget.aquarium_t4": "Пустой аквариум (Уровень 4)",
+  "item.cbc_autotarget.elder_guardian_bucket": "Ведро с древним стражем",
   "item.cbc_autotarget.guardian_bucket": "Ведро со стражем",
   "gui.cbc_autotarget.no_guardian": "Внутри нет стража",
   "tooltip.cbc_autotarget.controller.range": "Радиус наблюдения: %s блоков",

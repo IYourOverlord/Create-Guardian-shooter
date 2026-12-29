@@ -41,7 +41,7 @@ public class ClientSetup {
 
     @SubscribeEvent
     public static void onRegisterBlockColors(RegisterColorHandlersEvent.Block event) {
-        event.register((state, level, pos, tintIndex) -> 0x3F76E4,
+        event.register((state, level, pos, tintIndex) -> 0x43D5EE,
                 ModBlocks.CONTROLLER_T1.get(), ModBlocks.CONTROLLER_T2.get(),
                 ModBlocks.CONTROLLER_T3.get(), ModBlocks.CONTROLLER_T4.get());
     }

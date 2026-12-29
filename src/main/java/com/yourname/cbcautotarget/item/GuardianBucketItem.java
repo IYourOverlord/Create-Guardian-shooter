@@ -20,14 +20,17 @@ import javax.annotation.Nullable;
 
 public class GuardianBucketItem extends MobBucketItem {
 
-    public GuardianBucketItem(Properties properties) {
-        super(EntityType.GUARDIAN, Fluids.WATER, SoundEvents.BUCKET_EMPTY_FISH, properties);
+    private final EntityType<? extends Guardian> type;
+
+    public GuardianBucketItem(EntityType<? extends Guardian> type, Properties properties) {
+        super(type, Fluids.WATER, SoundEvents.BUCKET_EMPTY_FISH, properties);
+        this.type = type;
     }
 
     @Override
     public void checkExtraContent(@Nullable Player player, Level level, ItemStack stack, BlockPos pos) {
         if (!(level instanceof ServerLevel server)) return;
-        Guardian mob = EntityType.GUARDIAN.spawn(server, stack, null, pos, MobSpawnType.BUCKET, true, false);
+        Guardian mob = type.spawn(server, stack, null, pos, MobSpawnType.BUCKET, true, false);
         if (mob == null) return;
         Bucketable.loadDefaultDataFromBucketTag(mob,
                 stack.getOrDefault(DataComponents.BUCKET_ENTITY_DATA, CustomData.EMPTY).copyTag());

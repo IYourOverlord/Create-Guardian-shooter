@@ -7,6 +7,7 @@
   "block.cbc_autotarget.aquarium_t2": "Empty Aquarium (Tier 2)",
   "block.cbc_autotarget.aquarium_t3": "Empty Aquarium (Tier 3)",
   "block.cbc_autotarget.aquarium_t4": "Empty Aquarium (Tier 4)",
+  "item.cbc_autotarget.elder_guardian_bucket": "Bucket of Elder Guardian",
   "item.cbc_autotarget.guardian_bucket": "Bucket of Guardian",
   "gui.cbc_autotarget.no_guardian": "No guardian inside",
   "tooltip.cbc_autotarget.controller.range": "Monitoring range: %s blocks",

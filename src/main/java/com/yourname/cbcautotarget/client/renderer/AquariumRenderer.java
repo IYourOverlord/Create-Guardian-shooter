@@ -2,9 +2,7 @@ package com.yourname.cbcautotarget.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.yourname.cbcautotarget.block.ControllerBlock;
 import com.yourname.cbcautotarget.blockentity.ControllerBlockEntity;
-import com.yourname.cbcautotarget.util.AquariumOrbit;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -13,7 +11,8 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 public class AquariumRenderer implements BlockEntityRenderer<ControllerBlockEntity> {
 
@@ -32,25 +31,18 @@ public class AquariumRenderer implements BlockEntityRenderer<ControllerBlockEnti
         return 3;
     }
 
+    static float yawToCamera(PoseStack pose) {
+        Vector3f camera = pose.last().pose().invert(new Matrix4f()).transformPosition(new Vector3f());
+        return (float) Math.toDegrees(Math.atan2(-camera.x, camera.z));
+    }
+
     @Override
     public void render(ControllerBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers,
                        int light, int overlay) {
         if (!be.isFilled() || be.getLevel() == null) return;
-        BlockState state = be.getBlockState();
-
-        double x = 0, z = 0;
-        float yaw = state.getValue(ControllerBlock.FACING).toYRot();
-        if (state.getValue(ControllerBlock.ACTIVE)) {
-            AquariumOrbit.Pose orbit = AquariumOrbit.at(
-                    be.getLevel().getGameTime() % AquariumOrbit.PERIOD_TICKS + partialTick);
-            x = orbit.x();
-            z = orbit.z();
-            yaw = orbit.yaw();
-        }
-
         pose.pushPose();
-        pose.translate(0.5 + x / 16.0, 0.5, 0.5 + z / 16.0);
-        pose.mulPose(Axis.YP.rotationDegrees(180.0f - yaw));
+        pose.translate(0.5, 0.5, 0.5);
+        pose.mulPose(Axis.YP.rotationDegrees(180.0f - yawToCamera(pose)));
         pose.scale(-SCALE, -SCALE, SCALE);
         pose.translate(0.0, -1.0, 0.0);
         guardian.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), light, OverlayTexture.NO_OVERLAY);

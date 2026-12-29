@@ -26,7 +26,7 @@ Scope: server config flags, Mixins, mod metadata, assets, data packs, and Gradle
 - `data/cbc_autotarget/physics_block_properties/leg_foot.json` (1): `sable:friction=1.65`, `sable:restitution=0.0`, `priority=1001`.
 - `data/cbc_autotarget/tags/block/structure_destroy_whitelist.json` (1): preserves chests/barrels (`#c:chests`, `#c:barrels`) on `destroyStructure`.
 - `data/cbc_autotarget/loot_table/blocks/*.json` (12): self-drop loot tables for `cartridge_collector`, `commander`, `controller_t1..t4`, `aquarium_t1..t4`, `leg_foot`, `machine_soul`.
-- `data/createbigcannons/recipe/*.json` (12): `cartridge_collector`, `commander`, `machine_soul`, `aquarium_t1..t4` (shaped), `controller_t1..t4` (shapeless aquarium + bucket), `guardian_bucket`.
+- `data/createbigcannons/recipe/*.json` (13): `cartridge_collector`, `commander`, `elder_guardian_bucket`, `machine_soul`, `aquarium_t1..t4` (shaped), `controller_t1..t4` (shapeless aquarium + bucket), `guardian_bucket`.
 - `data/createbigcannons/tags/entity_type/` (2): `targeted_entities.json` (26 hostile types), `neutral_entities.json`.
 - `data/minecraft/tags/block/mineable/pickaxe.json` (1) & `data/sable/tags/block/frictive.json` (1, `cbc_autotarget:leg_foot`).
 

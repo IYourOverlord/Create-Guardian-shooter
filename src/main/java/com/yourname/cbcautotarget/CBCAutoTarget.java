@@ -8,6 +8,7 @@ import com.simibubi.create.api.schematic.nbt.SafeNbtWriterRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.dispenser.BlockSource;
 import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DispenseItemBehavior;
 import net.minecraft.world.item.DispensibleContainerItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -35,18 +36,22 @@ public class CBCAutoTarget {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         com.yourname.cbcautotarget.walker.runtime.CarryTest.register();
-        event.enqueueWork(() -> DispenserBlock.registerBehavior(ModBlocks.GUARDIAN_BUCKET.get(), new DefaultDispenseItemBehavior() {
-            private final DefaultDispenseItemBehavior fallback = new DefaultDispenseItemBehavior();
+        event.enqueueWork(() -> {
+            DispenseItemBehavior release = new DefaultDispenseItemBehavior() {
+                private final DefaultDispenseItemBehavior fallback = new DefaultDispenseItemBehavior();
 
-            @Override
-            protected ItemStack execute(BlockSource source, ItemStack stack) {
-                DispensibleContainerItem bucket = (DispensibleContainerItem) stack.getItem();
-                BlockPos pos = source.pos().relative(source.state().getValue(DispenserBlock.FACING));
-                if (!bucket.emptyContents(null, source.level(), pos, null)) return fallback.dispense(source, stack);
-                bucket.checkExtraContent(null, source.level(), stack, pos);
-                return new ItemStack(Items.BUCKET);
-            }
-        }));
+                @Override
+                protected ItemStack execute(BlockSource source, ItemStack stack) {
+                    DispensibleContainerItem bucket = (DispensibleContainerItem) stack.getItem();
+                    BlockPos pos = source.pos().relative(source.state().getValue(DispenserBlock.FACING));
+                    if (!bucket.emptyContents(null, source.level(), pos, null)) return fallback.dispense(source, stack);
+                    bucket.checkExtraContent(null, source.level(), stack, pos);
+                    return new ItemStack(Items.BUCKET);
+                }
+            };
+            DispenserBlock.registerBehavior(ModBlocks.GUARDIAN_BUCKET.get(), release);
+            DispenserBlock.registerBehavior(ModBlocks.ELDER_GUARDIAN_BUCKET.get(), release);
+        });
         SafeNbtWriterRegistry.REGISTRY.register(
                 ModBlockEntities.COMMANDER.get(),
                 (be, tag, registries) -> {

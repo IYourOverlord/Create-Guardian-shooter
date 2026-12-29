@@ -33,7 +33,7 @@ public class CommanderBlockEntityRenderer implements BlockEntityRenderer<Command
                        int light, int overlay) {
         ps.pushPose();
         ps.translate(0.5f, CENTER_Y, 0.5f);
-        ps.mulPose(Axis.YP.rotationDegrees(180.0f));
+        ps.mulPose(Axis.YP.rotationDegrees(180.0f - AquariumRenderer.yawToCamera(ps)));
         ps.mulPose(Axis.XP.rotationDegrees(PITCH_UP));
         ps.scale(-SCALE, -SCALE, SCALE);
         ps.translate(0.0f, -1.0f, 0.0f);

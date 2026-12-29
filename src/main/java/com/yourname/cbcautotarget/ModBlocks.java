@@ -5,6 +5,7 @@ import com.yourname.cbcautotarget.block.MachineSoulBlock;
 import com.yourname.cbcautotarget.block.CommanderBlock;
 import com.yourname.cbcautotarget.block.ControllerBlock;
 import com.yourname.cbcautotarget.item.GuardianBucketItem;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -74,7 +75,11 @@ public class ModBlocks {
             ITEMS.registerSimpleBlockItem("aquarium_t4", AQUARIUM_T4);
 
     public static final DeferredItem<GuardianBucketItem> GUARDIAN_BUCKET =
-            ITEMS.register("guardian_bucket", () -> new GuardianBucketItem(
+            ITEMS.register("guardian_bucket", () -> new GuardianBucketItem(EntityType.GUARDIAN,
+                    new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET)));
+
+    public static final DeferredItem<GuardianBucketItem> ELDER_GUARDIAN_BUCKET =
+            ITEMS.register("elder_guardian_bucket", () -> new GuardianBucketItem(EntityType.ELDER_GUARDIAN,
                     new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET)));
 
     public static final DeferredBlock<MachineSoulBlock> MACHINE_SOUL =

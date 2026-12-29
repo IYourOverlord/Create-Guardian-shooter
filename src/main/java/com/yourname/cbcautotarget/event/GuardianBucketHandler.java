@@ -24,12 +24,13 @@ public class GuardianBucketHandler {
         Player player = event.getEntity();
         ItemStack held = event.getItemStack();
         if (player.isSpectator() || !held.is(Items.WATER_BUCKET)
-                || event.getTarget().getType() != EntityType.GUARDIAN
+                || event.getTarget().getType() != EntityType.GUARDIAN && event.getTarget().getType() != EntityType.ELDER_GUARDIAN
                 || !(event.getTarget() instanceof Guardian mob) || !mob.isAlive()) return;
 
         boolean client = event.getLevel().isClientSide;
         if (!client) {
-            ItemStack bucket = new ItemStack(ModBlocks.GUARDIAN_BUCKET.get());
+            ItemStack bucket = new ItemStack(mob.getType() == EntityType.ELDER_GUARDIAN
+                    ? ModBlocks.ELDER_GUARDIAN_BUCKET.get() : ModBlocks.GUARDIAN_BUCKET.get());
             Bucketable.saveDefaultDataToBucketTag(mob, bucket);
             event.getLevel().playSound(null, mob.blockPosition(), SoundEvents.BUCKET_FILL_FISH, SoundSource.NEUTRAL, 1.0f, 1.0f);
             player.setItemInHand(event.getHand(), ItemUtils.createFilledResult(held, player, bucket, false));

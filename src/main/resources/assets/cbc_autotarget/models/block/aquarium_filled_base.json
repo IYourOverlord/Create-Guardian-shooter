@@ -3,7 +3,6 @@
   "render_type": "minecraft:translucent",
   "textures": {
     "particle": "#frame",
-    "glass": "cbc_autotarget:block/aquarium_glass",
     "water": "minecraft:block/water_still"
   },
   "elements": [
@@ -393,82 +392,14 @@
     },
     {
       "from": [
-        0.82,
-        0.82,
-        0.82
+        0.9,
+        0.9,
+        0.9
       ],
       "to": [
-        15.18,
-        15.18,
-        15.18
-      ],
-      "faces": {
-        "north": {
-          "texture": "#glass",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "south": {
-          "texture": "#glass",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "east": {
-          "texture": "#glass",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "west": {
-          "texture": "#glass",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "up": {
-          "texture": "#glass",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "down": {
-          "texture": "#glass",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        }
-      }
-    },
-    {
-      "from": [
-        1.8,
-        1.8,
-        1.8
-      ],
-      "to": [
-        14.2,
-        14.2,
-        14.2
+        15.1,
+        15.1,
+        15.1
       ],
       "faces": {
         "north": {
