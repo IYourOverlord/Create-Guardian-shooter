@@ -50,3 +50,5 @@ Scope: client setup, screens, block entity renderers, hidden-block registry, and
 - **MachineSoulTargetMenu** `[menu, 107L]` — Syncs `targetPlayers`, `playerFilterData`, `commanderFilterData`, `whitelistMode` + player inventory.
 - **MachineSoulNpcMenu** `[menu, 93L]` — Syncs `walkerNative`, `walkerStatus`, `gyroStabilizationActive`, `destroyStructure`, `destroySynaxis`, `creativeLocked`.
 - **MachineSoulMenu** `[menu, 216L]` — Legacy combined `14`-ghost-slot (`7` roles x `2`) menu returned by `MachineSoulBlockEntity.createMenu`.
+
+- `ControllerScreen` button `M` (x=22): toggles indirect fire.

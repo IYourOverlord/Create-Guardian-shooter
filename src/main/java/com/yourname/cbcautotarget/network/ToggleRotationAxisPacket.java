@@ -12,7 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabled)
+public record ToggleRotationAxisPacket(BlockPos pos, int axis, boolean enabled)
         implements CustomPacketPayload {
 
 
@@ -22,7 +22,7 @@ public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabl
     public static final StreamCodec<FriendlyByteBuf, ToggleRotationAxisPacket> CODEC =
             StreamCodec.composite(
                     BlockPos.STREAM_CODEC,      ToggleRotationAxisPacket::pos,
-                    ByteBufCodecs.BOOL,         ToggleRotationAxisPacket::axis,
+                    ByteBufCodecs.VAR_INT,      ToggleRotationAxisPacket::axis,
                     ByteBufCodecs.BOOL,         ToggleRotationAxisPacket::enabled,
                     ToggleRotationAxisPacket::new
             );
@@ -51,10 +51,11 @@ public record ToggleRotationAxisPacket(BlockPos pos, boolean axis, boolean enabl
                 return;
             }
 
-            if (packet.axis()) {
-                controller.setAllowHorizontal(packet.enabled());
-            } else {
-                controller.setAllowVertical(packet.enabled());
+            switch (packet.axis()) {
+                case 0 -> controller.setAllowHorizontal(packet.enabled());
+                case 1 -> controller.setAllowVertical(packet.enabled());
+                case 2 -> controller.setIndirectFire(packet.enabled());
+                default -> {}
             }
         });
     }

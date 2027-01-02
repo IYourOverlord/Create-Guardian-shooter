@@ -36,6 +36,7 @@
   "gui.cbc_autotarget.alliance_key.label": "Ключ альянса:",
   "gui.cbc_autotarget.alliance_key.hint": "Введите ключ (общий = союзник)...",
   "gui.cbc_autotarget.alliance_key.apply": "Применить",
+  "gui.cbc_autotarget.indirect_fire.tooltip": "Навесной огонь",
   "gui.cbc_autotarget.fire_trigger": "Спуск",
   "gui.cbc_autotarget.fire_trigger.title": "Частота синхронного огня",
   "gui.cbc_autotarget.fire_trigger.label": "Частота (0-9999, 0 = выкл):",

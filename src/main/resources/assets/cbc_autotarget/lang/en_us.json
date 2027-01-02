@@ -36,6 +36,7 @@
   "gui.cbc_autotarget.alliance_key.label": "Alliance Key:",
   "gui.cbc_autotarget.alliance_key.hint": "Enter key (shared = allied)...",
   "gui.cbc_autotarget.alliance_key.apply": "Apply",
+  "gui.cbc_autotarget.indirect_fire.tooltip": "Indirect (mortar) fire",
   "gui.cbc_autotarget.fire_trigger": "Fire Trigger",
   "gui.cbc_autotarget.fire_trigger.title": "Fire Trigger Frequency",
   "gui.cbc_autotarget.fire_trigger.label": "Frequency (0-9999, 0 = off):",

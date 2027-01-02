@@ -302,9 +302,7 @@ public class CommanderBlockEntity extends BlockEntity implements MenuProvider {
 
         for (CommanderBlockEntity cmd : getCommandersInDimension(sl.dimension())) {
             if (cmd.isRemoved()) continue;
-            Vec3 cmdWorld = (selfSubLevel != null)
-                    ? SableCompat.toWorldPos(selfSubLevel, Vec3.atCenterOf(cmd.getBlockPos()))
-                    : Vec3.atCenterOf(cmd.getBlockPos());
+            Vec3 cmdWorld = cmd.getWorldPos();
             if (cmdWorld.distanceToSqr(worldOrigin) <= radiusSq && seen.add(cmd))
                 result.add(new CommanderHit(cmd, cmdWorld));
         }

@@ -46,3 +46,5 @@ Scope: NeoForge `RegisterPayloadHandlersEvent` registry (`cbc_autotarget` protoc
 - **AssignMachineSoulSlotPacket** `[c2s, 52L]` — **NOT REGISTERED** in `ModPackets`; single-slot `assignSlot` payload.
 - **OpenMachineSoulGuiPacket** `[helper, 28L]` — **NOT REGISTERED** in `ModPackets`; static `openFor(ServerPlayer, MachineSoulBlockEntity)` forwarding to `OpenMachineSoulHomePacket`.
 - **OpenMachineSoulHomePacket** `[helper, 48L]` — **NOT REGISTERED** in `ModPackets`; static `openFor` opens `MachineSoulHomeMenu`, `handle` is no-op.
+
+- `ToggleRotationAxisPacket.axis` is `int`: `0` = H, `1` = V, `2` = indirect fire.

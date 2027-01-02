@@ -7,6 +7,7 @@ Scope: cannon/commander/soul runtime AI, target filters, direct redstone signals
 - **ControllerBlockEntity** `[be, 1672L]` — Implements `ControlPitchContraption.Block`; assembles adjacent CBC cannons on redstone, transfers munitions (`TRANSFER_INTERVAL = 10`), scans entities/commanders, solves lead ballistics, slews yaw/pitch (`24.0` deg/tick max), and coordinates `fireFrequency` volleys (`5.0` block peer radius).
   - `api`: `PITCH_TOLERANCE`, `serverTick(...)`, `clientTick(...)`, `applyFromCommander(TargetFilterData, boolean, BlockPos, UUID)`, `receiveBroadcastFire()`, `disassembleAllCannons()`, `setActive(boolean)`, `setFireFrequency(int)`, `getControllersInDimension(...)`, `isFilled()`, `getGuardian()`, `setGuardian(ItemStack)`, `clearInventory()`
   - empty aquariums never activate, assemble or accept commander updates
+  - indirect fire (`IndirectFire`, button `M`): big cannons only; ammo profile re-read whenever the loaded round changes, `ArcSolver` aim, arc clearance check, per-cannon in-flight lock
 - **CommanderBlockEntity** `[be, 432L]` — Dimension-indexed commander (`COMMANDER_REGISTRY`); broadcasts activation/deactivation/filter updates to controllers within `COMMANDER_RADIUS = 20` (main level, Sable sublevels, Create contraptions) and resolves hostile-commander hits.
   - `api`: `COMMANDER_RADIUS`, `findCommandersInRadius(...)`, `broadcastActivate()`, `broadcastDeactivate()`, `broadcastFilterUpdate()`, `getWorldPos()`, `generateRandomAllianceKey()`, `getFilterData()`
 - **MachineSoulBlockEntity** `[be, 1510L]` — Implements `BlockEntitySubLevelActor`; drives `WalkerController`, stabilizes Sable hull roll/pitch/yaw via angular impulses, scans targets (`5..128`, def `30`), plans paths (`Ground`/`PathPlanner`/`HeadingPicker`), and emits Create `RedstoneLink` or `SoulDirectSignals` (`MOVE_*`, `FIRE`).
@@ -31,6 +32,8 @@ Scope: cannon/commander/soul runtime AI, target filters, direct redstone signals
   - `api`: `YAW_TOLERANCE = 1.0`, `PITCH_TOLERANCE = 3.0`, `solve(...)`, `computeYawPitchDegrees(...)`
 - **ShipAimSolver** `[util, 54L]` — Transforms world-space yaw/pitch and positions/velocities into Sable ship-local coordinates via `logicalPose()`.
   - `api`: `toLocalAim(double, double, ServerSubLevel)`, `toWorldPosition(Vec3, ServerSubLevel)`, `toWorldVelocity(Vec3, ServerSubLevel)`
+- **ArcSolver** `[util]` — High-angle solver with exact CBC linear drag physics (no Minecraft classes); `solve`, `drift`, `horizontalAt`, `heightAt`.
+- **CannonAngles** `[util]` — Converts elevation to/from contraption pitch, including cannons assembled pointing up or down (`swapPitch`); their yaw is the heading itself and has no mount-side sector.
 - **LineOfSightUtil** `[util, 113L]` — Block-clip raycasts (center/feet/head) in main level or transformed into Sable sublevel local space.
   - `api`: `hasLineOfSightToEntity(...)`, `hasLineOfSightToEntityFromSubLevel(...)`, `hasLineOfSightToBlock(...)`, `hasLineOfSightToBlockFromSubLevel(...)`
 - **BigCannonBreechFeeder** `[util, 75L]` — Feeds `BigCannonMunitionBlock` items into `CannonMountPoint.bigCannonInsert` and ejects spent cartridges from breech.
@@ -44,4 +47,4 @@ Scope: cannon/commander/soul runtime AI, target filters, direct redstone signals
 
 ## Self-Checks (`src/test/java/com/yourname/cbcautotarget/util/`)
 
-- Standalone `main()` checks: `GroundCheck` (37L), `HeadingPickerCheck` (17L), `PathPlannerCheck` (33L).
+- Standalone `main()` checks: `ArcSolverCheck`, `CannonAnglesCheck`, `GroundCheck` (37L), `HeadingPickerCheck` (17L), `PathPlannerCheck` (33L).

@@ -28,6 +28,7 @@
   "gui.cbc_autotarget.alliance_key.label": "Ключ альянсу:",
   "gui.cbc_autotarget.alliance_key.hint": "Введіть ключ (спільний = союзник)...",
   "gui.cbc_autotarget.alliance_key.apply": "Застосувати",
+  "gui.cbc_autotarget.indirect_fire.tooltip": "Навісний вогонь",
   "gui.cbc_autotarget.fire_trigger": "Спуск",
   "gui.cbc_autotarget.fire_trigger.title": "Частота синхронного вогню",
   "gui.cbc_autotarget.fire_trigger.label": "Частота (0-9999, 0 = вимк):",

@@ -81,6 +81,10 @@ public final class LineOfSightUtil {
     }
 
     public static boolean hasLineOfSight(Level level, Vec3 from, Vec3 to) {
+        return clip(level, from, to).getType() == HitResult.Type.MISS;
+    }
+
+    public static HitResult clip(Level level, Vec3 from, Vec3 to) {
         ClipContext ctx = new ClipContext(
                 from,
                 to,
@@ -88,8 +92,7 @@ public final class LineOfSightUtil {
                 ClipContext.Fluid.NONE,
                 net.minecraft.world.phys.shapes.CollisionContext.empty()
         );
-        HitResult hit = level.clip(ctx);
-        return hit.getType() == HitResult.Type.MISS;
+        return level.clip(ctx);
     }
 
     public static boolean hasLineOfSightToBlock(Level level, Vec3 from, Vec3 to, BlockPos targetBlock) {

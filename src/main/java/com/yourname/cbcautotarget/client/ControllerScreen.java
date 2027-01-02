@@ -6,6 +6,7 @@ import com.yourname.cbcautotarget.network.ToggleRotationAxisPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -24,6 +25,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private static final int COLOR_TOP_BG     = 0xFF1F7A7A;
     private static final int COLOR_TOP_BORDER = 0xFF124E4E;
 
+    private static final int BTN_M_REL_X = 22;
     private static final int BTN_H_REL_X = 60;
     private static final int BTN_V_REL_X = 98;
     private static final int BTN_FIRE_REL_X = 136;
@@ -35,6 +37,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private Button btnHorizontal;
     private Button btnVertical;
     private Button btnFireTrigger;
+    private Button btnIndirect;
 
     public ControllerScreen(ControllerMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -55,7 +58,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                     menu.getBlockEntity().setAllowHorizontal(newVal);
                     btn.setMessage(buildLabel("H", newVal));
                     PacketDistributor.sendToServer(
-                            new ToggleRotationAxisPacket(menu.getBlockEntity().getBlockPos(), true, newVal));
+                            new ToggleRotationAxisPacket(menu.getBlockEntity().getBlockPos(), 0, newVal));
                 })
                 .pos(leftPos + BTN_H_REL_X, topPos + BTN_REL_Y)
                 .size(BTN_W, BTN_H_SIZE)
@@ -68,10 +71,24 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                     menu.getBlockEntity().setAllowVertical(newVal);
                     btn.setMessage(buildLabel("V", newVal));
                     PacketDistributor.sendToServer(
-                            new ToggleRotationAxisPacket(menu.getBlockEntity().getBlockPos(), false, newVal));
+                            new ToggleRotationAxisPacket(menu.getBlockEntity().getBlockPos(), 1, newVal));
                 })
                 .pos(leftPos + BTN_V_REL_X, topPos + BTN_REL_Y)
                 .size(BTN_W, BTN_H_SIZE)
+                .build();
+
+        btnIndirect = Button.builder(
+                buildLabel("M", be.isIndirectFire()),
+                btn -> {
+                    boolean newVal = !menu.getBlockEntity().isIndirectFire();
+                    menu.getBlockEntity().setIndirectFire(newVal);
+                    btn.setMessage(buildLabel("M", newVal));
+                    PacketDistributor.sendToServer(
+                            new ToggleRotationAxisPacket(menu.getBlockEntity().getBlockPos(), 2, newVal));
+                })
+                .pos(leftPos + BTN_M_REL_X, topPos + BTN_REL_Y)
+                .size(BTN_W, BTN_H_SIZE)
+                .tooltip(Tooltip.create(Component.translatable("gui.cbc_autotarget.indirect_fire.tooltip")))
                 .build();
 
         btnFireTrigger = Button.builder(
@@ -82,6 +99,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 .size(BTN_FIRE_W, BTN_H_SIZE)
                 .build();
 
+        addRenderableWidget(btnIndirect);
         addRenderableWidget(btnHorizontal);
         addRenderableWidget(btnVertical);
         addRenderableWidget(btnFireTrigger);
@@ -106,6 +124,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         renderTooltip(graphics, mouseX, mouseY);
 
         ControllerBlockEntity be = menu.getBlockEntity();
+        if (btnIndirect != null)
+            btnIndirect.setMessage(buildLabel("M", be.isIndirectFire()));
         if (btnHorizontal != null)
             btnHorizontal.setMessage(buildLabel("H", be.isAllowHorizontal()));
         if (btnVertical != null)

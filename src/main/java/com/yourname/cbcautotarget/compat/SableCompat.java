@@ -1,5 +1,6 @@
 package com.yourname.cbcautotarget.compat;
 
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -306,6 +307,12 @@ public final class SableCompat {
 
     public static Vec3 toWorldPos(ServerSubLevel subLevel, Vec3 localPos) {
         return subLevel.logicalPose().transformPosition(localPos);
+    }
+
+    public static Vec3 getVelocityAt(Level level, Vec3 plotPos) {
+        var velocity = new org.joml.Vector3d();
+        Sable.HELPER.getVelocity(level, new org.joml.Vector3d(plotPos.x, plotPos.y, plotPos.z), velocity);
+        return new Vec3(velocity.x / 20.0, velocity.y / 20.0, velocity.z / 20.0);
     }
 
     public static Vec3 getShipVelocity(ServerSubLevel subLevel) {

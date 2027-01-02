@@ -3,7 +3,8 @@
   "package": "com.yourname.cbcautotarget.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "MixinBlockStateBase"
+    "MixinBlockStateBase",
+    "AccessorCannonProjectile"
   ],
   "client": [
     "MixinBlockRenderDispatcher",

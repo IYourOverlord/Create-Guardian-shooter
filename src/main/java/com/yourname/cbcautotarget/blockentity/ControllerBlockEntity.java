@@ -9,9 +9,12 @@ import com.yourname.cbcautotarget.block.ControllerBlock;
 import com.yourname.cbcautotarget.compat.SableCompat;
 import com.yourname.cbcautotarget.menu.ControllerMenu;
 import com.yourname.cbcautotarget.network.SyncWhitelistPacket;
+import com.yourname.cbcautotarget.mixin.AccessorCannonProjectile;
 import com.yourname.cbcautotarget.util.AimDebug;
+import com.yourname.cbcautotarget.util.ArcSolver;
 import com.yourname.cbcautotarget.util.BallisticSolver;
 import com.yourname.cbcautotarget.util.BigCannonBreechFeeder;
+import com.yourname.cbcautotarget.util.CannonAngles;
 import com.yourname.cbcautotarget.util.LineOfSightUtil;
 import com.yourname.cbcautotarget.util.ShipAimSolver;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -34,6 +37,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -45,6 +50,16 @@ import rbasamoyai.createbigcannons.cannon_control.contraption.AbstractMountedCan
 import rbasamoyai.createbigcannons.cannon_control.contraption.MountedBigCannonContraption;
 import rbasamoyai.createbigcannons.cannon_control.contraption.PitchOrientedContraptionEntity;
 import rbasamoyai.createbigcannons.cannons.CannonContraptionProviderBlock;
+import rbasamoyai.createbigcannons.cannons.big_cannons.IBigCannonBlockEntity;
+import rbasamoyai.createbigcannons.cannons.big_cannons.breeches.quickfiring_breech.QuickfiringBreechBlockEntity;
+import rbasamoyai.createbigcannons.config.CBCConfigs;
+import rbasamoyai.createbigcannons.index.CBCMunitionPropertiesHandlers;
+import rbasamoyai.createbigcannons.munitions.big_cannon.AbstractBigCannonProjectile;
+import rbasamoyai.createbigcannons.munitions.big_cannon.DisintegratingBigCannonProjectile;
+import rbasamoyai.createbigcannons.munitions.big_cannon.ProjectileBlock;
+import rbasamoyai.createbigcannons.munitions.big_cannon.mortar_stone.MortarStoneProjectile;
+import rbasamoyai.createbigcannons.munitions.big_cannon.propellant.BigCartridgeBlock;
+import rbasamoyai.createbigcannons.munitions.config.DimensionMunitionPropertiesHandler;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.AssemblyException;
@@ -53,6 +68,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +98,23 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
     private boolean allowHorizontal = true;
     private boolean allowVertical   = true;
+    private boolean indirectFire    = false;
+
+    private static final double ARC_MIN_DISTANCE    = 20.0;
+    private static final float  ARC_MAX_ELEVATION   = 89.0f;
+    private static final double ARC_PITCH_TOLERANCE = 0.15;
+    private static final int    ARC_STEP_TICKS      = 4;
+    private static final int    ARC_REJECT_TICKS    = 200;
+
+    private record ArcProfile(double barrel, double speed, double gravity, double drag) {}
+    private record ArcAim(double yaw, double pitch, double ticks, double distance,
+                          Vec3 muzzle, Vec3 heading, Vec3 platformVelocity) {}
+    private record Round(BigCartridgeBlock cartridge, StructureBlockInfo charge,
+                         ProjectileBlock<?> projectileBlock, StructureBlockInfo projectile) {}
+
+    private final Map<Object, Long> arcRejected = new HashMap<>();
+    private static boolean quadraticDragWarned = false;
+    @Nullable private Vec3 debugCandidate;
 
     private int fireFrequency = 0;
 
@@ -115,6 +148,28 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         @Nullable Vec3 cmdAimCacheMuzzle, cmdAimCacheTarget;
         int cmdAimCacheAge = 0;
 
+        @Nullable ArcProfile profile;
+        @Nullable Round profileRound;
+        final Map<Object, Long> busyUntil = new HashMap<>();
+        @Nullable Object arcKey, pendingKey;
+        @Nullable ArcAim arcAim;
+        Vec3 arcPivot = Vec3.ZERO, arcTarget = Vec3.ZERO;
+        int arcAge = 0;
+        double yawTolerance = ARC_PITCH_TOLERANCE;
+
+        int vertical() {
+            return getContraptionDirection().getStepY();
+        }
+
+        float elevation() {
+            return CannonAngles.swapPitch(contraption.pitch, vertical(), getContraptionSign());
+        }
+
+        void invalidateArcCache() {
+            arcKey = null;
+            arcAim = null;
+        }
+
         MountState(PitchOrientedContraptionEntity contraption,
                    @Nullable Direction mountFacing,
                    @Nullable BlockPos assembledFromPos) {
@@ -129,13 +184,14 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 cannonPitch = saved[1];
             } else if (contraption != null) {
                 cannonYaw = contraption.yaw;
-                cannonPitch = contraption.pitch * getContraptionSign();
+                cannonPitch = elevation();
             }
             prevCannonYaw = cannonYaw;
             prevCannonPitch = cannonPitch;
         }
 
         void invalidateEntityAimCache() {
+            invalidateArcCache();
             entityAimCache = null;
             entityAimCacheMuzzle = null;
             entityAimCacheTarget = null;
@@ -144,6 +200,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         }
 
         void invalidateCmdAimCache() {
+            invalidateArcCache();
             cmdAimCache = null;
             cmdAimCacheMuzzle = null;
             cmdAimCacheTarget = null;
@@ -368,7 +425,17 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
 
+        if (assemblyPowered && level instanceof ServerLevel scanSl) {
+            for (MountState ms : mounts) {
+                updateArcProfile(scanSl, ms);
+            }
+        }
+
         boolean armed = active && ownerCommanderUUID != null;
+        if (CBCAutoTargetConfig.AIM_DEBUG.get() && level instanceof ServerLevel debugSl
+                && level.getGameTime() % (AimDebug.INTERVAL * 4) == 0) {
+            for (MountState ms : mounts) logArc(debugSl, ms, armed);
+        }
         for (MountState ms : mounts) tickFire(level, ms, armed);
 
         if (!armed) return;
@@ -411,11 +478,16 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
             } else if (outOfRange) {
                 if (++losGraceTicks > LOS_GRACE_TICKS_MAX) dropEntityTarget(sl);
             } else {
-                if (currentTargetOnSubLevel || currentTargetInside) {
+                boolean arc = hasArcMount();
+                if (!arc && (currentTargetOnSubLevel || currentTargetInside)) {
                     losGraceTicks = 0;
                 } else if (++losCheckCounter >= LOS_CHECK_INTERVAL) {
                     losCheckCounter = 0;
-                    boolean hasLos = checkAnyMountHasLos(e, tickWorldCenter, main != null ? main : sl);
+                    ServerLevel losLevel = main != null ? main : sl;
+                    boolean hasLos = arc
+                            ? canEngage(losLevel, e, targetPoint(sl, e, tickWorldCenter),
+                                    currentTargetOnSubLevel || currentTargetInside)
+                            : checkAnyMountHasLos(e, tickWorldCenter, losLevel);
                     if (!hasLos) {
                         if (++losGraceTicks > LOS_GRACE_TICKS_MAX) dropEntityTarget(sl);
                     } else {
@@ -494,8 +566,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     private void tickPitch(MountState ms) {
-        float sgn               = ms.getContraptionSign();
-        float currentWorldPitch = ms.contraption.pitch * sgn;
+        float currentWorldPitch = ms.elevation();
         float diff              = ms.targetPitch - currentWorldPitch;
         boolean snapped         = Math.abs(diff) <= PITCH_DEADBAND_DEG;
 
@@ -519,9 +590,17 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         ms.fireRequested          = false;
         ms.broadcastFireRequested = false;
 
+        boolean arcShot = fire && isArc(ms);
+        if (arcShot && !barrelOnSolution(ms)) {
+            fire = false;
+            arcShot = false;
+        }
+        if (!fire) unlockPending(ms);
+
         if (fire) {
             ms.fireHold = MIN_FIRE_COOLDOWN + 1;
             cannon.onRedstoneUpdate(sl, ms.contraption, true, 15, this);
+            if (arcShot) afterArcShot(ms);
         } else if (ms.fireHold > 0 && (cancel || ms.fireHold == 1)) {
             ms.fireHold = 0;
             cannon.onRedstoneUpdate(sl, ms.contraption, false, 0, this);
@@ -561,7 +640,13 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
     public void receiveBroadcastFire() {
         for (MountState ms : mounts) {
-            ms.broadcastFireRequested = true;
+            if (!isArc(ms)) {
+                ms.broadcastFireRequested = true;
+            } else if (ms.alignedTicks >= REQUIRED_ALIGNED_TICKS && ms.arcAim != null
+                    && isFree(ms, ms.arcKey) && isLoaded(ms)) {
+                lock(ms, ms.arcKey, ms.arcAim.ticks());
+                ms.broadcastFireRequested = true;
+            }
         }
     }
 
@@ -593,13 +678,313 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                     : LineOfSightUtil.hasLineOfSightToEntity(mainLevel, eye, entity);
         }
         for (MountState ms : mounts) {
-            Vec3 muzzle = computeRealMuzzlePos(ms);
-            boolean los = (controllerSubLevel != null)
-                    ? LineOfSightUtil.hasLineOfSightToEntityFromSubLevel(controllerSubLevel, muzzle, entity)
-                    : LineOfSightUtil.hasLineOfSightToEntity(mainLevel, muzzle, entity);
-            if (los) return true;
+            if (mountHasLos(ms, entity, mainLevel)) return true;
         }
         return false;
+    }
+
+    private boolean mountHasLos(MountState ms, Entity entity, ServerLevel mainLevel) {
+        Vec3 muzzle = computeRealMuzzlePos(ms);
+        return (controllerSubLevel != null)
+                ? LineOfSightUtil.hasLineOfSightToEntityFromSubLevel(controllerSubLevel, muzzle, entity)
+                : LineOfSightUtil.hasLineOfSightToEntity(mainLevel, muzzle, entity);
+    }
+
+    private boolean isArc(MountState ms) {
+        return indirectFire && ms.contraption != null
+                && ms.contraption.getContraption() instanceof MountedBigCannonContraption big && !big.isDropMortar();
+    }
+
+    private boolean hasArcMount() {
+        for (MountState ms : mounts) {
+            if (isArc(ms)) return true;
+        }
+        return false;
+    }
+
+    private static Vec3 entityCenter(Vec3 feet, Entity entity) {
+        return feet.add(0, entity.getBbHeight() * 0.5, 0);
+    }
+
+    private boolean canEngage(ServerLevel level, Entity entity, Vec3 point, boolean bypassLos) {
+        for (MountState ms : mounts) {
+            if (isArc(ms)) {
+                if (solveArc(level, ms, point) != null) return true;
+            } else if (bypassLos || mountHasLos(ms, entity, level)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isInArcReach(ServerLevel level, Vec3 point) {
+        for (MountState ms : mounts) {
+            if (!isArc(ms) || aimArc(level, ms, point) != null) return true;
+        }
+        return false;
+    }
+
+    private boolean isArcRejected(ServerLevel level, Object key) {
+        Long until = arcRejected.get(key);
+        if (until == null) return false;
+        if (until > level.getGameTime()) return true;
+        arcRejected.remove(key);
+        return false;
+    }
+
+    private void rejectArc(ServerLevel level, Object key) {
+        arcRejected.put(key, level.getGameTime() + ARC_REJECT_TICKS);
+    }
+
+    @Nullable
+    private static StructureBlockInfo loadedBlock(MountedBigCannonContraption cannon, BlockPos pos) {
+        if (!(cannon.presentBlockEntities.get(pos) instanceof IBigCannonBlockEntity cbe)) return null;
+        StructureBlockInfo info = cbe.cannonBehavior().block();
+        return info == null || info.state().isAir() ? null : info;
+    }
+
+    @Nullable
+    private static Round loadedRound(MountedBigCannonContraption cannon) {
+        Direction dir = cannon.initialOrientation();
+        StructureBlockInfo charge = loadedBlock(cannon, cannon.getStartPos());
+        StructureBlockInfo projectile = loadedBlock(cannon, cannon.getStartPos().relative(dir));
+        if (charge == null || projectile == null) return null;
+        if (!(charge.state().getBlock() instanceof BigCartridgeBlock cartridge)
+                || !cartridge.canBeIgnited(charge, dir)) return null;
+        if (!(projectile.state().getBlock() instanceof ProjectileBlock<?> projectileBlock)) return null;
+        return new Round(cartridge, charge, projectileBlock, projectile);
+    }
+
+    private static boolean isLoaded(MountState ms) {
+        if (!(ms.contraption.getContraption() instanceof MountedBigCannonContraption cannon)) return false;
+        BlockPos breech = cannon.getStartPos().relative(cannon.initialOrientation().getOpposite());
+        if (cannon.presentBlockEntities.get(breech) instanceof QuickfiringBreechBlockEntity qf
+                && qf.getOpenProgress() > 0) return false;
+        return loadedRound(cannon) != null;
+    }
+
+    private void updateArcProfile(ServerLevel level, MountState ms) {
+        if (!(ms.contraption.getContraption() instanceof MountedBigCannonContraption cannon)
+                || cannon.isDropMortar()) return;
+        Round round = loadedRound(cannon);
+        if (round == null || round.equals(ms.profileRound)) return;
+        ms.profileRound = round;
+        ms.profile = scanArcProfile(level, cannon, round);
+        ms.invalidateArcCache();
+    }
+
+    @Nullable
+    private ArcProfile scanArcProfile(ServerLevel level, MountedBigCannonContraption cannon, Round round) {
+        Direction dir = cannon.initialOrientation();
+        BlockPos muzzle = cannon.getStartPos();
+        while (cannon.presentBlockEntities.get(muzzle.relative(dir)) instanceof IBigCannonBlockEntity) {
+            muzzle = muzzle.relative(dir);
+        }
+        double barrel = muzzle.getX() * dir.getStepX() + muzzle.getY() * dir.getStepY()
+                + muzzle.getZ() * dir.getStepZ();
+
+        AbstractBigCannonProjectile projectile =
+                round.projectileBlock().getProjectile(level, List.of(round.projectile()));
+        if (projectile == null || projectile instanceof DisintegratingBigCannonProjectile) return null;
+
+        double speed = round.cartridge().getChargePower(round.charge()) + projectile.addedChargePower();
+        if (projectile instanceof MortarStoneProjectile) {
+            float maxCharges = CBCMunitionPropertiesHandlers.MORTAR_STONE.getPropertiesOf(projectile).maxCharges();
+            if (maxCharges >= 0 && speed > maxCharges) return null;
+        }
+        double gravity = projectile.getGravity();
+        if (gravity >= 0) return null;
+
+        var ballistics = ((AccessorCannonProjectile) projectile).cbcAutotarget$getBallisticProperties();
+        if (ballistics.isQuadraticDrag()) {
+            // ponytail: quadratic drag is unsupported; add step simulation if such a projectile appears
+            if (!quadraticDragWarned) AimDebug.LOG.warn("Indirect fire does not support quadratic drag projectiles");
+            quadraticDragWarned = true;
+            return null;
+        }
+        double drag = ballistics.drag() * DimensionMunitionPropertiesHandler.getProperties(level).dragMultiplier();
+        return new ArcProfile(barrel, speed, gravity, drag);
+    }
+
+    private void logArc(ServerLevel level, MountState ms, boolean armed) {
+        Vec3 target = debugCandidate;
+        if (currentTargetUUID != null) {
+            Entity e = resolveTargetEntity(level, getControllerWorldPos());
+            if (e != null) target = targetPoint(level, e, getControllerWorldPos());
+        } else if (commanderTargetPos != null) {
+            target = Vec3.atCenterOf(commanderTargetPos);
+        }
+        Vec3 pivot = arcPivot(ms);
+        ArcAim aim = target != null && isArc(ms) ? aimArc(level, ms, target) : null;
+        AimDebug.LOG.info("ARC t={} ctrl={} mount={} indirect={} arc={} armed={} locked={} profile={} loaded={}"
+                        + " target={} dist={} wanted={} clear={} cannon={} barrelWorld={} alignedTicks={}",
+                level.getGameTime(), worldPosition.toShortString(), ms.getMountFacing(), indirectFire, isArc(ms),
+                armed, currentTargetUUID != null || commanderTargetPos != null, ms.profile, isLoaded(ms),
+                target == null ? null : AimDebug.vec(target),
+                target == null ? null : AimDebug.num(Math.hypot(target.x - pivot.x, target.z - pivot.z)),
+                aim == null ? null : AimDebug.angles(aim.yaw(), aim.pitch()),
+                aim != null && isArcClear(level, ms.profile, aim, target),
+                AimDebug.angles(ms.contraption.yaw, ms.elevation()), AimDebug.angles(worldBarrel(ms)), ms.alignedTicks);
+    }
+
+    private Vec3 arcPivot(MountState ms) {
+        Vec3 pivot = ms.contraption.toGlobalVector(Vec3.atCenterOf(BlockPos.ZERO), 0);
+        return controllerSubLevel != null ? SableCompat.toWorldPos(controllerSubLevel, pivot) : pivot;
+    }
+
+    @Nullable
+    private float[] arcLocalAim(MountState ms, double worldYaw, double worldPitch) {
+        float[] local = ShipAimSolver.toLocalAim(worldYaw, worldPitch, controllerSubLevel);
+        if (clampYawToMountFacing(ms, local[0]).unreachable()) return null;
+        float upper = ms.getMountFacing() == Direction.DOWN ? VERTICAL_MOUNT_CLEARANCE : ARC_MAX_ELEVATION;
+        if (local[1] > upper || local[1] < -worldMaxDepression(ms, ms.getContraptionSign())) return null;
+        return local;
+    }
+
+    @Nullable
+    private ArcAim aimArc(ServerLevel level, MountState ms, Vec3 target) {
+        ArcProfile p = ms.profile;
+        if (p == null) return null;
+        Vec3 pivot = arcPivot(ms);
+        if (Math.hypot(target.x - pivot.x, target.z - pivot.z) < ARC_MIN_DISTANCE) return null;
+
+        Vec3 platform = Vec3.ZERO;
+        if (controllerSubLevel != null && SableCompat.isAvailable()
+                && CBCConfigs.server().compat.sableProjectilesInheritPhysicsObjectVelocity.get()) {
+            Vec3 muzzlePlot = ms.contraption.toGlobalVector(Vec3.atCenterOf(BlockPos.ZERO).add(
+                    Vec3.atLowerCornerOf(ms.contraption.getInitialOrientation().getNormal()).scale(p.barrel())), 0);
+            platform = SableCompat.getVelocityAt(level, muzzlePlot);
+        }
+
+        Vec3 point = target;
+        ArcSolver.Solution solution = null;
+        double dx = 0, dz = 0, distance = 0;
+        for (int i = 0; i < 4; i++) {
+            dx = point.x - pivot.x;
+            dz = point.z - pivot.z;
+            distance = Math.hypot(dx, dz);
+            solution = ArcSolver.solve(distance, point.y - pivot.y, p.barrel(), p.speed(), p.gravity(), p.drag());
+            if (solution == null) return null;
+            if (platform.equals(Vec3.ZERO)) break;
+            point = target.subtract(platform.scale(ArcSolver.drift(solution.ticks(), p.drag())));
+        }
+
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(solution.pitch());
+        if (arcLocalAim(ms, yaw, pitch) == null) return null;
+        Vec3 heading = new Vec3(dx / distance, 0, dz / distance);
+        Vec3 muzzle = pivot.add(heading.scale(p.barrel() * Math.cos(solution.pitch())))
+                .add(0, p.barrel() * Math.sin(solution.pitch()), 0);
+        return new ArcAim(yaw, pitch, solution.ticks(), distance, muzzle, heading, platform);
+    }
+
+    @Nullable
+    private ArcAim solveArc(ServerLevel level, MountState ms, Vec3 target) {
+        ArcAim aim = aimArc(level, ms, target);
+        return aim != null && isArcClear(level, ms.profile, aim, target) ? aim : null;
+    }
+
+    private boolean isArcClear(ServerLevel level, ArcProfile p, ArcAim aim, Vec3 target) {
+        double pitch = Math.toRadians(aim.pitch());
+        Vec3 from = aim.muzzle();
+        for (double t = ARC_STEP_TICKS; ; t += ARC_STEP_TICKS) {
+            double tick = Math.min(t, aim.ticks());
+            Vec3 to = aim.muzzle()
+                    .add(aim.heading().scale(ArcSolver.horizontalAt(tick, pitch, p.speed(), p.drag())))
+                    .add(0, ArcSolver.heightAt(tick, pitch, p.speed(), p.gravity(), p.drag()), 0)
+                    .add(aim.platformVelocity().scale(ArcSolver.drift(tick, p.drag())));
+            // ponytail: unloaded chunks count as free so the check never loads them
+            if (Math.min(from.y, to.y) < level.getMaxBuildHeight() && isAreaLoaded(level, from, to)) {
+                HitResult hit = LineOfSightUtil.clip(level, from, to);
+                if (hit.getType() != HitResult.Type.MISS) return hit.getLocation().distanceToSqr(target) <= 4.0;
+            }
+            if (tick >= aim.ticks()) return true;
+            from = to;
+        }
+    }
+
+    private static boolean isAreaLoaded(ServerLevel level, Vec3 a, Vec3 b) {
+        for (int x = Mth.floor(Math.min(a.x, b.x)) >> 4; x <= Mth.floor(Math.max(a.x, b.x)) >> 4; x++) {
+            for (int z = Mth.floor(Math.min(a.z, b.z)) >> 4; z <= Mth.floor(Math.max(a.z, b.z)) >> 4; z++) {
+                if (!level.hasChunk(x, z)) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isFree(MountState ms, @Nullable Object key) {
+        return key != null && ms.busyUntil.getOrDefault(key, 0L) <= level.getGameTime();
+    }
+
+    private void lock(MountState ms, Object key, double flightTicks) {
+        long now = level.getGameTime();
+        ms.busyUntil.values().removeIf(until -> until <= now);
+        ms.busyUntil.put(key, now + 1 + (long) Math.ceil(flightTicks) + 10);
+        ms.pendingKey = key;
+    }
+
+    private static void unlockPending(MountState ms) {
+        if (ms.pendingKey != null) ms.busyUntil.remove(ms.pendingKey);
+        ms.pendingKey = null;
+    }
+
+    private boolean barrelOnSolution(MountState ms) {
+        ArcAim aim = ms.arcAim;
+        if (aim == null || !isLoaded(ms)) return false;
+        Vec3 wanted = Vec3.directionFromRotation((float) -aim.pitch(), (float) aim.yaw()).normalize();
+        double error = Math.toDegrees(Math.acos(Mth.clamp(worldBarrel(ms).dot(wanted), -1.0, 1.0)));
+        return error <= Math.hypot(ARC_PITCH_TOLERANCE, ms.yawTolerance) + 0.05;
+    }
+
+    private void afterArcShot(MountState shooter) {
+        if (isLoaded(shooter)) unlockPending(shooter);
+        shooter.pendingKey = null;
+        if (controllerSubLevel == null) return;
+        for (MountState ms : mounts) {
+            ms.alignedTicks = 0;
+            ms.invalidateAllCaches();
+            ms.hasPrevWantedAim = false;
+        }
+    }
+
+    private void aimAndFireArc(ServerLevel level, MountState ms, Object key, Vec3 target) {
+        Vec3 pivot = arcPivot(ms);
+        double distSq = Math.max(pivot.distanceToSqr(target), 1.0);
+        if (!key.equals(ms.arcKey) || ++ms.arcAge >= AIM_CACHE_MAX_AGE
+                || pivot.distanceToSqr(ms.arcPivot) / distSq > AIM_CACHE_POS_THRESHOLD_SQ
+                || target.distanceToSqr(ms.arcTarget) / distSq > AIM_CACHE_POS_THRESHOLD_SQ) {
+            ms.arcAim = solveArc(level, ms, target);
+            ms.arcKey = key;
+            ms.arcPivot = pivot;
+            ms.arcTarget = target;
+            ms.arcAge = 0;
+        }
+
+        if (ms.fireCooldown > 0) ms.fireCooldown--;
+        ArcAim aim = ms.arcAim;
+        float[] local = aim == null ? null : arcLocalAim(ms, aim.yaw(), aim.pitch());
+        if (local == null) {
+            ms.doCancelFire();
+            ms.alignedTicks = 0;
+            return;
+        }
+        applyAim(ms, local[0], local[1]);
+
+        ms.yawTolerance = Mth.clamp(Math.toDegrees(Math.atan(0.5 / aim.distance())), ARC_PITCH_TOLERANCE, 1.0);
+        boolean aligned = Math.abs(angleDiff(local[0], ms.contraption.yaw)) <= ms.yawTolerance
+                && Math.abs(local[1] - ms.elevation()) <= ARC_PITCH_TOLERANCE;
+        if (!aligned) {
+            ms.alignedTicks = 0;
+            ms.doCancelFire();
+            ms.fireCooldown = 0;
+            return;
+        }
+
+        if (++ms.alignedTicks >= REQUIRED_ALIGNED_TICKS && ms.fireCooldown == 0
+                && (currentTargetUUID == null || confirmTicks >= 1) && isFree(ms, key) && isLoaded(ms)) {
+            lock(ms, key, aim.ticks());
+            requestFire(level, ms);
+        }
     }
 
     private void scanForTarget(Level level, ServerLevel mainLevel, Level scanLevel, Vec3 worldCenter) {
@@ -633,14 +1018,22 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         Entity chosen = null;
         boolean chosenOnSubLevel = false;
+        boolean arc = hasArcMount();
         int checked = 0;
+        debugCandidate = null;
         for (Entity candidate : candidates) {
             if (checked >= maxChecks) break;
             if (filterData.isNearAlly(candidate, candidate.level())) continue;
+            boolean inside = SableCompat.isAvailable() && SableCompat.isInsideSubLevel(mainLevel, candidate);
+            Vec3 point = entityCenter(candidate.position(), candidate);
+            if (debugCandidate == null) debugCandidate = point;
+            if (arc && (isArcRejected(mainLevel, candidate.getUUID()) || !isInArcReach(mainLevel, point))) continue;
             checked++;
-            boolean los = (SableCompat.isAvailable() && SableCompat.isInsideSubLevel(mainLevel, candidate))
-                    || checkAnyMountHasLos(candidate, worldCenter, mainLevel);
+            boolean los = arc
+                    ? canEngage(mainLevel, candidate, point, inside)
+                    : inside || checkAnyMountHasLos(candidate, worldCenter, mainLevel);
             if (los) { chosen = candidate; break; }
+            if (arc) rejectArc(mainLevel, candidate.getUUID());
         }
 
         if (chosen == null && !subLevelCandidates.isEmpty()) {
@@ -649,8 +1042,19 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                             filterData.isPriorityThreat(e.entity()) ? 0 : 1)
                     .thenComparingDouble(e -> e.worldPos().distanceToSqr(worldCenter)));
             for (var entry : subLevelCandidates) {
-                if (filterData.isNearAlly(entry.entity(), entry.entity().level())) continue;
-                chosen = entry.entity();
+                LivingEntity candidate = entry.entity();
+                if (filterData.isNearAlly(candidate, candidate.level())) continue;
+                if (arc) {
+                    if (checked >= maxChecks) break;
+                    Vec3 point = entityCenter(entry.worldPos(), candidate);
+                    if (isArcRejected(mainLevel, candidate.getUUID()) || !isInArcReach(mainLevel, point)) continue;
+                    checked++;
+                    if (!canEngage(mainLevel, candidate, point, true)) {
+                        rejectArc(mainLevel, candidate.getUUID());
+                        continue;
+                    }
+                }
+                chosen = candidate;
                 chosenOnSubLevel = true;
                 break;
             }
@@ -752,11 +1156,28 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         if (seen.isEmpty()) { commanderTargetPos = null; return; }
 
-        Map.Entry<BlockPos, CommanderBlockEntity> nearest =
-                Collections.min(seen.entrySet(),
-                        Comparator.comparingDouble(e -> e.getKey().getCenter().distanceToSqr(worldCenter)));
-
-        BlockPos chosen = nearest.getKey();
+        Comparator<Map.Entry<BlockPos, CommanderBlockEntity>> byDistance =
+                Comparator.comparingDouble(e -> e.getKey().getCenter().distanceToSqr(worldCenter));
+        BlockPos chosen = null;
+        if (!hasArcMount()) {
+            chosen = Collections.min(seen.entrySet(), byDistance).getKey();
+        } else {
+            List<Map.Entry<BlockPos, CommanderBlockEntity>> ordered = new ArrayList<>(seen.entrySet());
+            ordered.sort(byDistance);
+            debugCandidate = ordered.get(0).getValue().getWorldPos();
+            int checked = 0;
+            for (var entry : ordered) {
+                if (checked >= CBCAutoTargetConfig.MAX_RAYCAST_CANDIDATES.get()) break;
+                CommanderBlockEntity cmd = entry.getValue();
+                if (isArcRejected(mainLevel, cmd.getBlockPos()) || !isInArcReach(mainLevel, cmd.getWorldPos())) continue;
+                checked++;
+                if (canEngageCommander(mainLevel, cmd)) {
+                    chosen = entry.getKey();
+                    break;
+                }
+                rejectArc(mainLevel, cmd.getBlockPos());
+            }
+        }
 
         if (chosen != null && !chosen.equals(commanderTargetPos)) {
             for (MountState ms : mounts) ms.invalidateCmdAimCache();
@@ -764,17 +1185,41 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         commanderTargetPos = chosen;
     }
 
+    private boolean canEngageCommander(ServerLevel level, CommanderBlockEntity cmd) {
+        Vec3 point = cmd.getWorldPos();
+        for (MountState ms : mounts) {
+            if (isArc(ms)) {
+                if (solveArc(level, ms, point) != null) return true;
+            } else if (hasCommanderLos(level, computeRealMuzzlePos(ms), cmd)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasCommanderLos(ServerLevel level, Vec3 muzzle, CommanderBlockEntity cmd) {
+        ServerSubLevel targetSub = cmd.getCommanderSubLevel();
+        if (targetSub != null && targetSub != controllerSubLevel) return true;
+        return controllerSubLevel != null
+                ? LineOfSightUtil.hasLineOfSightToBlockFromSubLevel(
+                        controllerSubLevel, muzzle, cmd.getWorldPos(), cmd.getBlockPos())
+                : LineOfSightUtil.hasLineOfSightToBlock(level, muzzle, cmd.getWorldPos(), cmd.getBlockPos());
+    }
+
+    private Vec3 targetPoint(ServerLevel level, Entity target, Vec3 approxMuzzle) {
+        Vec3 feet = target.position();
+        if (currentTargetOnSubLevel && SableCompat.isAvailable()) {
+            ServerLevel ml = mainLevel(level);
+            var entry = ml == null ? null : subLevelTarget(ml, approxMuzzle);
+            if (entry != null) feet = SableCompat.toWorldPos(entry.subLevel(), entry.entity().position());
+        }
+        return entityCenter(feet, target);
+    }
+
     private record TargetSnapshot(Vec3 targetPos, Vec3 relVel) {}
 
     private TargetSnapshot computeTargetSnapshot(ServerLevel level, Entity target, Vec3 approxMuzzle) {
-        Vec3 rawTarget = target.position();
-        if (currentTargetOnSubLevel && SableCompat.isAvailable()) {
-            ServerLevel ml = mainLevel(level);
-            var _entry = ml == null ? null : subLevelTarget(ml, approxMuzzle);
-            if (_entry != null) rawTarget = SableCompat.toWorldPos(_entry.subLevel(), _entry.entity().position());
-        }
-        double aimY    = rawTarget.y + target.getBbHeight() * 0.5;
-        Vec3 targetPos = new Vec3(rawTarget.x, aimY, rawTarget.z);
+        Vec3 targetPos = targetPoint(level, target, approxMuzzle);
 
         Vec3 platVel = getPlatformVelocity();
         Vec3 targetVel;
@@ -803,6 +1248,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         PitchOrientedContraptionEntity c = ms.contraption;
         if (!(c.getContraption() instanceof AbstractMountedCannonContraption)) return;
         ownContraptionUUID = c.getUUID();
+        if (isArc(ms)) {
+            aimAndFireArc(level, ms, target.getUUID(), snap.targetPos());
+            return;
+        }
 
         Vec3 muzzle    = computeRealMuzzlePos(ms);
         Vec3 targetPos = snap.targetPos();
@@ -817,10 +1266,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 || relVel.subtract(ms.entityAimCacheRelVel).lengthSqr() > AIM_CACHE_VEL_THRESHOLD_SQ;
 
         float sgn          = ms.getContraptionSign();
-        float currentPitch = c.pitch * sgn;
+        float currentPitch = ms.elevation();
 
         if (needRecalc) {
-            double traverseTicks = estimateTraverseTicks(c.yaw, currentPitch,
+            double traverseTicks = estimateTraverseTicks(ms.contraption.yaw, currentPitch,
                     ms.prevWantedYaw, ms.prevWantedPitch, ms.hasPrevWantedAim);
             Vec3 traverseAdjustedTarget = traverseTicks > 0.0
                     ? targetPos.add(relVel.scale(traverseTicks))
@@ -858,7 +1307,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
         boolean yawOk   = !allowHorizontal
                 || (!yawClamp.unreachable()
-                && Math.abs(angleDiff(wantedYaw, c.yaw)) < BallisticSolver.YAW_TOLERANCE + yawTolExtra);
+                && Math.abs(angleDiff(wantedYaw, ms.contraption.yaw)) < BallisticSolver.YAW_TOLERANCE + yawTolExtra);
         boolean pitchOk = !allowVertical
                 || Math.abs(wantedPitch - currentPitch) < BallisticSolver.PITCH_TOLERANCE + pitchTolExtra;
         logAim("entity " + target.getName().getString(), ms, muzzle, targetPos, relVel, aim, wantedYaw, wantedPitch, yawOk && pitchOk);
@@ -941,6 +1390,10 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         PitchOrientedContraptionEntity c = ms.contraption;
         if (!(c.getContraption() instanceof AbstractMountedCannonContraption)) return;
         ownContraptionUUID = c.getUUID();
+        if (isArc(ms)) {
+            aimAndFireArc(level, ms, targetCmd.getBlockPos(), targetCmd.getWorldPos());
+            return;
+        }
 
         Vec3 muzzle    = computeRealMuzzlePos(ms);
         Vec3 targetPos = targetCmd.getWorldPos();
@@ -972,25 +1425,15 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         applyAim(ms, wantedYaw, wantedPitch);
 
         float   sgn          = ms.getContraptionSign();
-        float   currentPitch = c.pitch * sgn;
+        float   currentPitch = ms.elevation();
         boolean yawOk   = !allowHorizontal
                 || (!yawClamp.unreachable()
-                && Math.abs(angleDiff(wantedYaw, c.yaw)) < BallisticSolver.YAW_TOLERANCE);
+                && Math.abs(angleDiff(wantedYaw, ms.contraption.yaw)) < BallisticSolver.YAW_TOLERANCE);
         boolean pitchOk = !allowVertical
                 || Math.abs(wantedPitch - currentPitch) < BallisticSolver.PITCH_TOLERANCE;
         logAim("commander", ms, muzzle, targetPos, relVel, aim, wantedYaw, wantedPitch, yawOk && pitchOk);
 
-        ServerSubLevel targetSub = targetCmd.getCommanderSubLevel();
-        boolean commanderLos;
-        if (targetSub != null && targetSub != controllerSubLevel) {
-            commanderLos = true;
-        } else if (controllerSubLevel != null) {
-            commanderLos = LineOfSightUtil.hasLineOfSightToBlockFromSubLevel(
-                    controllerSubLevel, muzzle, targetPos, targetCmd.getBlockPos());
-        } else {
-            commanderLos = LineOfSightUtil.hasLineOfSightToBlock(
-                    level, muzzle, targetPos, targetCmd.getBlockPos());
-        }
+        boolean commanderLos = hasCommanderLos(level, muzzle, targetCmd);
         if (!commanderLos) {
             ms.alignedTicks = 0;
             return;
@@ -1079,7 +1522,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
                 kind, AimDebug.vec(targetPos), AimDebug.vec(relVel), AimDebug.num(muzzle.distanceTo(targetPos)),
                 AimDebug.vec(muzzle), AimDebug.vec(c.toGlobalVector(center, 0)),
                 AimDebug.angles(aim[0], aim[1]), AimDebug.angles(wantedYaw, wantedPitch),
-                AimDebug.angles(c.yaw, c.pitch * ms.getContraptionSign()),
+                AimDebug.angles(ms.contraption.yaw, ms.elevation()),
                 AimDebug.angles(localBarrel), AimDebug.angles(worldBarrel),
                 AimDebug.num(Math.toDegrees(Math.acos(Mth.clamp(worldBarrel.dot(solved), -1.0, 1.0)))), aligned,
                 AimDebug.num(b[0]), b[1], b[2]);
@@ -1126,7 +1569,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         float maxOffset = CBCAutoTargetConfig.MAX_YAW_FROM_MOUNT_FACING.get().floatValue();
         if (maxOffset >= 180.0f) return new YawClampResult(wantedYaw, false);
         Direction mount = ms.getMountFacing();
-        if (mount.getAxis().isVertical()) return new YawClampResult(wantedYaw, false);
+        if (mount.getAxis().isVertical() || ms.vertical() != 0) return new YawClampResult(wantedYaw, false);
 
         float facingYaw = mount.toYRot();
         float offset    = angleDiff(wantedYaw, facingYaw);
@@ -1324,6 +1767,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     public void disassembleAllCannons() {
+        arcRejected.clear();
         if (!running && mounts.isEmpty()) return;
 
         for (MountState ms : mounts) {
@@ -1364,18 +1808,18 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
     private void resetContraptionToOffset(MountState ms) {
         if (ms.contraption == null) return;
-        ms.cannonPitch     = 0;
-        ms.cannonYaw       = ms.getContraptionDirection().toYRot();
+        ms.contraption.pitch     = 0;
+        ms.contraption.yaw       = ms.getContraptionDirection().toYRot();
+        ms.cannonPitch     = ms.elevation();
+        ms.cannonYaw       = ms.contraption.yaw;
         ms.prevCannonPitch = ms.cannonPitch;
         ms.prevCannonYaw   = ms.cannonYaw;
 
-        ms.contraption.pitch     = ms.cannonPitch;
-        ms.contraption.yaw       = ms.cannonYaw;
         ms.contraption.prevPitch = ms.contraption.pitch;
         ms.contraption.prevYaw   = ms.contraption.yaw;
 
         float vanillaYaw = ms.getContraptionDirection().toYRot();
-        ms.contraption.setXRot(ms.cannonPitch);
+        ms.contraption.setXRot(ms.contraption.pitch);
         ms.contraption.setYRot(vanillaYaw);
         ms.contraption.xRotO = ms.contraption.getXRot();
         ms.contraption.yRotO = ms.contraption.getYRot();
@@ -1403,12 +1847,12 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         if (!ms.contraption.canBeTurnedByController(this)) {
             float d = -ms.contraption.maximumDepression();
             float e = ms.contraption.maximumElevation();
-            ms.cannonPitch = Mth.clamp(ms.contraption.pitch, d, e) * sgn;
+            ms.cannonPitch = ms.vertical() != 0 ? ms.elevation() : Mth.clamp(ms.contraption.pitch, d, e) * sgn;
             ms.cannonYaw   = ms.contraption.yaw;
         } else {
             ms.contraption.prevPitch = ms.contraption.pitch;
             ms.contraption.prevYaw   = ms.contraption.yaw;
-            ms.contraption.pitch = ms.cannonPitch * sgn;
+            ms.contraption.pitch = CannonAngles.swapPitch(ms.cannonPitch, ms.vertical(), sgn);
             ms.contraption.yaw   = ms.cannonYaw;
         }
     }
@@ -1574,6 +2018,22 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
 
     public boolean isAllowHorizontal() { return allowHorizontal; }
     public boolean isAllowVertical()   { return allowVertical; }
+    public boolean isIndirectFire()    { return indirectFire; }
+
+    public void setIndirectFire(boolean v) {
+        this.indirectFire = v;
+        if (level instanceof ServerLevel sl) {
+            dropEntityTarget(sl);
+            commanderTargetPos = null;
+            arcRejected.clear();
+            for (MountState ms : mounts) {
+                ms.invalidateAllCaches();
+                ms.busyUntil.clear();
+                ms.pendingKey = null;
+            }
+        }
+        setChanged();
+    }
 
     public void setAllowHorizontal(boolean v) {
         this.allowHorizontal = v;
@@ -1647,6 +2107,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         tag.putBoolean("Active", active);
         tag.putBoolean("AllowHorizontal", allowHorizontal);
         tag.putBoolean("AllowVertical",   allowVertical);
+        tag.putBoolean("IndirectFire",    indirectFire);
         tag.putInt("FireFrequency", fireFrequency);
         net.minecraft.nbt.ListTag mountsList = new net.minecraft.nbt.ListTag();
         for (MountState ms : mounts) {
@@ -1680,6 +2141,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         if (ownerCommanderUUID  != null) tag.putUUID("OwnerCommanderUUID",  ownerCommanderUUID);
         tag.putBoolean("AllowHorizontal", allowHorizontal);
         tag.putBoolean("AllowVertical",   allowVertical);
+        tag.putBoolean("IndirectFire",    indirectFire);
         tag.putInt("FireFrequency", fireFrequency);
         net.minecraft.nbt.ListTag mountsList = new net.minecraft.nbt.ListTag();
         for (MountState ms : mounts) {
@@ -1768,6 +2230,7 @@ public class ControllerBlockEntity extends BlockEntity implements MenuProvider, 
         ownerCommanderUUID = tag.hasUUID("OwnerCommanderUUID") ? tag.getUUID("OwnerCommanderUUID")            : null;
         allowHorizontal    = !tag.contains("AllowHorizontal") || tag.getBoolean("AllowHorizontal");
         allowVertical      = !tag.contains("AllowVertical")   || tag.getBoolean("AllowVertical");
+        indirectFire       = tag.getBoolean("IndirectFire");
         fireFrequency      = tag.contains("FireFrequency") ? tag.getInt("FireFrequency") : 0;
 
         if (tag.contains("MountFacing") && !tag.contains("Mounts")) {
